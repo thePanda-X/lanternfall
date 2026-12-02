@@ -75,6 +75,9 @@ a USB stick), create an empty file called portable.txt beside the executable.
     setup help (it also checks that Rust can build programs).
   - Text too small or too big? Pause menu > Settings > Display > Interface
     size. F11 toggles fullscreen.
+  - Want your own coding font (Fira Code, JetBrains Mono...)? Settings >
+    Editor font lists every monospace font installed on your computer. You
+    can also put .ttf/.otf files in a "fonts" folder inside the save folder.
   - AZERTY keyboard? ZQSD works for walking as well as WASD and the arrows.
   - Something went wrong? The game writes a log to lanternfall.log in the
     save folder above (the previous run is lanternfall.prev.log). Please

@@ -161,6 +161,12 @@ settings lists.
   `ui::begin_frame`/`ui::ui_camera`; lay screens out with `ui::sw()`/`ui::sh()`/`ui::mouse()`,
   never `screen_width()`/`mouse_position()`. Text is rasterized at the on-screen size.
   F11 / the Fullscreen setting toggle fullscreen (also applied at startup).
+- **Editor font** (`src/fonts.rs`): a background scan of the system font folders and
+  `<save dir>/fonts` collects upright monospace TTF/OTF files (family, weight) with
+  ttf-parser. Settings pick family, weight (from the files installed) and size; `fonts::apply`
+  loads it each time the settings change. Draw editor text with `ui::CODE_FONT` (a marker
+  "size" that resolves to that font and size); the status bar and lessons keep the UI font.
+  Variable fonts render their default instance and there are no ligatures.
 
 ## Content authoring
 
@@ -195,6 +201,7 @@ Environment variables for testing without playing through:
 - `LF_FRAMES=n` — frames to wait before `LF_SHOT` (default 45)
 - `LF_SAVE_DIR=dir` — use a different save folder
 - `LF_UI_SCALE=0|75|100|...|200` — interface size override
+- `LF_CODE_FONT="JetBrains Mono"`, `LF_CODE_FONT_WEIGHT=700`, `LF_CODE_FONT_SIZE=24` — editor font
 - `LF_SCENE=setup` with `LF_TOOLCHAIN=missing|old|nolinker` — the Rust setup help screen
 - `LF_CODEX_SEL=n` — with `LF_SCENE=codex`, open on the n-th entry
 - `LF_SETTINGS_END=px` — open settings scrolled by `px` (no number: to the end)

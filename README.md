@@ -20,7 +20,7 @@ Saves, settings and a log file (`lanternfall.log`) live in `%APPDATA%\Lanternfal
 
 | Where | Keys |
 |---|---|
-| Anywhere | F11: fullscreen. Interface size: pause menu > Settings > Display |
+| Anywhere | F11: fullscreen. Interface size: pause menu > Settings > Display. Code font, weight and size: Settings > Editor font (any installed monospace font, or put `.ttf`/`.otf` files in the `fonts` folder inside the save folder) |
 | Exploring | WASD / ZQSD / arrows: move, E / Space: talk, C: codex, Esc: pause menu (settings: audio, text speed, editor tools) |
 | Dialogue | E / Space / Enter / click: next |
 | Coding | Ctrl+Enter or F5: run, F1: hint, F2: editor settings (vim mode, upgrades), Esc: back, Ctrl+Z/Y: undo/redo, Ctrl+/: comment, Tab / Shift+Tab: indent |

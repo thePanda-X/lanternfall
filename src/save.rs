@@ -52,6 +52,10 @@ pub struct Settings {
     /// UI scale in percent; 0 = automatic (by window size).
     pub ui_scale: u16,
     pub fullscreen: bool,
+    /// Code editor font family ("" = the built-in font), weight (100-900) and size.
+    pub code_font: String,
+    pub code_font_weight: u16,
+    pub code_font_size: u16,
 }
 
 impl Default for Settings {
@@ -70,6 +74,9 @@ impl Default for Settings {
             vim_keys: BTreeMap::new(),
             ui_scale: 0,
             fullscreen: false,
+            code_font: String::new(),
+            code_font_weight: 400,
+            code_font_size: 20,
         }
     }
 }

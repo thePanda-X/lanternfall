@@ -50,6 +50,11 @@ enum Row {
     Toggle(String, String, String), // label, setting id, description
     TextSpeed,
     UiScale,
+    /// Code font family / weight / size, and a sample of it.
+    FontFamily,
+    FontWeight,
+    FontSize,
+    FontPreview,
     Locked,
     /// The vim leader key.
     Leader,
@@ -188,6 +193,7 @@ impl PauseMenu {
     }
 
     fn rows(content: &Content, progress: &Progress) -> Vec<Row> {
+        crate::fonts::start_scan();
         let mut rows = vec![
             Row::Header("Audio"),
             Row::Slider("Master volume", Volume::Master),
@@ -201,6 +207,11 @@ impl PauseMenu {
             Row::Toggle("Fullscreen".into(), "fullscreen".into(), "Fill the whole screen. F11 toggles it anywhere.".into()),
             Row::Header("Gameplay"),
             Row::TextSpeed,
+            Row::Header("Editor font"),
+            Row::FontFamily,
+            Row::FontWeight,
+            Row::FontSize,
+            Row::FontPreview,
             Row::Header("Editor tools"),
             Row::Toggle("Vim mode".into(), "vim".into(), "Vim keybindings in the code editor.".into()),
         ];
@@ -326,7 +337,7 @@ impl PauseMenu {
         let delete = input.keys.iter().any(|(k, _)| *k == KeyCode::Delete);
         let rows = Self::rows(content, progress);
         let selectable: Vec<usize> =
-            rows.iter().enumerate().filter(|(_, r)| !matches!(r, Row::Header(_) | Row::Locked)).map(|(i, _)| i).collect();
+            rows.iter().enumerate().filter(|(_, r)| !matches!(r, Row::Header(_) | Row::Locked | Row::FontPreview)).map(|(i, _)| i).collect();
         let mut pos = selectable.iter().position(|&i| i == self.sel).unwrap_or(0);
         if up && pos > 0 {
             pos -= 1;
@@ -368,6 +379,7 @@ impl PauseMenu {
             .zip(&descs)
             .map(|(row, d)| match row {
                 Row::Toggle(..) | Row::Locked => lh * (1 + d.len()) as f32 + 18.0,
+                Row::FontPreview => ui::line_h(ui::CODE_FONT) * 3.0 + 26.0,
                 _ => lh + 22.0,
             })
             .collect();
@@ -400,7 +412,7 @@ impl PauseMenu {
             let rect = Rect::new(list.x, y, list.w, h - 6.0);
             let visible = y + h > list.y && y < list.y + list.h;
             let selected = i == self.sel;
-            let hovered = visible && rect.contains(vec2(mx, my)) && !matches!(row, Row::Header(_) | Row::Locked);
+            let hovered = visible && rect.contains(vec2(mx, my)) && !matches!(row, Row::Header(_) | Row::Locked | Row::FontPreview);
             if hovered && mouse_delta_position() != Vec2::ZERO {
                 self.sel = i;
             }
@@ -463,6 +475,65 @@ impl PauseMenu {
                         };
                         ui::text_at(&format!("<  {label:^10}  >"), value_x, ty, UI_FONT, if selected { pal::ACCENT } else { pal::DIM });
                     }
+                    Row::FontFamily => {
+                        ui::text_at("Font", rect.x + 16.0, ty, UI_FONT, pal::TEXT);
+                        let s = &progress.settings;
+                        let label = match crate::fonts::faces() {
+                            _ if s.code_font.is_empty() => "Built-in".to_string(),
+                            None => format!("{} (looking...)", s.code_font),
+                            Some(f) if crate::fonts::pick(&f, &s.code_font, 400).is_none() => format!("{} (not found)", s.code_font),
+                            Some(_) => s.code_font.clone(),
+                        };
+                        let label: String = label.chars().take(24).collect();
+                        ui::text_at(&format!("<  {label:^24}  >"), value_x, ty, UI_FONT, if selected { pal::ACCENT } else { pal::DIM });
+                    }
+                    Row::FontWeight => {
+                        ui::text_at("Font weight", rect.x + 16.0, ty, UI_FONT, pal::TEXT);
+                        let s = &progress.settings;
+                        let label = match crate::fonts::faces().as_deref().and_then(|f| crate::fonts::pick(f, &s.code_font, s.code_font_weight).cloned()) {
+                            Some(face) if !s.code_font.is_empty() => {
+                                let n = crate::fonts::weights(&crate::fonts::faces().unwrap_or_default(), &face.family).len();
+                                let extra = if face.variable { " (variable)" } else if n == 1 { " (only one)" } else { "" };
+                                format!("{} {}{extra}", crate::fonts::weight_name(face.weight), face.weight)
+                            }
+                            _ => "Regular".to_string(),
+                        };
+                        ui::text_at(&format!("<  {label:^24}  >"), value_x, ty, UI_FONT, if selected { pal::ACCENT } else { pal::DIM });
+                    }
+                    Row::FontSize => {
+                        ui::text_at("Font size", rect.x + 16.0, ty, UI_FONT, pal::TEXT);
+                        let label = format!("{} px", progress.settings.code_font_size);
+                        ui::text_at(&format!("<  {label:^24}  >"), value_x, ty, UI_FONT, if selected { pal::ACCENT } else { pal::DIM });
+                    }
+                    Row::FontPreview => {
+                        let box_ = Rect::new(rect.x + 16.0, rect.y + 4.0, rect.w - 32.0, rect.h - 8.0);
+                        draw_rectangle(box_.x, box_.y, box_.w, box_.h, pal::CODE_BG);
+                        let clh = ui::line_h(ui::CODE_FONT);
+                        let sample = [
+                            "fn main() { let beacons = vec![1, 2, 3]; }",
+                            "    // 0O 1lI |  -> => != <= {} [] ()",
+                        ];
+                        let cw = ui::char_w(ui::CODE_FONT);
+                        for (k, line) in sample.iter().enumerate() {
+                            let chars: Vec<char> = line.chars().collect();
+                            let mut colors = vec![pal::TEXT; chars.len()];
+                            for (from, to, tok) in crate::highlight::highlight_line(&chars, &mut false) {
+                                for c in colors.iter_mut().take(to.min(chars.len())).skip(from) {
+                                    *c = ui::tok_color(tok);
+                                }
+                            }
+                            // Draw runs of one color, on the character grid.
+                            let mut start = 0;
+                            while start < chars.len() {
+                                let end = (start..chars.len()).find(|&j| colors[j] != colors[start]).unwrap_or(chars.len());
+                                let run: String = chars[start..end].iter().collect();
+                                ui::text_at(&run, box_.x + 12.0 + cw * start as f32, box_.y + 8.0 + k as f32 * clh, ui::CODE_FONT, colors[start]);
+                                start = end;
+                            }
+                        }
+                        let note = format!("Your fonts folder: {}", crate::fonts::font_dirs()[0].display());
+                        ui::text_at(&note, box_.x + 12.0, box_.y + 8.0 + 2.0 * clh + 4.0, 16, pal::FAINT);
+                    }
                     Row::Locked => {
                         ui::text_at("???", rect.x + 16.0, ty, UI_FONT, pal::FAINT);
                         ui::draw_rich(&descs[i], Rect::new(rect.x + 16.0, ty + lh + 2.0, list.w - 32.0, h), 0.0, UI_FONT);
@@ -523,6 +594,43 @@ impl PauseMenu {
                     let d = if delta == 0 { 1 } else { delta };
                     let i = SCALES.iter().position(|&v| v == progress.settings.ui_scale).unwrap_or(0) as i32;
                     progress.settings.ui_scale = SCALES[(i + d).rem_euclid(SCALES.len() as i32) as usize];
+                    changed = true;
+                    audio::play("ui_toggle");
+                }
+                Row::FontFamily if act || delta != 0 => {
+                    if let Some(faces) = crate::fonts::faces() {
+                        let mut names = vec![String::new()];
+                        names.extend(crate::fonts::families(&faces));
+                        let d = if delta == 0 { 1 } else { delta };
+                        let i = names.iter().position(|n| *n == progress.settings.code_font).unwrap_or(0) as i32;
+                        let s = &mut progress.settings;
+                        s.code_font = names[(i + d).rem_euclid(names.len() as i32) as usize].clone();
+                        // Start each family at its Regular weight (or the nearest it has).
+                        s.code_font_weight = crate::fonts::pick(&faces, &s.code_font, 400).map_or(400, |f| f.weight);
+                        changed = true;
+                        audio::play("ui_toggle");
+                    }
+                }
+                Row::FontWeight if act || delta != 0 => {
+                    if let Some(faces) = crate::fonts::faces() {
+                        let s = &mut progress.settings;
+                        let ws = crate::fonts::weights(&faces, &s.code_font);
+                        if ws.len() > 1 {
+                            let cur = crate::fonts::pick(&faces, &s.code_font, s.code_font_weight).map_or(400, |f| f.weight);
+                            let i = ws.iter().position(|w| *w == cur).unwrap_or(0) as i32;
+                            let d = if delta == 0 { 1 } else { delta };
+                            s.code_font_weight = ws[(i + d).rem_euclid(ws.len() as i32) as usize];
+                            changed = true;
+                            audio::play("ui_toggle");
+                        }
+                    }
+                }
+                Row::FontSize if act || delta != 0 => {
+                    let d = if delta == 0 { 1 } else { delta };
+                    let (lo, hi) = (*crate::fonts::SIZES.start() as i32, *crate::fonts::SIZES.end() as i32);
+                    let v = progress.settings.code_font_size as i32 + d;
+                    // Enter wraps around; arrows stop at the ends.
+                    progress.settings.code_font_size = if delta == 0 && v > hi { lo } else { v.clamp(lo, hi) } as u16;
                     changed = true;
                     audio::play("ui_toggle");
                 }

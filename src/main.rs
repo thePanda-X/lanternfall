@@ -8,6 +8,7 @@ mod codex;
 mod content;
 mod dialogue;
 mod editor;
+mod fonts;
 mod highlight;
 mod input;
 mod log;
@@ -551,6 +552,7 @@ impl Game {
         self.time += dt;
         let input = self.input.poll();
         ui::begin_frame(self.progress.settings.ui_scale);
+        fonts::apply(&self.progress.settings);
         if is_key_pressed(KeyCode::F11) {
             self.progress.settings.fullscreen = !self.progress.settings.fullscreen;
             set_fullscreen(self.progress.settings.fullscreen);
@@ -1177,6 +1179,16 @@ struct Debug {
 
 fn apply_debug_env(game: &mut Game) -> Debug {
     let env = |k: &str| std::env::var(k).ok();
+    // Code font: LF_CODE_FONT="JetBrains Mono", LF_CODE_FONT_WEIGHT=700, LF_CODE_FONT_SIZE=24.
+    if let Some(f) = env("LF_CODE_FONT") {
+        game.progress.settings.code_font = f;
+    }
+    if let Some(w) = env("LF_CODE_FONT_WEIGHT").and_then(|v| v.parse().ok()) {
+        game.progress.settings.code_font_weight = w;
+    }
+    if let Some(sz) = env("LF_CODE_FONT_SIZE").and_then(|v| v.parse().ok()) {
+        game.progress.settings.code_font_size = sz;
+    }
     if let Some(scale) = env("LF_UI_SCALE").and_then(|v| v.parse().ok()) {
         game.progress.settings.ui_scale = scale;
     }

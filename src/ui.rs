@@ -39,7 +39,42 @@ pub mod pal {
 }
 
 pub const UI_FONT: u16 = 20;
-pub const CODE_FONT: u16 = 20;
+/// Pass as a text size to draw with the code editor's font at the player's chosen size
+/// (Settings > Editor font). It's a marker, not a pixel size.
+pub const CODE_FONT: u16 = u16::MAX;
+
+/// The editor font: a loaded TTF (None = built-in font), its size, and its ascent/descent
+/// as fractions of the size (for placing the baseline).
+struct CodeFont {
+    font: Option<Font>,
+    size: u16,
+    ascent: f32,
+    descent: f32,
+}
+
+thread_local! {
+    static CODE: std::cell::RefCell<CodeFont> =
+        const { std::cell::RefCell::new(CodeFont { font: None, size: 20, ascent: 0.78, descent: 0.22 }) };
+}
+
+/// Use `font` (None = built-in) at `size` for everything drawn with `CODE_FONT`.
+/// `ascent`/`descent` are the font's metrics as fractions of the em size.
+pub fn set_code_font(font: Option<Font>, size: u16, metrics: Option<(f32, f32)>) {
+    let (ascent, descent) = metrics.unwrap_or((0.78, 0.22));
+    CODE.with(|c| *c.borrow_mut() = CodeFont { font, size, ascent, descent });
+}
+
+/// Resolve a text size to (font, pixel size, ascent, descent).
+fn resolve(size: u16) -> (Option<Font>, u16, f32, f32) {
+    if size == CODE_FONT {
+        CODE.with(|c| {
+            let c = c.borrow();
+            (c.font.clone(), c.size, c.ascent, c.descent)
+        })
+    } else {
+        (None, size, 0.78, 0.22)
+    }
+}
 
 // ----- UI scale ----------------------------------------------------------------------
 //
@@ -110,25 +145,40 @@ fn font_px(size: u16) -> (u16, f32) {
 
 /// Measure text in UI pixels.
 pub fn measure(s: &str, size: u16) -> f32 {
+    let (font, size, ..) = resolve(size);
     let (px, fs) = font_px(size);
-    measure_text(s, None, px, fs).width
+    measure_text(s, font.as_ref(), px, fs).width
 }
 
-/// Width of one character of the (monospaced) default font.
+/// Width of one character of a (monospaced) font.
 pub fn char_w(size: u16) -> f32 {
     measure("MMMMMMMMMM", size) / 10.0
 }
 
 pub fn line_h(size: u16) -> f32 {
-    (size as f32 * 1.15).round()
+    let (font, px, ascent, descent) = resolve(size);
+    if font.is_some() {
+        // Room for the font's ascenders and descenders, with a little air.
+        (px as f32 * (ascent + descent).max(1.0) * 1.12).round()
+    } else {
+        (px as f32 * 1.15).round()
+    }
 }
 
 /// Draw text with `top` as the top of the line box (macroquad uses the baseline).
 pub fn text_at(s: &str, x: f32, top: f32, size: u16, color: Color) {
+    let lh = line_h(size);
+    let (font, size, ascent, descent) = resolve(size);
     let (px, fs) = font_px(size);
     let snap = |v: f32| (v * scale()).round() / scale();
-    let params = TextParams { font_size: px, font_scale: fs, color, ..Default::default() };
-    draw_text_ex(s, snap(x), snap(top + size as f32 * 0.78), params);
+    // Center the font's ascent+descent in the line box.
+    let baseline = if font.is_some() {
+        top + (lh / 1.12 - size as f32 * (ascent + descent)).max(0.0) / 2.0 + size as f32 * ascent
+    } else {
+        top + size as f32 * 0.78
+    };
+    let params = TextParams { font: font.as_ref(), font_size: px, font_scale: fs, color, ..Default::default() };
+    draw_text_ex(s, snap(x), snap(baseline), params);
 }
 
 pub fn text_centered(s: &str, cx: f32, top: f32, size: u16, color: Color) {

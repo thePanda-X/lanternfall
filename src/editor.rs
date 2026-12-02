@@ -12,7 +12,7 @@ mod vim;
 use crate::highlight::highlight_line;
 use crate::input::{Ev, FrameInput, is_ctrl};
 use crate::runner::Fix;
-use crate::ui::{self, CODE_FONT, pal};
+use crate::ui::{self, CODE_FONT, UI_FONT, pal};
 use macroquad::miniquad::KeyMods;
 use macroquad::prelude::*;
 use std::collections::HashMap;
@@ -1361,7 +1361,7 @@ impl Editor {
         let lh = ui::line_h(CODE_FONT);
         let cw = ui::char_w(CODE_FONT);
         let gutter = self.gutter_w();
-        let bar_h = lh + 6.0;
+        let bar_h = ui::line_h(UI_FONT) + 6.0;
         let area = Rect::new(full.x, full.y, full.w, full.h - bar_h);
         self.vis_rows = ((area.h - PAD * 2.0) / lh).floor().max(1.0) as usize;
         self.vis_cols = ((area.w - gutter - PAD) / cw).floor().max(4.0) as usize;
@@ -1555,8 +1555,9 @@ impl Editor {
     fn draw_status_bar(&self, r: Rect) {
         draw_rectangle(r.x, r.y, r.w, r.h, pal::PANEL);
         draw_line(r.x, r.y, r.x + r.w, r.y, 1.0, pal::BORDER);
-        let ty = r.y + 3.0;
-        let cw = ui::char_w(CODE_FONT);
+        // The status bar keeps the interface font: it shouldn't grow with the code font.
+        let ty = r.y + ((r.h - ui::line_h(UI_FONT)) / 2.0).max(0.0);
+        let cw = ui::char_w(UI_FONT);
         let mut x = r.x + 8.0;
         if self.features.vim {
             let (label, color) = match self.vim.mode {
@@ -1567,30 +1568,30 @@ impl Editor {
             };
             let w = cw * label.len() as f32 + 12.0;
             draw_rectangle(x - 4.0, r.y + 2.0, w, r.h - 4.0, color);
-            ui::text_at(label, x + 2.0, ty, CODE_FONT, pal::BG);
+            ui::text_at(label, x + 2.0, ty, UI_FONT, pal::BG);
             x += w + 8.0;
             if let Some(cmd) = &self.vim.cmdline {
-                ui::text_at(&format!("{cmd}_"), x, ty, CODE_FONT, pal::TEXT);
+                ui::text_at(&format!("{cmd}_"), x, ty, UI_FONT, pal::TEXT);
                 return;
             }
             let pending = format!("{}{}", self.vim.pending_text(), self.keymap.pending_text());
             if !pending.is_empty() {
-                ui::text_at(&pending, x, ty, CODE_FONT, pal::DIM);
+                ui::text_at(&pending, x, ty, UI_FONT, pal::DIM);
                 x += cw * (pending.len() as f32 + 2.0);
             }
         }
         if let Some((old, new)) = &self.rename {
-            ui::text_at(&format!("Rename `{old}` to: {new}_   (Enter to apply, Esc to cancel)"), x, ty, CODE_FONT, pal::ACCENT);
+            ui::text_at(&format!("Rename `{old}` to: {new}_   (Enter to apply, Esc to cancel)"), x, ty, UI_FONT, pal::ACCENT);
             return;
         }
         if let Some((msg, t)) = &self.status {
             if now() - t < 4.0 {
-                ui::text_at(msg, x, ty, CODE_FONT, pal::WARN);
+                ui::text_at(msg, x, ty, UI_FONT, pal::WARN);
             }
         }
         let pos = format!("{}Ln {}, Col {}", if self.status_right.is_empty() { String::new() } else { format!("{}   ", self.status_right) }, self.cur.row + 1, self.cur.col + 1);
         let w = cw * pos.chars().count() as f32;
-        ui::text_at(&pos, r.x + r.w - w - 10.0, ty, CODE_FONT, pal::DIM);
+        ui::text_at(&pos, r.x + r.w - w - 10.0, ty, UI_FONT, pal::DIM);
     }
 
     /// Doc key for the word under the mouse: `println!`, `String::from`, `len`...
