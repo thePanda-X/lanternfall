@@ -4,6 +4,8 @@
 use crate::audio;
 use crate::content::Content;
 use crate::input::FrameInput;
+use crate::editor::VIM_ACTIONS;
+use crate::input::Ev;
 use crate::save::{Progress, Settings};
 use crate::ui::{self, UI_FONT, pal};
 use macroquad::prelude::*;
@@ -27,6 +29,10 @@ pub struct PauseMenu {
     page: Page,
     sel: usize,
     scroll: f32,
+    /// Opened straight on settings (the editor's F2): leaving settings closes the menu.
+    settings_only: bool,
+    /// Recording a new vim key: (action id or "leader", tokens typed so far).
+    capture: Option<(String, Vec<String>)>,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -44,6 +50,10 @@ enum Row {
     Toggle(String, String, String), // label, setting id, description
     TextSpeed,
     Locked,
+    /// The vim leader key.
+    Leader,
+    /// A vim mapping: (action id, label).
+    Binding(&'static str, &'static str),
     Back,
 }
 
@@ -80,14 +90,93 @@ fn flip(progress: &mut Progress, id: &str) {
     }
 }
 
+/// The effective mapping for an action (the player's, or the default).
+fn binding_of(progress: &Progress, id: &str) -> String {
+    progress
+        .settings
+        .vim_keys
+        .get(id)
+        .cloned()
+        .or_else(|| VIM_ACTIONS.iter().find(|a| a.0 == id).map(|a| a.3.to_string()))
+        .unwrap_or_default()
+}
+
+/// Whether another action uses the same mapping.
+fn binding_clash(progress: &Progress, id: &str) -> bool {
+    let mine = binding_of(progress, id);
+    !mine.is_empty() && VIM_ACTIONS.iter().any(|a| a.0 != id && binding_of(progress, a.0) == mine)
+}
+
 impl PauseMenu {
+    /// Record keys for a vim mapping (or the leader). Returns true when a setting changed.
+    fn capture_keys(&mut self, input: &FrameInput, progress: &mut Progress) -> bool {
+        let Some((target, toks)) = self.capture.as_mut() else { return false };
+        let leader = progress.settings.vim_leader.clone();
+        for &ev in &input.events {
+            match ev {
+                Ev::Key(KeyCode::Escape, _) => {
+                    self.capture = None;
+                    audio::play("ui_back");
+                    return false;
+                }
+                Ev::Key(KeyCode::Backspace, _) => {
+                    toks.pop();
+                }
+                Ev::Key(KeyCode::Enter | KeyCode::KpEnter, _) if target != "leader" => {
+                    let seq = toks.concat();
+                    let id = target.clone();
+                    self.capture = None;
+                    if seq.is_empty() {
+                        return false;
+                    }
+                    let default = VIM_ACTIONS.iter().find(|a| a.0 == id).map(|a| a.3).unwrap_or("");
+                    if seq == default {
+                        progress.settings.vim_keys.remove(&id);
+                    } else {
+                        progress.settings.vim_keys.insert(id, seq);
+                    }
+                    audio::play("ui_toggle");
+                    return true;
+                }
+                Ev::Char(c) if target == "leader" => {
+                    progress.settings.vim_leader = c.to_string();
+                    self.capture = None;
+                    audio::play("ui_toggle");
+                    return true;
+                }
+                Ev::Char(c) => toks.push(if c.to_string() == leader {
+                    "<leader>".to_string()
+                } else if c == ' ' {
+                    "<Space>".to_string()
+                } else {
+                    c.to_string()
+                }),
+                Ev::Key(..) => {
+                    if let Some(t) = crate::editor::key_token(ev) {
+                        if t.starts_with("<C-") {
+                            toks.push(t);
+                        }
+                    }
+                }
+            }
+        }
+        false
+    }
+
     pub fn new() -> Self {
-        PauseMenu { page: Page::Main, sel: 0, scroll: 0.0 }
+        PauseMenu { page: Page::Main, sel: 0, scroll: 0.0, settings_only: false, capture: None }
     }
 
     /// Open directly on the settings page.
     pub fn settings() -> Self {
-        PauseMenu { page: Page::Settings, sel: 1, scroll: 0.0 }
+        // Debug hook (LF_SETTINGS_END): open scrolled to the bottom, for screenshots.
+        let scroll = std::env::var("LF_SETTINGS_END").map(|v| v.parse().unwrap_or(1e6)).unwrap_or(0.0);
+        PauseMenu { page: Page::Settings, sel: 1, scroll, settings_only: false, capture: None }
+    }
+
+    /// Settings only (from the code editor): Back/Esc closes the panel.
+    pub fn settings_only() -> Self {
+        PauseMenu { settings_only: true, ..Self::settings() }
     }
 
     fn rows(content: &Content, progress: &Progress) -> Vec<Row> {
@@ -111,6 +200,17 @@ impl PauseMenu {
                 rows.push(Row::Locked);
             }
         }
+        if progress.settings.vim {
+            // Mappings for the editor actions the player has unlocked.
+            rows.push(Row::Header("Vim keybindings"));
+            rows.push(Row::Leader);
+            let unlocked = |feature: &str| content.upgrades.iter().any(|u| u.id == feature && progress.is_done(&u.after));
+            for (id, label, feature, _) in VIM_ACTIONS {
+                if feature.is_none_or(unlocked) {
+                    rows.push(Row::Binding(id, label));
+                }
+            }
+        }
         rows.push(Row::Back);
         rows
     }
@@ -119,6 +219,13 @@ impl PauseMenu {
         let sw = screen_width();
         let sh = screen_height();
         draw_rectangle(0.0, 0.0, sw, sh, Color::new(0.02, 0.03, 0.06, 0.72));
+        if self.capture.is_some() {
+            let changed = self.capture_keys(input, progress);
+            // Draw the page without letting the keys navigate it.
+            let none = FrameInput::default();
+            self.settings_page(false, false, false, false, false, false, content, progress, &none);
+            return if changed { PauseEvent::SettingsChanged } else { PauseEvent::None };
+        }
         let pressed = |k: KeyCode| input.keys.iter().any(|(kk, _)| *kk == k);
         let up = pressed(KeyCode::Up) || pressed(KeyCode::W);
         let down = pressed(KeyCode::Down) || pressed(KeyCode::S);
@@ -128,7 +235,7 @@ impl PauseMenu {
         let back = pressed(KeyCode::Escape);
         match self.page {
             Page::Main => self.main_page(up, down, enter, back, progress, content),
-            Page::Settings => self.settings_page(up, down, left, right, enter, back, content, progress),
+            Page::Settings => self.settings_page(up, down, left, right, enter, back, content, progress, input),
         }
     }
 
@@ -203,7 +310,9 @@ impl PauseMenu {
         back: bool,
         content: &Content,
         progress: &mut Progress,
+        input: &FrameInput,
     ) -> PauseEvent {
+        let delete = input.keys.iter().any(|(k, _)| *k == KeyCode::Delete);
         let rows = Self::rows(content, progress);
         let selectable: Vec<usize> =
             rows.iter().enumerate().filter(|(_, r)| !matches!(r, Row::Header(_) | Row::Locked)).map(|(i, _)| i).collect();
@@ -224,7 +333,11 @@ impl PauseMenu {
         let r = Rect::new((sw - w) / 2.0, 30.0, w, sh - 60.0);
         ui::panel(r, pal::PANEL, pal::ACCENT);
         ui::text_at("Settings", r.x + 24.0, r.y + 16.0, UI_FONT, pal::ACCENT);
-        let hint = "Arrows: choose/adjust   Enter: toggle   Esc: back";
+        let hint = if self.capture.is_some() {
+            "Type the keys, then Enter.  Backspace: undo  Esc: cancel"
+        } else {
+            "Arrows: choose/adjust   Enter: toggle/rebind   Esc: back"
+        };
         ui::text_at(hint, r.x + w - 24.0 - ui::char_w(UI_FONT) * hint.len() as f32, r.y + 16.0, UI_FONT, pal::FAINT);
 
         let lh = ui::line_h(UI_FONT);
@@ -269,6 +382,8 @@ impl PauseMenu {
         let (mx, my) = mouse_position();
         let clicked = is_mouse_button_pressed(MouseButton::Left);
         let value_x = list.x + list.w - 300.0;
+        // Rows scrolled half out of the list are cut at its edges.
+        ui::set_clip_bound(Some(list));
         for (i, row) in rows.iter().enumerate() {
             let h = heights[i];
             let rect = Rect::new(list.x, y, list.w, h - 6.0);
@@ -334,6 +449,32 @@ impl PauseMenu {
                     Row::Back => {
                         ui::text_at("Back", rect.x + 16.0, ty, UI_FONT, if selected { pal::ACCENT } else { pal::TEXT });
                     }
+                    Row::Leader => {
+                        ui::text_at("Leader key", rect.x + 16.0, ty, UI_FONT, pal::TEXT);
+                        let cur = if self.capture.as_ref().is_some_and(|c| c.0 == "leader") {
+                            "press a key...".to_string()
+                        } else if progress.settings.vim_leader == " " {
+                            "Space".to_string()
+                        } else {
+                            progress.settings.vim_leader.clone()
+                        };
+                        ui::text_at(&cur, value_x, ty, UI_FONT, if selected { pal::ACCENT } else { pal::DIM });
+                    }
+                    Row::Binding(id, label) => {
+                        ui::text_at(label, rect.x + 16.0, ty, UI_FONT, pal::TEXT);
+                        let seq = match &self.capture {
+                            Some((target, toks)) if target == id => format!("{}_", toks.concat()),
+                            _ => binding_of(progress, id),
+                        };
+                        let clash = self.capture.is_none() && binding_clash(progress, id);
+                        let color = if clash { pal::ERR } else if selected { pal::ACCENT } else { pal::DIM };
+                        ui::text_at(&seq, value_x, ty, UI_FONT, color);
+                        if clash {
+                            ui::text_at("(clash)", value_x + 200.0, ty, UI_FONT, pal::ERR);
+                        } else if selected && self.capture.is_none() {
+                            ui::text_at("Del: default", value_x + 200.0, ty, UI_FONT, pal::FAINT);
+                        }
+                    }
                 }
             }
             // Activation: keyboard on the selected row, or a click on a row.
@@ -358,6 +499,19 @@ impl PauseMenu {
                     audio::play("ui_toggle");
                 }
                 Row::Back if act => leave = true,
+                Row::Leader if act => {
+                    self.capture = Some(("leader".into(), vec![]));
+                    audio::play("ui_select");
+                }
+                Row::Binding(id, _) if act => {
+                    self.capture = Some((id.to_string(), vec![]));
+                    audio::play("ui_select");
+                }
+                Row::Binding(id, _) if selected && delete => {
+                    progress.settings.vim_keys.remove(*id);
+                    changed = true;
+                    audio::play("ui_toggle");
+                }
                 _ => {}
             }
             if changed {
@@ -375,6 +529,7 @@ impl PauseMenu {
             }
             y += h;
         }
+        ui::set_clip_bound(None);
         // Mask rows scrolled past the list edges, then redraw the frame and title on top.
         draw_rectangle(r.x, r.y, r.w, list.y - r.y, pal::PANEL);
         draw_rectangle(r.x, list.y + list.h, r.w, r.y + r.h - list.y - list.h, pal::PANEL);
@@ -384,6 +539,9 @@ impl PauseMenu {
         ui::draw_scrollbar(Rect::new(r.x, list.y, r.w - 6.0, list.h), self.scroll, total);
         if leave {
             audio::play("ui_back");
+            if self.settings_only {
+                return PauseEvent::Resume;
+            }
             self.page = Page::Main;
             self.sel = 1;
         }

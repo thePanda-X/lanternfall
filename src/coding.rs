@@ -2,8 +2,9 @@
 
 use crate::audio;
 use crate::content::{ChallengeDef, CheckMode, Content};
-use crate::editor::{Editor, Features, Marker, Request};
+use crate::editor::{Editor, Features, Keymap, Marker, Request};
 use crate::input::FrameInput;
+use crate::pause::{PauseEvent, PauseMenu};
 use crate::runner::{self, Diagnostic, Job, Outcome};
 use crate::save::{self, Progress};
 use crate::ui::{self, RichLine, UI_FONT, pal};
@@ -54,8 +55,30 @@ pub struct CodingScreen {
     checking: Option<(Receiver<Vec<Diagnostic>>, u64)>,
     checked_seq: u64,
     lls_errors: Option<(usize, usize)>,
-    settings_open: bool,
+    /// The settings panel (F2), shared with the pause menu.
+    settings: Option<PauseMenu>,
     debug_keys: Option<String>,
+    /// Open/close "workbench unfolds" animation.
+    anim_t: f32,
+    closing: Option<(f32, bool)>,
+    rt: Option<RenderTarget>,
+    /// Screen point the workbench unfolds from (the player's position).
+    origin: Vec2,
+}
+
+const OPEN_TIME: f32 = 0.45;
+const CLOSE_TIME: f32 = 0.3;
+
+fn ease_out_back(x: f32) -> f32 {
+    let x = x.clamp(0.0, 1.0);
+    let c1 = 1.4;
+    1.0 + (c1 + 1.0) * (x - 1.0).powi(3) + c1 * (x - 1.0).powi(2)
+}
+
+/// The vim keymap for the player's settings and unlocked features.
+pub fn keymap_for(content: &Content, progress: &Progress) -> Keymap {
+    let f = features_for(content, progress);
+    Keymap::new(&progress.settings.vim_leader, &progress.settings.vim_keys, &|id| f.get(id))
 }
 
 /// Which editor features are on: vim is a preference, the rest are unlocked by the story.
@@ -81,7 +104,7 @@ impl CodingScreen {
             def: def.clone(),
             chapter,
             editor: Editor::new(&code),
-            brief_scroll: 0.0,
+            brief_scroll: std::env::var("LF_BRIEF_SCROLL").ok().and_then(|v| v.parse().ok()).unwrap_or(0.0),
             console: vec![],
             console_scroll: 0.0,
             console_follow_top: true,
@@ -96,11 +119,16 @@ impl CodingScreen {
             checking: None,
             checked_seq: 0,
             lls_errors: None,
-            settings_open: std::env::var("LF_SETTINGS").is_ok(),
+            settings: std::env::var("LF_SETTINGS").is_ok().then(PauseMenu::settings_only),
             debug_keys: std::env::var("LF_KEYS").ok(),
+            anim_t: 0.0,
+            closing: None,
+            rt: None,
+            origin: vec2(screen_width() / 2.0, screen_height() * 0.6),
         };
         s.editor.docs = content.docs.clone();
         s.editor.set_features(features_for(content, progress));
+        s.editor.set_keymap(keymap_for(content, progress));
         s.say_intro();
         s.announce_upgrades(content, progress);
         s
@@ -245,8 +273,93 @@ impl CodingScreen {
         }
     }
 
-    /// Draws the screen and handles input. Returns an event for the game.
+    /// Where on screen the workbench unfolds from (and folds back to).
+    pub fn set_origin(&mut self, p: Vec2) {
+        self.origin = p;
+    }
+
+    /// True while the open/close animation plays (the world should be drawn behind it).
+    pub fn animating(&self) -> bool {
+        self.anim_t < OPEN_TIME || self.closing.is_some()
+    }
+
+    /// Draws the screen (with its open/close animation) and handles input.
     pub fn frame(&mut self, input: &FrameInput, content: &Content, progress: &mut Progress) -> CodingEvent {
+        let dt = get_frame_time().min(0.05);
+        if self.anim_t == 0.0 {
+            audio::play("ui_editor_open");
+        }
+        self.anim_t += dt;
+        let opening = self.anim_t < OPEN_TIME;
+        if let Some((t, _)) = self.closing.as_mut() {
+            *t += dt;
+        }
+        let animating = opening || self.closing.is_some();
+        let sw = screen_width();
+        let sh = screen_height();
+        if animating {
+            let fresh = self.rt.as_ref().is_none_or(|rt| rt.texture.width() != sw || rt.texture.height() != sh);
+            if fresh {
+                let rt = render_target(sw as u32, sh as u32);
+                rt.texture.set_filter(FilterMode::Linear);
+                self.rt = Some(rt);
+            }
+            let mut cam = Camera2D::from_display_rect(Rect::new(0.0, 0.0, sw, sh));
+            cam.render_target = self.rt.clone();
+            set_camera(&cam);
+        }
+        // No input while the bench is still unfolding or folding away.
+        let none = FrameInput::default();
+        let ev = self.frame_inner(if animating { &none } else { input }, content, progress);
+        if animating {
+            set_default_camera();
+            let p = match self.closing {
+                Some((t, _)) => 1.0 - (t / CLOSE_TIME).min(1.0),
+                None => (self.anim_t / OPEN_TIME).min(1.0),
+            };
+            self.composite(p, opening && self.closing.is_none());
+        }
+        if let CodingEvent::Close { solved } = ev {
+            if self.closing.is_none() {
+                self.closing = Some((0.0, solved));
+                audio::play("ui_editor_close");
+            }
+        }
+        match self.closing {
+            Some((t, solved)) if t >= CLOSE_TIME => CodingEvent::Close { solved },
+            _ => CodingEvent::None,
+        }
+    }
+
+    /// Draw the off-screen workbench scaled between the origin point (p = 0) and full screen (p = 1).
+    fn composite(&self, p: f32, opening: bool) {
+        let Some(rt) = &self.rt else { return };
+        let sw = screen_width();
+        let sh = screen_height();
+        let e = if opening { ease_out_back(p) } else { p * p * (3.0 - 2.0 * p) };
+        draw_rectangle(0.0, 0.0, sw, sh, Color::new(0.02, 0.03, 0.06, 0.7 * p.min(1.0)));
+        let s = 0.06 + 0.94 * e;
+        let center = self.origin.lerp(vec2(sw / 2.0, sh / 2.0), e.clamp(0.0, 1.0));
+        let (w, h) = (sw * s, sh * s);
+        let (x, y) = (center.x - w / 2.0, center.y - h / 2.0);
+        // A lantern-gold frame around the unfolding bench.
+        let glow = (1.0 - (p - 0.8).abs() * 2.0).clamp(0.0, 1.0);
+        for i in 1..=4 {
+            let g = i as f32 * 3.0;
+            draw_rectangle_lines(x - g, y - g, w + g * 2.0, h + g * 2.0, 2.0, Color::new(1.0, 0.8, 0.35, 0.18 * glow / i as f32));
+        }
+        draw_texture_ex(
+            &rt.texture,
+            x,
+            y,
+            // Only a very short fade at the very start/end; the bench is solid otherwise.
+            Color::new(1.0, 1.0, 1.0, (p * 5.0).min(1.0)),
+            DrawTextureParams { dest_size: Some(vec2(w, h)), flip_y: true, ..Default::default() },
+        );
+        draw_rectangle_lines(x, y, w, h, 2.0, Color::new(pal::ACCENT.r, pal::ACCENT.g, pal::ACCENT.b, 0.8 * (1.0 - p * 0.6)));
+    }
+
+    fn frame_inner(&mut self, input: &FrameInput, content: &Content, progress: &mut Progress) -> CodingEvent {
         let sw = screen_width();
         let sh = screen_height();
         clear_background(pal::BG);
@@ -293,10 +406,10 @@ impl CodingScreen {
         // ---- shortcuts ----
         let f2 = input.keys.iter().any(|(k, _)| *k == KeyCode::F2);
         if f2 {
-            self.settings_open = !self.settings_open;
-            audio::play(if self.settings_open { "ui_pause" } else { "ui_resume" });
+            self.settings = if self.settings.is_some() { None } else { Some(PauseMenu::settings_only()) };
+            audio::play(if self.settings.is_some() { "ui_pause" } else { "ui_resume" });
         }
-        let overlay = self.settings_open;
+        let overlay = self.settings.is_some();
         let run_key = !overlay && (input.ctrl(KeyCode::Enter) || input.ctrl(KeyCode::KpEnter) || input.keys.iter().any(|(k, _)| *k == KeyCode::F5));
         let hint_key = !overlay && input.keys.iter().any(|(k, _)| *k == KeyCode::F1);
         let tests_key = !overlay && self.editor.features().test_runner && input.ctrl(KeyCode::T);
@@ -309,10 +422,6 @@ impl CodingScreen {
             self.editor.set_status_public("Saved.");
         }
         let esc_pressed = input.keys.iter().any(|(k, _)| *k == KeyCode::Escape);
-        if overlay && esc_pressed {
-            self.settings_open = false;
-            audio::play("ui_resume");
-        }
         // In vim mode (or with a popup open) Esc belongs to the editor; use :q or Back.
         let esc = esc_pressed && !overlay && !self.editor.eats_escape();
 
@@ -411,6 +520,7 @@ impl CodingScreen {
             if typed && progress.settings.typing_sounds {
                 audio::type_click();
             }
+            self.editor.tick();
             self.editor.handle_keys(input);
             self.editor.handle_mouse(editor_rect);
         }
@@ -431,6 +541,17 @@ impl CodingScreen {
                         return CodingEvent::Close { solved: true };
                     }
                     self.start_run();
+                }
+                Request::RunTests => {
+                    if self.editor.features().test_runner {
+                        self.start_my_tests();
+                    }
+                }
+                Request::Format => {
+                    if self.editor.features().format_on_save {
+                        self.format_if_enabled();
+                        self.editor.set_status_public("Formatted.");
+                    }
                 }
                 Request::Close => {
                     self.save_code();
@@ -469,8 +590,20 @@ impl CodingScreen {
             );
         }
 
-        if self.settings_open {
-            self.draw_settings(content, progress);
+        if let Some(mut pm) = self.settings.take() {
+            // F2 opens/closes the panel; don't let that same key press reach it.
+            let none = FrameInput::default();
+            match pm.frame(if f2 { &none } else { input }, content, progress) {
+                PauseEvent::SettingsChanged => {
+                    progress.save();
+                    audio::set_settings(&progress.settings);
+                    self.editor.set_features(features_for(content, progress));
+                    self.editor.set_keymap(keymap_for(content, progress));
+                    self.settings = Some(pm);
+                }
+                PauseEvent::None => self.settings = Some(pm),
+                _ => {}
+            }
         }
 
         if let Some(keys) = self.debug_keys.take() {
@@ -529,78 +662,6 @@ impl CodingScreen {
             Some((0, w)) => format!("LLS: {w} warning{}", if w == 1 { "" } else { "s" }),
             Some((e, _)) => format!("LLS: {e} error{}", if e == 1 { "" } else { "s" }),
             None => "LLS: ready".into(),
-        }
-    }
-
-    // ---- settings overlay (F2) ----
-
-    fn draw_settings(&mut self, content: &Content, progress: &mut Progress) {
-        let sw = screen_width();
-        let sh = screen_height();
-        draw_rectangle(0.0, 0.0, sw, sh, Color::new(0.0, 0.0, 0.0, 0.6));
-        let lh = ui::line_h(UI_FONT);
-        let w = (sw - 80.0).min(980.0);
-        let desc_w = w - 240.0;
-        let cols = (desc_w / ui::char_w(UI_FONT)) as usize;
-
-        // (name, description, unlocked, on, id) per row; vim first.
-        let mut rows: Vec<(String, String, bool, bool, String)> = vec![(
-            "Vim mode".into(),
-            "Normal / insert / visual modes, operators, text objects, counts, `.` repeat, `/` search, `:w` `:q` `:run`.".into(),
-            true,
-            progress.settings.vim,
-            "vim".into(),
-        )];
-        for u in &content.upgrades {
-            let unlocked = progress.is_done(&u.after);
-            let on = unlocked && !progress.settings.disabled.contains(&u.id);
-            if unlocked {
-                rows.push((u.name.clone(), u.summary.clone(), true, on, u.id.clone()));
-            } else {
-                rows.push(("???".into(), "Locked. Keep relighting beacons -- Ferrous will find a way to upgrade your workbench.".into(), false, false, u.id.clone()));
-            }
-        }
-        let layouts: Vec<_> = rows.iter().map(|r| ui::layout_rich(&r.1, cols, if r.2 { pal::DIM } else { pal::FAINT })).collect();
-        let heights: Vec<f32> = layouts.iter().map(|l| lh * (1 + l.len()) as f32 + 16.0).collect();
-        let h = 64.0 + heights.iter().sum::<f32>();
-        let r = Rect::new((sw - w) / 2.0, ((sh - h) / 2.0).max(6.0), w, h);
-        ui::panel(r, pal::PANEL, pal::ACCENT);
-        ui::text_at("Editor settings & upgrades", r.x + 20.0, r.y + 14.0, UI_FONT, pal::ACCENT);
-        let close = "F2 or Esc to close";
-        ui::text_at(close, r.x + r.w - 20.0 - ui::char_w(UI_FONT) * close.len() as f32, r.y + 14.0, UI_FONT, pal::FAINT);
-        let mut y = r.y + 50.0;
-        let mut toggled: Option<String> = None;
-        for (i, (name, _, unlocked, on, id)) in rows.iter().enumerate() {
-            if i > 0 {
-                draw_line(r.x + 16.0, y - 8.0, r.x + r.w - 16.0, y - 8.0, 1.0, pal::BORDER);
-            }
-            let mut tx = r.x + 20.0;
-            if *unlocked {
-                if let Some(u) = content.upgrades.iter().find(|u| &u.id == id) {
-                    crate::unlock::draw_icon(u, r.x + 38.0, (y + heights[i] / 2.0 + 8.0).round(), 1.0);
-                    tx += 50.0;
-                }
-            }
-            ui::text_at(name, tx, y, UI_FONT, if *unlocked { pal::TEXT } else { pal::FAINT });
-            ui::draw_rich(&layouts[i], Rect::new(tx, y + lh + 2.0, desc_w, heights[i]), 0.0, UI_FONT);
-            if *unlocked {
-                if ui::button(Rect::new(r.x + w - 130.0, y + 2.0, 110.0, 34.0), if *on { "ON" } else { "OFF" }, true, *on) {
-                    toggled = Some(id.clone());
-                }
-            } else {
-                ui::text_at("locked", r.x + w - 108.0, y + 10.0, UI_FONT, pal::FAINT);
-            }
-            y += heights[i];
-        }
-        if let Some(id) = toggled {
-            audio::play("ui_toggle");
-            if id == "vim" {
-                progress.settings.vim = !progress.settings.vim;
-            } else if !progress.settings.disabled.remove(&id) {
-                progress.settings.disabled.insert(id);
-            }
-            progress.save();
-            self.editor.set_features(features_for(content, progress));
         }
     }
 

@@ -21,7 +21,7 @@ cargo run --release
 | Exploring | WASD / arrows: move, E / Space: talk, C: codex, Esc: pause menu (settings: audio, text speed, editor tools) |
 | Dialogue | E / Space / Enter / click: next |
 | Coding | Ctrl+Enter or F5: run, F1: hint, F2: editor settings (vim mode, upgrades), Esc: back, Ctrl+Z/Y: undo/redo, Ctrl+/: comment, Tab / Shift+Tab: indent |
-| Coding (vim) | the usual vim keys; `:w` save, `:q` back, `:run` run |
+| Coding (vim) | the usual vim keys; `:w` save, `:q` back, `:run` run. Unlocked tools get leader mappings (leader = Space by default): `<leader>x` run, `<leader>gd` go to definition, `<C-o>` jump back, `K` docs, `<leader>o` outline, `<leader>rn` rename, `<leader>ca` quick fix, `<leader>t` my tests, `<leader>f` format. Rebind them (and the leader) in Settings (F2 or the pause menu) |
 | Unlocked upgrades | Ctrl+Space: completion, Ctrl+.: quick fix, hover for docs, F12 / Ctrl+click: go to definition (Alt+Left back), Ctrl+O: symbol outline, Ctrl+Shift+R: rename, Ctrl+T: run your own tests, Ctrl+S: save (+ format) |
 
 ## Development

@@ -365,6 +365,7 @@ def normalize(x, short_term=None, peak=-1.0):
 TARGETS = [  # prefix, (min, max) short-term dBFS, (min, max) duration s, (min, max) dB(A)
     ("step_", (-32, -22), (0.06, 0.20), (-26.5, -23.5)),
     ("type_", (-38, -26), (0.02, 0.08), (-35, -31)),
+    ("ui_editor_", (-28, -16), (0.2, 0.8), (-20, -15)),  # workbench open/close transitions
     ("ui_", (-28, -16), (0.03, 0.30), (-20, -15)),
     ("sfx_", (-24, -12), (0.2, 2.5), (-20, -13)),
     ("voice_", (-26, -16), (0.05, 0.16), (-22.5, -19.5)),

@@ -40,7 +40,7 @@ slowly gets its lights back. Nothing harsh or piercing.
 |---|---|---|
 | footsteps (`step_*`) | -25 +-1.5 | 60-200 ms |
 | typing clicks (`type_*`) | -33 +-2 | 20-80 ms |
-| UI (`ui_*`) | -20 to -15 | 30-300 ms |
+| UI (`ui_*`) | -20 to -15 | 30-300 ms (`ui_editor_*` transitions up to 800 ms) |
 | feedback (`sfx_*`) | -20 to -13 | 0.2-2.5 s |
 | voices (`voice_*`) | -21 +-1.5 | 50-160 ms per blip |
 | music (`music_*`) | short-term -26 to -20 dBFS, RMS within 4 dB | 30-70 s seamless loop |
@@ -69,6 +69,8 @@ slowly gets its lights back. Nothing harsh or piercing.
   `ui_toggle` (switch on/off), `ui_slider` (one notch of a volume slider; must make the
   volume audible but stay tiny), `ui_pause` (menu opens), `ui_resume` (menu closes),
   `ui_talk` (start talking to someone), `ui_next` (advance a dialogue line).
+- `ui_editor_open` (workbench unfolds: swelling slide-whoosh + clockwork ticks into an A5->D6 chime at ~0.4 s, ~0.65 s),
+  `ui_editor_close` (its mirror: reverse whoosh + D6->A5 chime, ~0.3 s).
 
 ### Feedback (`audio/src/feedback.py`)
 - `sfx_run` — code goes into Ferrous's forge (a soft mechanical whirr + click, ~0.5 s)

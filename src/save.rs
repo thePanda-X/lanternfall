@@ -33,6 +33,10 @@ pub struct Settings {
     pub typing_sounds: bool,
     /// Dialogue speed: 0 slow, 1 normal, 2 fast, 3 instant.
     pub text_speed: u8,
+    /// Vim leader key (a single character; " " = Space).
+    pub vim_leader: String,
+    /// Vim mappings the player changed: action id -> key sequence (e.g. "<leader>gd").
+    pub vim_keys: BTreeMap<String, String>,
 }
 
 impl Default for Settings {
@@ -47,6 +51,8 @@ impl Default for Settings {
             voice_volume: 0.8,
             typing_sounds: true,
             text_speed: 1,
+            vim_leader: " ".into(),
+            vim_keys: BTreeMap::new(),
         }
     }
 }

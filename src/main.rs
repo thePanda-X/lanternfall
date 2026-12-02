@@ -610,7 +610,14 @@ impl Game {
                 d.draw();
                 Mode::Dialogue(d)
             }
-            Mode::Coding(mut c) => match c.frame(&input, &self.content, &mut self.progress) {
+            Mode::Coding(mut c) => match {
+                if c.animating() {
+                    // The world shows behind the workbench while it unfolds / folds away.
+                    self.draw_world();
+                    c.set_origin(self.player_screen_pos());
+                }
+                c.frame(&input, &self.content, &mut self.progress)
+            } {
                 CodingEvent::None => Mode::Coding(c),
                 CodingEvent::Close { solved } => {
                     let newly = solved && !self.opened_done;
@@ -751,6 +758,18 @@ impl Game {
             WHITE,
             DrawTextureParams { dest_size: Some(vec2(w, h)), flip_y: true, ..Default::default() },
         );
+    }
+
+    /// The player's position on screen (for effects that start at the player).
+    fn player_screen_pos(&self) -> Vec2 {
+        let (_, view) = self.world_camera(self.player.pos - vec2(0.0, 8.0));
+        let sw = screen_width();
+        let sh = screen_height();
+        let scale = (sw / VW).min(sh / VH);
+        let scale = if scale >= 1.0 { scale.floor().max(1.0) } else { scale };
+        let scale = if sw - VW * scale > VW * 0.5 || sh - VH * scale > VH * 0.5 { (sw / VW).min(sh / VH) } else { scale };
+        let off = vec2((sw - VW * scale) / 2.0, (sh - VH * scale) / 2.0).floor();
+        off + (self.player.pos - vec2(0.0, 10.0) - view.point()) * scale
     }
 
     fn world_camera(&self, center: Vec2) -> (Camera2D, Rect) {
@@ -997,6 +1016,7 @@ impl Game {
         };
         ui::text_centered(&msg, sw / 2.0, sh - 40.0, UI_FONT, color);
     }
+
 }
 
 fn draw_fatal(msg: &str) {

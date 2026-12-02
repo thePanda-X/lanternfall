@@ -315,14 +315,54 @@ fn wrap_inline(text: &str, max_cols: usize, hang: usize, base: Color) -> Vec<Ric
         .collect()
 }
 
+thread_local! {
+    /// An outer clip (e.g. a scrolling list) that every inner `clip` stays inside.
+    static CLIP_BOUND: std::cell::Cell<Option<Rect>> = const { std::cell::Cell::new(None) };
+}
+
+/// Clip everything drawn until `set_clip_bound(None)` to `r`, including nested `clip` calls
+/// (which are intersected with it).
+pub fn set_clip_bound(r: Option<Rect>) {
+    CLIP_BOUND.with(|b| b.set(r));
+    clip(None);
+}
+
+/// Clip drawing to a screen rectangle (None = only the outer bound, if any). GPU scissor.
+pub fn clip(r: Option<Rect>) {
+    let bound = CLIP_BOUND.with(|b| b.get());
+    let r = match (r, bound) {
+        (Some(a), Some(b)) => {
+            let x0 = a.x.max(b.x);
+            let y0 = a.y.max(b.y);
+            let x1 = (a.x + a.w).min(b.x + b.w);
+            let y1 = (a.y + a.h).min(b.y + b.h);
+            Some(Rect::new(x0, y0, (x1 - x0).max(0.0), (y1 - y0).max(0.0)))
+        }
+        (a, b) => a.or(b),
+    };
+    let dpi = macroquad::miniquad::window::dpi_scale();
+    let rect = r.map(|r| {
+        let x0 = (r.x * dpi).floor().max(0.0);
+        let y0 = (r.y * dpi).floor().max(0.0);
+        let x1 = ((r.x + r.w) * dpi).ceil().max(x0);
+        let y1 = ((r.y + r.h) * dpi).ceil().max(y0);
+        (x0 as i32, y0 as i32, (x1 - x0) as i32, (y1 - y0) as i32)
+    });
+    unsafe {
+        get_internal_gl().quad_gl.scissor(rect);
+    }
+}
+
 /// Draw rich lines inside `area`, starting `scroll` pixels down. Returns content height.
 pub fn draw_rich(lines: &[RichLine], area: Rect, scroll: f32, size: u16) -> f32 {
     let lh = line_h(size);
     let cw = char_w(size);
     let max_cols = ((area.w) / cw).floor() as usize;
+    // Lines scrolled half out of view are cut at the area's edges, never drawn past them.
+    clip(Some(Rect::new(area.x - 6.0, area.y, area.w + 12.0, area.h)));
     for (i, line) in lines.iter().enumerate() {
         let y = area.y + i as f32 * lh - scroll;
-        if y + lh < area.y || y > area.y + area.h - lh * 0.5 {
+        if y + lh <= area.y || y >= area.y + area.h {
             continue;
         }
         if line.code {
@@ -338,6 +378,7 @@ pub fn draw_rich(lines: &[RichLine], area: Rect, scroll: f32, size: u16) -> f32 
             col += s.chars().count();
         }
     }
+    clip(None);
     lines.len() as f32 * lh
 }
 

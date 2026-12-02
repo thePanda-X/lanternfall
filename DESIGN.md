@@ -169,7 +169,7 @@ Extra hover docs and error advice go in `content/docs/<island>.toml` and
 
 Environment variables for testing without playing through:
 
-- `LF_SCENE=title|explore|dialogue|coding:<id>|codex|pause|settings|unlock:<upgrade id>`
+- `LF_SCENE=title|explore|dialogue|coding:<id>|codex|pause|settings|unlock:<upgrade id>|credits`
 - `LF_ISLAND=<island id>`, `LF_DONE=all|id1,id2`
 - `LF_SHOT=out.png` — save a screenshot after a few frames and exit
 - `LF_RUN=1` — with `coding:<id>`, press Run automatically (screenshot after result)
@@ -180,3 +180,4 @@ Environment variables for testing without playing through:
 - `LF_SETTINGS=1` — open the F2 editor settings panel
 - `LF_FRAMES=n` — frames to wait before `LF_SHOT` (default 45)
 - `LF_SAVE_DIR=dir` — use a different save folder
+- `LF_SETTINGS_END=px` — open settings scrolled by `px` (no number: to the end)

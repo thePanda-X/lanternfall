@@ -5,6 +5,7 @@
 //! story-unlocked upgrades: bracket pairs, error lens, completion, hover docs, quick fixes)
 //! are switched with `Features`.
 
+mod keymap;
 mod tools;
 mod vim;
 
@@ -16,6 +17,7 @@ use macroquad::miniquad::KeyMods;
 use macroquad::prelude::*;
 use std::collections::HashMap;
 use std::rc::Rc;
+pub use keymap::{Keymap, VIM_ACTIONS, token_of as key_token};
 pub use vim::VimMode;
 
 /// Editor upgrades the story can unlock (ids used in content/upgrades.toml).
@@ -57,6 +59,26 @@ pub struct Features {
 }
 
 impl Features {
+    pub fn get(&self, id: &str) -> bool {
+        match id {
+            "vim" => self.vim,
+            "auto_pairs" => self.auto_pairs,
+            "error_lens" => self.error_lens,
+            "completion" => self.completion,
+            "live_check" => self.live_check,
+            "hover_docs" => self.hover_docs,
+            "quick_fix" => self.quick_fix,
+            "goto_def" => self.goto_def,
+            "format_on_save" => self.format_on_save,
+            "outline" => self.outline,
+            "rename" => self.rename,
+            "test_runner" => self.test_runner,
+            "inlay_hints" => self.inlay_hints,
+            "lantern_theme" => self.lantern_theme,
+            _ => false,
+        }
+    }
+
     pub fn set(&mut self, id: &str, on: bool) {
         match id {
             "vim" => self.vim = on,
@@ -84,6 +106,8 @@ pub enum Request {
     Save,
     Close,
     Run,
+    RunTests,
+    Format,
 }
 
 /// Undo grouping for multi-step edits (a vim insert session is one undo step).
@@ -220,6 +244,9 @@ pub struct Editor {
     picker: Option<tools::Picker>,
     /// Rename prompt: (old name, new name being typed).
     rename: Option<(String, String)>,
+    keymap: keymap::Keymap,
+    /// Docs shown at the cursor by a key (vim `K`), until the next key.
+    key_hover: Option<String>,
 }
 
 fn char_class(c: char) -> u8 {
@@ -265,6 +292,8 @@ impl Editor {
             jump_stack: vec![],
             picker: None,
             rename: None,
+            keymap: keymap::Keymap::default(),
+            key_hover: None,
         };
         e.set_text(text);
         e
@@ -337,6 +366,19 @@ impl Editor {
 
     fn set_status(&mut self, msg: String) {
         self.status = Some((msg, now()));
+    }
+
+    /// True when vim has no half-typed command (count, operator, f/t, ...).
+    fn vim_idle(&self) -> bool {
+        self.vim.pending_text().is_empty() && self.vim.cmdline.is_none()
+    }
+
+    /// Show the hover docs for the word under the cursor (vim `K`).
+    fn hover_at_cursor(&mut self) {
+        match self.doc_key_at(self.cur) {
+            Some(k) => self.key_hover = Some(k),
+            None => self.set_status("No docs for this word.".into()),
+        }
     }
 
     pub fn set_status_public(&mut self, msg: &str) {
@@ -1023,7 +1065,11 @@ impl Editor {
     }
 
     fn process_event(&mut self, ev: Ev) {
+        self.key_hover = None;
         if self.picker_event(ev) || self.rename_event(ev) {
+            return;
+        }
+        if self.features.vim && self.vim.mode != VimMode::Insert && self.vim.cmdline.is_none() && self.keymap_event(ev) {
             return;
         }
         if self.tool_key(ev) {
@@ -1481,6 +1527,16 @@ impl Editor {
 
         self.draw_status_bar(Rect::new(full.x, area.y + area.h, full.w, bar_h));
 
+        if let Some(k) = &self.key_hover {
+            if let Some(doc) = self.docs.get(k) {
+                if self.cur.row >= self.scroll_row && self.cur.row < self.scroll_row + self.vis_rows {
+                    let cx = area.x + self.gutter_w() + (self.cur.col.saturating_sub(self.scroll_col)) as f32 * cw;
+                    let cy = area.y + PAD + (self.cur.row - self.scroll_row) as f32 * lh;
+                    draw_tooltip(&format!("**{k}**
+{doc}"), cx, cy, pal::ACCENT);
+                }
+            }
+        }
         if let Some(m) = hover_msg {
             draw_tooltip(&m.message, mx, my, if m.error { pal::ERR } else { pal::WARN });
             self.hover = None;
@@ -1517,7 +1573,7 @@ impl Editor {
                 ui::text_at(&format!("{cmd}_"), x, ty, CODE_FONT, pal::TEXT);
                 return;
             }
-            let pending = self.vim.pending_text();
+            let pending = format!("{}{}", self.vim.pending_text(), self.keymap.pending_text());
             if !pending.is_empty() {
                 ui::text_at(&pending, x, ty, CODE_FONT, pal::DIM);
                 x += cw * (pending.len() as f32 + 2.0);
