@@ -1,0 +1,163 @@
+id = "lighthouse"
+name = "The Lighthouse"
+chapter = "Chapter 9: The Lighthouse (Networking)"
+next = "dawn_harbor"
+challenges = ["first_light", "line_by_line", "beacon_client", "many_beacons", "defeat_the_static"]
+spawn = [30, 27]
+beacon_sprite = "lighthouse"
+music = "music_lighthouse"
+finale = true
+
+intro = [
+  { who = "Ferrous", say = "There it is. The Lighthouse. Every beacon we relit was a voice calling out to it... and it has never once answered." },
+  { who = "The Static", say = "KSSSHHHH... k-k33per. Y0U C4ME ALL TH1S W4Y... f0r N0THING. ...kssh.", sound = "sfx_static" },
+  { who = "Ferrous", say = "It followed us from the Hive. Look at it, coiled around the lamp, drowning out every signal in the archipelago." },
+  { who = "Ferrous", say = "Every causeway is raised. We'll have to build our way up, one connection at a time." },
+  { who = "Ferrous", say = "Let's start right here on the landing. Talk to me when you're ready, Keeper." },
+]
+
+complete = [
+  { who = "Ferrous", say = "Keeper... Keeper, look. My claws." },
+  { who = "Ferrous", say = "*click* ...*click click* They OPEN! The light shook the rust right off them!", sound = "sfx_item" },
+  { who = "Ferrous", say = "Do you know what this means? I could hold a pen. Type my own code. Fix my own borrow errors!" },
+  { who = "Ferrous", say = "...although. I think I'd rather keep pair-programming. You type, I point at things and get excited. It's tradition now." },
+  { who = "Captain Brine", say = "FLEET'S COMING IN! Every ship's beacon is blinking back at the tower! Calmest sea I've seen in years. Almost calm enough." },
+  { who = "The Borrow Warden", say = "Every beacon answered. Every thread lawfully owned. I told you, Keeper: the law protects your threads too." },
+  { who = "Keeper Ilse", say = "The Lantern Network is whole again. Rest now, Keeper. Tonight, the Lighthouse keeps the watch." },
+]
+
+map = '''
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~#######~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~###_____###~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~##_________##~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~##*_________*##~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~#_____________#~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~#______L______#~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~##*_________*##~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~###___:___###~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~4~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~4~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~...,,,^^^,,,:,,,^^^,,,...~~~~~~~~~~
+~~~~~~~~..,,T,,HHH,,_:_,,HHH,,T,,..~~~~~~~~~
+~~~~~~~.,,,,,,,:,,___:___,,:,,,,,,.~~~~~~~~~
+~~~~~~~.,*,,,,,::::_____::::,,,,*,,.~~~~~~~~
+~~~~~~~~..,,o,,,,,,__:__,,,,,,o,..~~~~~~~~~~
+~~~~~~~~~~~~......,,,:,,,......~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~3~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~3~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~..,,,,,,,,,,,,,:,,,,,,,,,,,,,,..====~~
+~~~~~~...,,,T,,,,,::::::,,,,,,*,,,,,,,..~~~~
+~~~~~~~~~~~2~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~2~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~..,,,,:,,,,,,..~~..,,,,,,,,,,,,..~~~~~~
+~~~~..,,^^^:,,T,,,,.~~.,,T,,,,,,,o,,,..~~~~~
+~~~~.,,,HHH:,,,,,*,.~~.,,,,,,*,,,,,,,,.~~~~~
+~~~~.,*,,,,:::::::::11:::::::::,,,,,T,.~~~~~
+~~~~..,,o,,,,,,,,,,.~~.,,o,,,,:,,,,,,..~~~~~
+~~~~~..............~~~~.......:......~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~=~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~=~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+'''
+
+# The causeways lower one by one as the Lighthouse comes back to life.
+[gates]
+"1" = "first_light"
+"2" = "line_by_line"
+"3" = "beacon_client"
+"4" = "many_beacons"
+
+[[npc]]
+id = "landing_sign"
+name = "Sign"
+sprite = "sign"
+pos = [33, 27]
+idle = [
+  { who = "Sign", say = "THE LIGHTHOUSE. Heart of the Lantern Network. All beacons report here. Garbage will be answered politely. -- The Keepers" },
+]
+
+[[npc]]
+id = "warden"
+name = "The Borrow Warden"
+sprite = "warden"
+pos = [13, 25]
+idle = [
+  { who = "The Borrow Warden", say = "Noise has no standing in my court. Every line gets a hearing, and every hearing gets a verdict." },
+]
+done = [
+  { who = "The Borrow Warden", say = "I will hold the gatehouse. Nothing unlawful crosses this bridge. Not even a stray byte." },
+]
+
+[[npc]]
+id = "brine"
+name = "Captain Brine"
+sprite = "captain"
+pos = [36, 19]
+idle = [
+  { who = "Captain Brine", say = "Twenty ships at anchor and not one of them can raise the tower. The sea is never calm enough, Keeper. Never." },
+]
+done = [
+  { who = "Captain Brine", say = "Every ship has your beacon code now. The moment that lamp burns, my fleet sails in. All of it." },
+]
+
+[[npc]]
+id = "flagship"
+name = "The Stubborn Gull"
+sprite = "boat"
+pos = [42, 19]
+idle = [
+  { who = "Ferrous", say = "Captain Brine's flagship, the Stubborn Gull. Its beacon is dark... for now." },
+]
+
+[[npc]]
+id = "ilse"
+name = "Keeper Ilse"
+sprite = "elder"
+tint = "#d9a441"
+pos = [19, 13]
+idle = [
+  { who = "Keeper Ilse", say = "Shh. The others are resting in the lamp room, keeping the ember warm. They'll wake when it burns again." },
+]
+done = [
+  { who = "Keeper Ilse", say = "Two voices at once, then four, then twenty. I'd almost forgotten what a busy network sounds like." },
+]
+
+[[npc]]
+id = "static"
+name = "The Static"
+sprite = "static"
+pos = [25, 5]
+leaves_after = "defeat_the_static"
+idle = [
+  { who = "The Static", say = "kssshhh... 0NLY N01SE... n0 0ne L1STENS... n0 0ne ANSW3RS... KSSSHHH", sound = "sfx_static" },
+]
+
+# Captain Brine's fleet sails in once the Lighthouse burns again.
+[[npc]]
+id = "fleet_east"
+name = "The Patient Herring"
+sprite = "boat"
+pos = [40, 20]
+appears_after = "defeat_the_static"
+idle = [
+  { who = "Ferrous", say = "The Patient Herring, first of Brine's fleet to make harbor. Its beacon is blinking back at the tower: ACK, ACK, ACK." },
+]
+
+[[npc]]
+id = "fleet_west"
+name = "The Rusty Anchor"
+sprite = "boat"
+pos = [3, 24]
+appears_after = "defeat_the_static"
+idle = [
+  { who = "Ferrous", say = "The Rusty Anchor! Named after me, I like to think. Although I'm not rusty any more." },
+]
+
+[[npc]]
+id = "boat"
+name = "Marrow's Boat"
+sprite = "boat"
+pos = [30, 31]
+action = "sail"

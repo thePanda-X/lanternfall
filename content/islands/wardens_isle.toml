@@ -1,0 +1,114 @@
+id = "wardens_isle"
+name = "Warden's Isle"
+chapter = "Chapter 2: Ownership & Borrowing"
+next = "cartographers"
+challenges = ["moved_lantern", "borrowed_ledger", "stamp_of_approval", "island_name", "the_trial"]
+spawn = [20, 18]
+
+intro = [
+  { who = "Ferrous", say = "Warden's Isle. Every item here is recorded, every owner registered. The Borrow Warden insists on it." },
+  { who = "Ferrous", say = "This is where Rust gets *interesting*. The ideas here are what make Rust different from every language you know." },
+  { who = "Bailiff Rook", say = "HALT! New arrivals must pass customs. Step this way." },
+]
+
+complete = [
+  { who = "The Borrow Warden", say = "The beacon of Warden's Isle is lit. The court is satisfied." },
+  { who = "The Borrow Warden", say = "Most people curse my laws when they arrive. The wise ones learn that the laws protect them." },
+  { who = "Ferrous", say = "Three beacons! Beyond here lie the Cartographers' Guild, the Wreckyard... and someday, the Lighthouse itself." },
+]
+
+map = '''
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~,,,,,,,,,,,,,,~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~,,,T^^^^^^^^T,,L,~~~~~~~~~~~~~~
+~~~~~~~~~~~~~,,,,HHHHHHHH,,,,,,~~~~~~~~~~~~~
+~~~~~~~~~~~~~,*,,________,,,*,,~~~~~~~~~~~~~
+~~~~~~~~~~~~~~,,,________,,,,,~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~,,,,,__,,,,,,~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~11~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~11~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~...,,,,,,,,,__,,,,,,,,,...~~~~~~~~~~
+~~~~~~..,,,^^^^,,,,,__,,,,,^^^^,,,..~~~~~~~~
+~~~~~..,,,,HHHH,,T,,__,,T,,HHHH,,,,..~~~~~~~
+~~~~..,,,,,,__,,,,,,__,,,,,,__,,,,,,..~~~~~~
+~~~~..,*,,,,______________________,,*,..~~~~
+~~~~..,,,,,,,,,,,,,,__,,,,,,,,,,,,,,..~~~~~~
+~~~~~..,,o,,,,,,,,,,__,,,,,,,,,,o,,..~~~~~~~
+~~~~~~...,,,,,,,,,,,__,,,,,,,,,,,...~~~~~~~~
+~~~~~~~~.....,,,,,,,__,,,,,,,.....~~~~~~~~~~
+~~~~~~~~~~~~........__........~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~==~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~==~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~==~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+'''
+
+# The bridge to the courthouse opens once Vela's address parser works.
+[gates]
+"1" = "island_name"
+
+[[npc]]
+id = "law_sign"
+name = "Sign"
+sprite = "sign"
+pos = [19, 17]
+idle = [
+  { who = "Sign", say = "WARDEN'S ISLE. Every item has exactly one owner. Borrowers must return what they borrow. -- By order of the Warden" },
+]
+
+[[npc]]
+id = "rook"
+name = "Bailiff Rook"
+sprite = "villager"
+tint = "#5b5f73"
+pos = [23, 17]
+idle = [
+  { who = "Bailiff Rook", say = "One owner per item. It's not complicated. It's the LAW." },
+]
+done = [
+  { who = "Bailiff Rook", say = "Your papers are in order. Clerk Quill in the records hall to the west could use a hand." },
+]
+
+[[npc]]
+id = "quill"
+name = "Clerk Quill"
+sprite = "clerk"
+pos = [14, 12]
+idle = [
+  { who = "Clerk Quill", say = "Records, records, records. Mind you don't take any. Borrowing is allowed. Taking is not." },
+]
+done = [
+  { who = "Clerk Quill", say = "Everything stamped and filed. Vela the cartographer in the east hall has an address problem." },
+]
+
+[[npc]]
+id = "vela"
+name = "Cartographer Vela"
+sprite = "elder"
+tint = "#3f6fb5"
+pos = [31, 12]
+idle = [
+  { who = "Cartographer Vela", say = "Every address points somewhere. A slice of a string is just the same: it points into the original." },
+]
+done = [
+  { who = "Cartographer Vela", say = "I've lowered the courthouse bridge. The Warden is waiting for you. Good luck." },
+]
+
+[[npc]]
+id = "warden"
+name = "The Borrow Warden"
+sprite = "warden"
+pos = [21, 5]
+idle = [
+  { who = "The Borrow Warden", say = "Order. Ownership. Lifetimes. These are the pillars of this isle." },
+]
+done = [
+  { who = "The Borrow Warden", say = "You stood trial and the compiler found no fault. Few can say that on their first visit." },
+]
+
+[[npc]]
+id = "boat"
+name = "Marrow's Boat"
+sprite = "boat"
+pos = [20, 22]
+action = "sail"

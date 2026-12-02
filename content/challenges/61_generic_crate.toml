@@ -1,0 +1,289 @@
+id = "generic_crate"
+title = "One Crate Fits All"
+giver = "ivy"
+mode = "test"
+
+intro = [
+  { who = "Apprentice Ivy", say = "Oh! You fixed Brann's scale? Then maybe you can fix my crates. Please?" },
+  { who = "Apprentice Ivy", say = "I wrote a CogCrate. Then a SpringCrate. Then a LensCrate. They're all the same code! I'm drowning in copy-paste." },
+  { who = "Apprentice Ivy", say = "And my 'find the heaviest part' machine won't even build. It says it doesn't know what a weight is!" },
+  { who = "Ferrous", say = "One crate for every kind of part... that's a job for generics. And the machine needs a *trait bound*." },
+]
+outro = [
+  { who = "Apprentice Ivy", say = "One crate type for everything. Cogs, springs, even plain words! I'm deleting SO much code." },
+  { who = "Apprentice Ivy", say = "Inspector Gauge is up north in the standards hall. I'll lower the bridge. Don't let her measure you, she does that." },
+]
+
+lesson = '''
+# Generics
+Like templates in C++ or generics in Java, C# and TypeScript, Rust lets you write code once for many types. `T` is a **type parameter**:
+
+```rust
+struct Crate<T> {
+    items: Vec<T>,
+}
+
+impl<T> Crate<T> {
+    fn pack(&mut self, item: T) {
+        self.items.push(item);
+    }
+}
+```
+
+`Crate<Cog>` and `Crate<String>` are two different types, built from one definition.
+
+# Trait bounds
+Inside a generic function, Rust only lets you do what the bounds promise. Unlike C++ templates, it won't just "try it and see". This doesn't compile:
+
+```rust
+fn heaviest<T>(parts: &[T]) -> u32 {
+    parts[0].weight()   // error: T might not have weight()
+}
+```
+
+Add a **bound** to promise that every `T` is a `Part`: `fn heaviest<T: Part>(...)`. Several bounds join with `+`: `T: Part + Clone`.
+
+# `where` clauses
+When the bounds get long, move them after the signature:
+
+```rust
+fn compare<A, B>(a: &A, b: &B) -> bool
+where
+    A: Part,
+    B: Part,
+{ ... }
+```
+
+Two parameters `A` and `B` may be **different** types. With a single `T` for both, they'd have to be the same type.
+
+# Bounds on an impl block
+Put a bound on just one `impl` block, and its methods only exist when `T` meets the bound. A `Crate<String>` can still be packed, but only a crate of `Part`s has a `total_weight`.
+
+# Zero cost
+The compiler makes a separate copy of a generic function for each type you use it with (this is called **monomorphization**). Generic code runs as fast as code written by hand for that type: there's no boxing and no runtime type checks.
+
+`&impl Part` from the last bench is shorthand for a generic: `fn f(p: &impl Part)` is the same as `fn f<P: Part>(p: &P)`.
+'''
+
+task = '''
+`Part`, `Cog` and `Spring` come from Brann's bench.
+
+- `Crate::total_weight`: the sum of the weights of everything in the crate (`0` if it's empty).
+- `heaviest(parts)`: the heaviest part, or `None` for an empty slice. The loop is written already: it just needs the right bound. On a tie, the first part wins.
+- `same_weight(a, b)`: `true` if the two parts weigh the same. They can be **different** types, like a `Cog` and a `Spring`. Use a `where` clause.
+'''
+
+starter = '''
+// --- from Brann's bench ---
+trait Part {
+    fn name(&self) -> String;
+    fn weight(&self) -> u32;
+}
+
+struct Cog {
+    teeth: u32,
+}
+
+struct Spring {
+    coils: u32,
+}
+
+impl Part for Cog {
+    fn name(&self) -> String {
+        format!("cog-{}", self.teeth)
+    }
+    fn weight(&self) -> u32 {
+        self.teeth * 2
+    }
+}
+
+impl Part for Spring {
+    fn name(&self) -> String {
+        format!("spring-{}", self.coils)
+    }
+    fn weight(&self) -> u32 {
+        self.coils * 3 + 1
+    }
+}
+
+// --- Ivy's crates ---
+struct Crate<T> {
+    items: Vec<T>,
+}
+
+// These work for a crate of anything.
+impl<T> Crate<T> {
+    fn new() -> Crate<T> {
+        Crate { items: Vec::new() }
+    }
+    fn pack(&mut self, item: T) {
+        self.items.push(item);
+    }
+    fn len(&self) -> usize {
+        self.items.len()
+    }
+}
+
+// These only make sense for a crate of parts.
+impl<T: Part> Crate<T> {
+    fn total_weight(&self) -> u32 {
+        todo!()
+    }
+}
+
+// The heaviest part (the first one on a tie), or None if there are none.
+fn heaviest<T>(parts: &[T]) -> Option<&T> {
+    let mut best: Option<&T> = None;
+    for part in parts {
+        match best {
+            Some(b) if b.weight() >= part.weight() => {}
+            _ => best = Some(part),
+        }
+    }
+    best
+}
+
+// Do two parts (maybe of different types) weigh the same?
+// TODO: fn same_weight<A, B>(a: &A, b: &B) -> bool, with a where clause.
+'''
+
+tests = '''
+    #[test]
+    fn crate_of_cogs() {
+        let mut c = Crate::new();
+        c.pack(Cog { teeth: 10 });
+        c.pack(Cog { teeth: 3 });
+        assert_eq!(c.len(), 2);
+        assert_eq!(c.total_weight(), 26);
+    }
+
+    #[test]
+    fn crate_of_springs() {
+        let mut c: Crate<Spring> = Crate::new();
+        c.pack(Spring { coils: 1 });
+        c.pack(Spring { coils: 2 });
+        c.pack(Spring { coils: 3 });
+        assert_eq!(c.total_weight(), 4 + 7 + 10);
+    }
+
+    #[test]
+    fn empty_crate_weighs_nothing() {
+        let c: Crate<Cog> = Crate::new();
+        assert_eq!(c.total_weight(), 0);
+    }
+
+    #[test]
+    fn crate_of_words_still_packs() {
+        let mut c: Crate<&str> = Crate::new();
+        c.pack("not");
+        c.pack("a part");
+        assert_eq!(c.len(), 2);
+    }
+
+    #[test]
+    fn finds_the_heaviest() {
+        let cogs = [Cog { teeth: 4 }, Cog { teeth: 20 }, Cog { teeth: 9 }];
+        assert_eq!(heaviest(&cogs).map(|c| c.teeth), Some(20));
+    }
+
+    #[test]
+    fn first_one_wins_a_tie() {
+        let springs = [Spring { coils: 2 }, Spring { coils: 5 }, Spring { coils: 5 }];
+        let best = heaviest(&springs).unwrap();
+        assert!(std::ptr::eq(best, &springs[1]), "on a tie, the first heaviest part wins");
+    }
+
+    #[test]
+    fn nothing_to_weigh() {
+        let none: [Cog; 0] = [];
+        assert!(heaviest(&none).is_none());
+    }
+
+    #[test]
+    fn different_parts_same_weight() {
+        // a cog with 8 teeth weighs 16, a spring with 5 coils weighs 16
+        assert!(same_weight(&Cog { teeth: 8 }, &Spring { coils: 5 }));
+        assert!(!same_weight(&Cog { teeth: 9 }, &Spring { coils: 5 }));
+        assert!(same_weight(&Cog { teeth: 3 }, &Cog { teeth: 3 }));
+    }
+'''
+
+hints = [
+  '''`heaviest` calls `.weight()` on a `T`, but nothing says a `T` has one. Add the bound: `fn heaviest<T: Part>(parts: &[T]) -> Option<&T>`.''',
+  '''`total_weight` can loop over `&self.items` and add up `item.weight()`. Or use iterators: `self.items.iter().map(|p| p.weight()).sum()`.''',
+  '''`fn same_weight<A, B>(a: &A, b: &B) -> bool where A: Part, B: Part { a.weight() == b.weight() }`''',
+]
+
+solution = '''
+trait Part {
+    fn name(&self) -> String;
+    fn weight(&self) -> u32;
+}
+
+struct Cog {
+    teeth: u32,
+}
+
+struct Spring {
+    coils: u32,
+}
+
+impl Part for Cog {
+    fn name(&self) -> String {
+        format!("cog-{}", self.teeth)
+    }
+    fn weight(&self) -> u32 {
+        self.teeth * 2
+    }
+}
+
+impl Part for Spring {
+    fn name(&self) -> String {
+        format!("spring-{}", self.coils)
+    }
+    fn weight(&self) -> u32 {
+        self.coils * 3 + 1
+    }
+}
+
+struct Crate<T> {
+    items: Vec<T>,
+}
+
+impl<T> Crate<T> {
+    fn new() -> Crate<T> {
+        Crate { items: Vec::new() }
+    }
+    fn pack(&mut self, item: T) {
+        self.items.push(item);
+    }
+    fn len(&self) -> usize {
+        self.items.len()
+    }
+}
+
+impl<T: Part> Crate<T> {
+    fn total_weight(&self) -> u32 {
+        self.items.iter().map(|p| p.weight()).sum()
+    }
+}
+
+fn heaviest<T: Part>(parts: &[T]) -> Option<&T> {
+    let mut best: Option<&T> = None;
+    for part in parts {
+        match best {
+            Some(b) if b.weight() >= part.weight() => {}
+            _ => best = Some(part),
+        }
+    }
+    best
+}
+
+fn same_weight<A, B>(a: &A, b: &B) -> bool
+where
+    A: Part,
+    B: Part,
+{
+    a.weight() == b.weight()
+}
+'''

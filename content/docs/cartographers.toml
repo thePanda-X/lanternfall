@@ -1,0 +1,25 @@
+# Hover docs for Chapter 3 (Cartographers' Guild): structs & enums.
+
+["Self"]
+doc = "Inside an `impl` block, `Self` is the type being implemented: `fn new() -> Self { Self { x: 0, y: 0 } }`. Lowercase `self` is the value a method was called on."
+
+["derive"]
+doc = "`#[derive(Debug, Clone, PartialEq)]` above a struct or enum asks the compiler to write those trait implementations for you. It only works if every field supports the trait too."
+
+["Debug"]
+doc = "Trait for programmer-facing output: `{:?}` prints a value, `{:#?}` pretty-prints it over several lines. Usually derived: `#[derive(Debug)]`."
+
+["Clone"]
+doc = "Trait for explicit copies: `let b = a.clone();` makes a full, independent copy (including heap data like `String`s inside). Usually derived."
+
+["Copy"]
+doc = "Marker trait for types that are copied silently on assignment instead of moved, like integers, `bool`, `char`. A type can be `Copy` only if all its fields are, so nothing holding a `String` or `Vec`. Requires `Clone` too."
+
+["PartialEq"]
+doc = "Trait behind `==` and `!=`. Derived, it compares field by field (for enums: same variant and same data). `Eq` is a stricter version for types where every value equals itself (not floats: NaN != NaN)."
+
+["matches!"]
+doc = "Tests a value against a pattern and returns a `bool`: `matches!(dir, Direction::East | Direction::West)`. Guards work too: `matches!(w, Weather::Rain(mm) if *mm > 10)`."
+
+["static"]
+doc = "`'static` is the lifetime of data that lives for the whole program, like string literals: `let s: &'static str = \"HIGH\";`. (`static NAME: T = ...;` also declares a global.)"

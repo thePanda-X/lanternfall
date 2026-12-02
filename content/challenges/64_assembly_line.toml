@@ -1,0 +1,358 @@
+id = "assembly_line"
+title = "The Assembly Line"
+giver = "assembly_line"
+mode = "test"
+
+intro = [
+  { who = "Assembly Line", say = "*KA-CHUNK* ... *KA-CHUNK* ... PART TYPE MISMATCH. LINE HALTED. *fzzt*" },
+  { who = "Smith Brann", say = "There she is. The Assembly Line built the lantern for every beacon in the archipelago. Every cog, spring and lens passed through here." },
+  { who = "Smith Brann", say = "The Static scrambled her program. Now the parts drawer is locked up tight, and the belt only takes ONE kind of part per run. A lantern needs all kinds!" },
+  { who = "Ferrous", say = "This is everything from the foundry at once: modules and `pub`, traits, and one new idea. A belt that holds *different* types together." },
+]
+outro = [
+  { who = "Assembly Line", say = "*whirr* ... *KA-CHUNK* ... *ding!* MIXED BATCH ACCEPTED. LANTERN ASSEMBLED." },
+  { who = "Smith Brann", say = "Listen to her purr! Cogs, springs and lenses on one belt again. That's a lantern if I ever saw one." },
+  { who = "Ferrous", say = "Modules to keep the parts tidy, traits so they all fit, and boxes so they can share a belt. The Signal Tower will need every one of those tricks." },
+]
+
+lesson = '''
+# Modules: namespaces with walls
+`mod` groups code into a namespace, like packages in Java or Go, or modules in Python. In a bigger project each module is its own file. Here they're written **inline**:
+
+```rust
+mod parts {
+    pub trait Part { ... }
+    pub struct Cog { teeth: u32 }
+}
+```
+
+Paths use `::`. Inside the code: `crate::parts::Cog` from the root of the crate, `super::` for the parent module, `self::` for the current one. `use` brings a path into scope: `use parts::{Cog, Part};`.
+
+# Private by default
+Everything in a module is **private** unless marked `pub`. That applies to each item separately:
+
+- `pub struct Cog` makes the type visible, but its **fields** stay private. Outside the module, nobody can build a `Cog { teeth: 3 }` or read `.teeth`.
+- Methods need their own `pub`: `pub fn new(teeth: u32) -> Cog`.
+- `pub` on a field (`pub coils: u32`) opens just that field.
+
+Private fields plus a `pub fn new` is how Rust does encapsulation: the module is the boundary, not the class. Code inside the same module (and its child modules) can see everything.
+
+# Generics vs trait objects
+A generic `Vec<T>` holds **one** type per vector: a `Vec<Cog>` holds only cogs. The compiler makes a separate copy of the code for each `T` (**static dispatch**).
+
+To mix types, use a **trait object**: `dyn Part` means "some type that implements Part, decided at runtime". Its size isn't known at compile time, so it lives behind a pointer, usually a `Box` (a value on the heap):
+
+```rust
+let belt: Vec<Box<dyn Part>> = vec![
+    Box::new(Cog::new(12)),
+    Box::new(Spring { coils: 4 }),
+];
+for p in &belt {
+    println!("{}", p.name());   // looked up at runtime
+}
+```
+
+Each call goes through a table of function pointers (a **vtable**). This is **dynamic dispatch**, the way every interface call works in Java or C#.
+
+- Use **generics** when each use has one concrete type: it's zero-cost and gets inlined.
+- Use **`dyn Trait`** when you need different types in one collection, or a plugin-style list of handlers.
+
+# Dyn compatibility
+Not every trait can be a `dyn Trait`. Methods that return `Self` or have their own type parameters can't work through a vtable. The compiler tells you (`E0038`) when a trait isn't "dyn compatible" (this used to be called "object safe").
+'''
+
+task = '''
+Get the line running again:
+
+1. **Unlock the parts drawer.** `main` and the hidden checks use the `parts` module from outside: make the `Part` trait, `Cog::new` and the `Spring` field `coils` public. Keep `Cog`'s `teeth` field private.
+2. **Fix the belt.** `AssemblyLine` must hold **mixed** parts: change it to store `Vec<Box<dyn Part>>`, and make `add` take a `Box<dyn Part>`. (It doesn't need a `<T>` any more.)
+3. `total_weight()`: the sum of all part weights on the belt.
+4. `manifest()`: the label of every part in order, for example `["cog-12 (24g)", "spring-4 (13g)"]`. Each part already has a `label()` method.
+
+The hidden checks reach your code through `parts::...` and `line::AssemblyLine`.
+'''
+
+starter = '''
+mod parts {
+    trait Part {
+        fn name(&self) -> String;
+        fn weight(&self) -> u32;
+
+        fn label(&self) -> String {
+            format!("{} ({}g)", self.name(), self.weight())
+        }
+    }
+
+    pub struct Cog {
+        teeth: u32, // stays private: build cogs with Cog::new
+    }
+
+    impl Cog {
+        fn new(teeth: u32) -> Cog {
+            Cog { teeth }
+        }
+    }
+
+    impl Part for Cog {
+        fn name(&self) -> String {
+            format!("cog-{}", self.teeth)
+        }
+        fn weight(&self) -> u32 {
+            self.teeth * 2
+        }
+    }
+
+    pub struct Spring {
+        coils: u32,
+    }
+
+    impl Part for Spring {
+        fn name(&self) -> String {
+            format!("spring-{}", self.coils)
+        }
+        fn weight(&self) -> u32 {
+            self.coils * 3 + 1
+        }
+    }
+
+    pub struct Lens {
+        pub mm: u32,
+    }
+
+    impl Part for Lens {
+        fn name(&self) -> String {
+            format!("lens-{}mm", self.mm)
+        }
+        fn weight(&self) -> u32 {
+            self.mm / 2
+        }
+    }
+}
+
+mod line {
+    use super::parts::Part;
+
+    // The belt only takes one kind of part per run. A lantern needs all kinds!
+    pub struct AssemblyLine<T: Part> {
+        parts: Vec<T>,
+    }
+
+    impl<T: Part> AssemblyLine<T> {
+        pub fn new() -> AssemblyLine<T> {
+            AssemblyLine { parts: Vec::new() }
+        }
+
+        pub fn add(&mut self, part: T) {
+            self.parts.push(part);
+        }
+
+        pub fn len(&self) -> usize {
+            self.parts.len()
+        }
+
+        pub fn total_weight(&self) -> u32 {
+            todo!()
+        }
+
+        pub fn manifest(&self) -> Vec<String> {
+            todo!()
+        }
+    }
+}
+
+use line::AssemblyLine;
+use parts::{Cog, Lens, Spring};
+
+fn main() {
+    let mut belt = AssemblyLine::new();
+    belt.add(Box::new(Cog::new(12)));
+    belt.add(Box::new(Spring { coils: 4 }));
+    belt.add(Box::new(Lens { mm: 30 }));
+    println!("{} parts, {}g", belt.len(), belt.total_weight());
+}
+'''
+
+tests = '''
+    use crate::line::AssemblyLine;
+    use crate::parts::{Cog, Lens, Part, Spring};
+
+    fn lantern() -> AssemblyLine {
+        let mut belt = AssemblyLine::new();
+        belt.add(Box::new(Cog::new(12)));
+        belt.add(Box::new(Spring { coils: 4 }));
+        belt.add(Box::new(Lens { mm: 30 }));
+        belt.add(Box::new(Cog::new(5)));
+        belt
+    }
+
+    #[test]
+    fn parts_are_public() {
+        let c = Cog::new(3);
+        assert_eq!(c.name(), "cog-3");
+        let s = Spring { coils: 2 };
+        assert_eq!(s.coils, 2);
+        assert_eq!(s.label(), "spring-2 (7g)");
+    }
+
+    #[test]
+    fn mixed_parts_on_one_belt() {
+        let belt = lantern();
+        assert_eq!(belt.len(), 4);
+    }
+
+    #[test]
+    fn weighs_the_whole_belt() {
+        assert_eq!(lantern().total_weight(), 24 + 13 + 15 + 10);
+    }
+
+    #[test]
+    fn empty_belt() {
+        let belt = AssemblyLine::new();
+        assert_eq!(belt.len(), 0);
+        assert_eq!(belt.total_weight(), 0);
+        assert!(belt.manifest().is_empty());
+    }
+
+    #[test]
+    fn manifest_in_order() {
+        assert_eq!(
+            lantern().manifest(),
+            vec!["cog-12 (24g)", "spring-4 (13g)", "lens-30mm (15g)", "cog-5 (10g)"]
+        );
+    }
+
+    // A part from outside the foundry fits the belt too, because it implements the pub trait.
+    struct Wick;
+    impl Part for Wick {
+        fn name(&self) -> String {
+            String::from("wick")
+        }
+        fn weight(&self) -> u32 {
+            1
+        }
+    }
+
+    #[test]
+    fn any_part_fits_the_belt() {
+        let mut belt = lantern();
+        belt.add(Box::new(Wick));
+        assert_eq!(belt.len(), 5);
+        assert_eq!(belt.total_weight(), 63);
+        assert_eq!(belt.manifest().last().unwrap(), "wick (1g)");
+    }
+
+    #[test]
+    fn a_belt_is_a_list_of_trait_objects() {
+        let parts: Vec<Box<dyn Part>> = vec![Box::new(Cog::new(1)), Box::new(Lens { mm: 4 })];
+        let mut belt = AssemblyLine::new();
+        for p in parts {
+            belt.add(p);
+        }
+        assert_eq!(belt.total_weight(), 4);
+    }
+'''
+
+hints = [
+  '''Start with privacy: add `pub` to `trait Part`, to `fn new` in `impl Cog`, and to the `coils` field. Trait methods don't need their own `pub`: they're as public as the trait.''',
+  '''The belt: `pub struct AssemblyLine { parts: Vec<Box<dyn Part>> }`, then `impl AssemblyLine { ... }` with `pub fn new() -> AssemblyLine` and `pub fn add(&mut self, part: Box<dyn Part>)`. Remove every `<T>`.''',
+  '''`total_weight`: `self.parts.iter().map(|p| p.weight()).sum()`. `manifest`: `self.parts.iter().map(|p| p.label()).collect()`. Method calls work straight through the `Box`.''',
+]
+
+solution = '''
+mod parts {
+    pub trait Part {
+        fn name(&self) -> String;
+        fn weight(&self) -> u32;
+
+        fn label(&self) -> String {
+            format!("{} ({}g)", self.name(), self.weight())
+        }
+    }
+
+    pub struct Cog {
+        teeth: u32,
+    }
+
+    impl Cog {
+        pub fn new(teeth: u32) -> Cog {
+            Cog { teeth }
+        }
+    }
+
+    impl Part for Cog {
+        fn name(&self) -> String {
+            format!("cog-{}", self.teeth)
+        }
+        fn weight(&self) -> u32 {
+            self.teeth * 2
+        }
+    }
+
+    pub struct Spring {
+        pub coils: u32,
+    }
+
+    impl Part for Spring {
+        fn name(&self) -> String {
+            format!("spring-{}", self.coils)
+        }
+        fn weight(&self) -> u32 {
+            self.coils * 3 + 1
+        }
+    }
+
+    pub struct Lens {
+        pub mm: u32,
+    }
+
+    impl Part for Lens {
+        fn name(&self) -> String {
+            format!("lens-{}mm", self.mm)
+        }
+        fn weight(&self) -> u32 {
+            self.mm / 2
+        }
+    }
+}
+
+mod line {
+    use super::parts::Part;
+
+    pub struct AssemblyLine {
+        parts: Vec<Box<dyn Part>>,
+    }
+
+    impl AssemblyLine {
+        pub fn new() -> AssemblyLine {
+            AssemblyLine { parts: Vec::new() }
+        }
+
+        pub fn add(&mut self, part: Box<dyn Part>) {
+            self.parts.push(part);
+        }
+
+        pub fn len(&self) -> usize {
+            self.parts.len()
+        }
+
+        pub fn total_weight(&self) -> u32 {
+            self.parts.iter().map(|p| p.weight()).sum()
+        }
+
+        pub fn manifest(&self) -> Vec<String> {
+            self.parts.iter().map(|p| p.label()).collect()
+        }
+    }
+}
+
+use line::AssemblyLine;
+use parts::{Cog, Lens, Spring};
+
+fn main() {
+    let mut belt = AssemblyLine::new();
+    belt.add(Box::new(Cog::new(12)));
+    belt.add(Box::new(Spring { coils: 4 }));
+    belt.add(Box::new(Lens { mm: 30 }));
+    println!("{} parts, {}g", belt.len(), belt.total_weight());
+}
+'''

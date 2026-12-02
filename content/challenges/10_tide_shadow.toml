@@ -1,0 +1,112 @@
+id = "tide_shadow"
+title = "Reading the Tide Gauge"
+giver = "nell"
+mode = "test"
+
+intro = [
+  { who = "Harbormaster Nell", say = "You came by sea? Then you might be able to help. Our tide gauge went haywire in the Static." },
+  { who = "Harbormaster Nell", say = "It sends readings as text, full of stray spaces, and sometimes pure garbage. The harbor program chokes on them." },
+  { who = "Ferrous", say = "Text in, numbers out. This is a job for parsing... and shadowing." },
+]
+outro = [
+  { who = "Harbormaster Nell", say = "Depth 12m: safe! It's working! Oh, I could kiss that crab." },
+  { who = "Ferrous", say = "Please don't. My shell is very sensitive." },
+  { who = "Harbormaster Nell", say = "Old Pike is on the east pier. His nets are a mess -- he'd appreciate the help." },
+]
+
+lesson = '''
+# Shadowing
+You can declare a new variable with the **same name** as an old one. The new one hides (shadows) the old, and it can even have a different type:
+
+```rust
+let input = "  42 ";        // &str
+let input = input.trim();   // &str, without the spaces
+let input: u32 = input.parse().unwrap();  // now a u32
+```
+
+This isn't mutation: each `let` creates a brand-new variable. It's idiomatic for "same value, next stage of processing", so you don't need names like `input_str` and `input_num`.
+
+# Parsing can fail
+`"42".parse::<u32>()` returns a `Result<u32, ParseIntError>`: either `Ok(42)` or `Err(...)`. Rust makes you deal with failure. There's no `NaN` and no exception flying past you. For now, the easy way out:
+
+```rust
+let n: u32 = text.parse().unwrap_or(0);  // 0 if it fails
+```
+
+(We'll learn proper error handling at the Wreckyard.) The `::<u32>` syntax, called the "turbofish", tells `parse` which type you want, unless Rust can already infer it from an annotation.
+
+# Building strings
+`format!` works like `println!`, but it returns a `String` instead of printing:
+
+```rust
+let msg = format!("Depth {}m", 12);   // String
+```
+'''
+
+task = '''
+- `parse_depth(raw)`: trim the whitespace, parse the number, and return `0` if the reading is garbage.
+- `tide_report(raw)`: return a `String` like `"Depth 12m: safe"`. The status is `safe` if the depth is at most 30, otherwise `deep`.
+'''
+
+starter = '''
+// Readings look like "  42 " -- or sometimes complete garbage.
+fn parse_depth(raw: &str) -> u32 {
+    // Trim, then parse. Garbage readings become 0.
+    todo!()
+}
+
+// e.g. "Depth 12m: safe" or "Depth 45m: deep"
+fn tide_report(raw: &str) -> String {
+    todo!()
+}
+'''
+
+tests = '''
+    #[test]
+    fn parses_a_clean_reading() {
+        assert_eq!(parse_depth("7"), 7);
+    }
+
+    #[test]
+    fn trims_whitespace() {
+        assert_eq!(parse_depth("  42 "), 42);
+        assert_eq!(parse_depth("\t19\n"), 19);
+    }
+
+    #[test]
+    fn garbage_becomes_zero() {
+        assert_eq!(parse_depth("seaweed"), 0);
+        assert_eq!(parse_depth(""), 0);
+        assert_eq!(parse_depth("-5"), 0, "depths can't be negative");
+    }
+
+    #[test]
+    fn reports_safe_water() {
+        assert_eq!(tide_report(" 12 "), "Depth 12m: safe");
+        assert_eq!(tide_report("30"), "Depth 30m: safe");
+    }
+
+    #[test]
+    fn reports_deep_water() {
+        assert_eq!(tide_report("45"), "Depth 45m: deep");
+    }
+'''
+
+hints = [
+  '''`raw.trim()` returns a `&str` without the leading and trailing whitespace.''',
+  '''`raw.trim().parse().unwrap_or(0)` -- since the function returns `u32`, Rust infers which type to parse into.''',
+  '''For the report: `let depth = parse_depth(raw);`, choose the status with an `if` expression, then `format!("Depth {depth}m: {status}")`.''',
+]
+
+solution = '''
+fn parse_depth(raw: &str) -> u32 {
+    let raw = raw.trim();
+    raw.parse().unwrap_or(0)
+}
+
+fn tide_report(raw: &str) -> String {
+    let depth = parse_depth(raw);
+    let status = if depth <= 30 { "safe" } else { "deep" };
+    format!("Depth {depth}m: {status}")
+}
+'''

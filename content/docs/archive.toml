@@ -1,0 +1,103 @@
+# Hover docs for Chapter 5: The Archive (collections & iterators).
+
+# ---------------------------------------------------------------- keywords
+["move"]
+doc = "Makes a closure take **ownership** of the variables it uses instead of borrowing them: `move |x| x > min`. Needed when the closure outlives the current function, e.g. when you return it or send it to a thread."
+
+# ---------------------------------------------------------------- types & traits
+["HashMap"]
+doc = "A key -> value map: `use std::collections::HashMap;` (not in the prelude). `insert`, `get`, `entry`, `contains_key`, `remove`. The map owns its keys and values. Iteration order is unspecified and changes between runs."
+["HashMap::new"]
+doc = "Creates an empty `HashMap`. The key and value types are usually inferred from how you use it."
+["BTreeMap"]
+doc = "A map that keeps its keys **sorted**: `use std::collections::BTreeMap;`. Same methods as `HashMap` (`insert`, `get`, `entry`...). Use it when the order of the output matters."
+["BTreeMap::new"]
+doc = "Creates an empty `BTreeMap`."
+["HashSet"]
+doc = "A set of unique values: `use std::collections::HashSet;`. `insert` returns `false` if the value was already there. `contains(&x)` checks membership."
+["Reverse"]
+doc = "`std::cmp::Reverse(x)` flips the ordering of `x`. Handy for sorting high-to-low: `v.sort_by_key(|e| Reverse(e.score));`"
+["Ordering"]
+doc = "The result of comparing two values: `Less`, `Equal` or `Greater`. Returned by `cmp`. Chain tie-breakers with `.then(...)`."
+
+# ---------------------------------------------------------------- Vec & slice methods
+["get"]
+doc = "Safe lookup that returns an `Option` instead of panicking. `v.get(3)` on a `Vec`/slice gives `Option<&T>`; `map.get(\"key\")` on a map gives `Option<&V>`. Add `.copied()` for an owned `Copy` value."
+["sort"]
+doc = "Sorts a `Vec` or slice in place, smallest first. Stable: equal items keep their order. Needs `&mut`. (Floats can't use it, they aren't `Ord`: use `sort_by` with `total_cmp`.)"
+["sort_by_key"]
+doc = "Sorts in place by a key computed from each item: `v.sort_by_key(|e| e.year);`. Stable. The key can't borrow from the item, so clone strings or use `sort_by`."
+["sort_by"]
+doc = "Sorts in place with your own comparison: `v.sort_by(|a, b| a.name.cmp(&b.name));`. Swap `a` and `b` to reverse it. Chain tie-breakers with `.then(...)`."
+["dedup"]
+doc = "Removes **consecutive** duplicates from a `Vec`, in place. Sort first to remove all duplicates."
+["insert"]
+doc = "Adds to a collection. `map.insert(k, v)` replaces any old value and returns it as `Option<V>`. `vec.insert(i, x)` puts `x` at position `i`, shifting the rest right. `set.insert(x)` returns `false` if `x` was already there."
+["remove"]
+doc = "Takes an item out and gives it back. `map.remove(&k)` returns `Option<V>`; `vec.remove(i)` returns the item at `i` (and panics if `i` is out of range)."
+["pop"]
+doc = "Removes and returns the last item of a `Vec`: `Option<T>`, `None` if it's empty."
+["retain"]
+doc = "Keeps only the items for which the closure returns `true`, in place: `v.retain(|&x| x > 0);`."
+["extend"]
+doc = "Appends every item from an iterator or collection: `v.extend([1, 2, 3]);`."
+["first"]
+doc = "`v.first()` returns `Option<&T>` for the first item, `None` if empty."
+["last"]
+doc = "`v.last()` returns `Option<&T>` for the last item. On an iterator, `.last()` consumes it and returns the final item."
+["iter_mut"]
+doc = "Iterates over `&mut T`, so you can change items in place: `for x in v.iter_mut() { *x += 1; }`."
+["into_iter"]
+doc = "Iterates by value, **consuming** the collection and moving each item out. `for x in v` does this. Use `iter()` instead if you still need the collection afterwards."
+
+# ---------------------------------------------------------------- map methods
+["entry"]
+doc = "Finds a key's slot in a map, whether it's filled or not, with one lookup. Chain `or_insert`, `or_default` or `or_insert_with` to get a `&mut` to the value: `*counts.entry(word).or_insert(0) += 1;`"
+["or_insert"]
+doc = "On a map `entry`: inserts the given value if the key is missing, then returns `&mut V` to the value in the map. Use `*` to change it: `*map.entry(k).or_insert(0) += 1;`"
+["or_default"]
+doc = "On a map `entry`: inserts the type's default value (`0`, empty `String`, empty `Vec`...) if missing, and returns `&mut V`. Great for grouping: `map.entry(k).or_default().push(x);`"
+["or_insert_with"]
+doc = "Like `or_insert`, but takes a closure that builds the value only when it's actually needed: `entry(k).or_insert_with(Vec::new)`."
+["contains_key"]
+doc = "`map.contains_key(\"k\")` is `true` if the map has that key."
+["keys"]
+doc = "Iterates over a map's keys, as references."
+["values"]
+doc = "Iterates over a map's values, as references. `values_mut()` gives `&mut` values."
+
+# ---------------------------------------------------------------- iterator adapters & consumers
+["filter"]
+doc = "Keeps the items for which the closure returns `true`, lazily. The closure gets a **reference** to each item, so with `iter()` you see `&&T`: `.filter(|&&x| x > 0)` or `.filter(|x| **x > 0)`."
+["count"]
+doc = "Consumes an iterator and returns how many items it produced, as a `usize`."
+["copied"]
+doc = "Turns an iterator (or `Option`) of `&T` into one of `T`, for `Copy` types like numbers: `v.iter().copied()`, `v.get(0).copied()`."
+["cloned"]
+doc = "Like `copied`, but works for any `Clone` type such as `String` by calling `.clone()` on each item."
+["skip"]
+doc = "Skips the first `n` items of an iterator: `.skip(1)`."
+["any"]
+doc = "`true` if the closure returns `true` for at least one item. Stops early."
+["all"]
+doc = "`true` if the closure returns `true` for every item (and for an empty iterator). Stops early."
+["position"]
+doc = "Returns the index of the first item that matches the closure, as `Option<usize>`."
+["for_each"]
+doc = "Runs a closure on every item, consuming the iterator. Usually a plain `for` loop reads better."
+["fold"]
+doc = "Combines all items into one value, starting from an initial value: `.fold(0, |acc, x| acc + x)`. Like `reduce` in other languages."
+["zip"]
+doc = "Pairs up two iterators item by item: `a.iter().zip(b.iter())` yields `(&a0, &b0), (&a1, &b1), ...`. Stops at the shorter one."
+["chain"]
+doc = "Joins two iterators end to end: `a.iter().chain(b.iter())`."
+
+# ---------------------------------------------------------------- misc
+["cmp"]
+doc = "Compares two values and returns an `Ordering` (`Less`, `Equal`, `Greater`). Used with `sort_by`: `v.sort_by(|a, b| a.cmp(b));`."
+["then"]
+doc = "On an `Ordering`: use the second comparison only if the first was `Equal`. `b.1.cmp(&a.1).then(a.0.cmp(&b.0))` sorts by count (high first), then name."
+["trim_matches"]
+doc = "Removes matching characters from both ends of a `&str`: `\"--fog!\".trim_matches(|c: char| !c.is_alphanumeric())` is `\"fog\"`."
+["is_alphanumeric"]
+doc = "`c.is_alphanumeric()` is `true` for letters and digits."

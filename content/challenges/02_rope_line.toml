@@ -1,0 +1,125 @@
+id = "rope_line"
+title = "Marrow's Rope Machine"
+giver = "marrow"
+mode = "test"
+
+intro = [
+  { who = "Old Marrow", say = "Hm. A walking crab and a stranger. Haven't had visitors since the Static." },
+  { who = "Old Marrow", say = "My rope-measuring machine has been sulking for months. Fix it and I'll owe you one." },
+  { who = "Ferrous", say = "This one is a set of functions. Instead of checking what it prints, the forge will run hidden checks that call your functions." },
+]
+outro = [
+  { who = "Old Marrow", say = "Thirteen meters, right to the knot. Not bad at all." },
+  { who = "Old Marrow", say = "If you mean to relight the beacon, the old timing program needs fixing. Your crab knows the way." },
+  { who = "Ferrous", say = "I do! Talk to me when you're ready." },
+]
+
+lesson = '''
+# Functions
+```rust
+fn add(a: i32, b: i32) -> i32 {
+    a + b
+}
+```
+
+- Parameter types are **required**. Rust doesn't infer function signatures.
+- `-> i32` is the return type. Leave it out if the function returns nothing.
+- The **last expression** in a function body is its return value. Note: no semicolon!
+
+# Expressions vs statements
+Adding `;` turns an expression into a statement, which has no value. So `a + b;` makes the function return `()` (the empty "unit" type), and the compiler complains. You can still exit early with `return x;`.
+
+# `if` is an expression
+```rust
+let label = if depth > 30 { "deep" } else { "shallow" };
+```
+
+There are no parentheses around the condition, and the braces are always required. Rust has no `?:` ternary, because `if` already does that job.
+
+# `todo!()`
+`todo!()` is a placeholder that compiles but panics if it runs. Replace it with real code.
+'''
+
+task = '''
+Fix and finish the three functions:
+
+- `rope_needed(depth, knots)`: 2 meters of rope per meter of depth, plus 1 meter per knot.
+- `is_safe(depth)`: `true` if the depth is at most 30.
+- `crate_for(kg)`: fish under 10 kg go in crate `1`, under 50 kg in crate `2`, anything else in crate `3`.
+
+Keep the function names and signatures as they are: the hidden checks call them.
+'''
+
+starter = '''
+// Each meter of depth needs 2 meters of rope, plus 1 meter per knot.
+fn rope_needed(depth: u32, knots: u32) -> u32 {
+    depth * 2 + knots;
+}
+
+// Marrow only dives where the water is at most 30 meters deep.
+fn is_safe(depth: u32) -> bool {
+    todo!()
+}
+
+// Under 10 kg -> crate 1, under 50 kg -> crate 2, otherwise crate 3.
+fn crate_for(kg: u32) -> u32 {
+    todo!()
+}
+'''
+
+tests = '''
+    #[test]
+    fn rope_for_shallow_water() {
+        assert_eq!(rope_needed(5, 3), 13, "5m deep with 3 knots");
+    }
+
+    #[test]
+    fn rope_for_deep_water() {
+        assert_eq!(rope_needed(40, 0), 80, "40m deep with no knots");
+    }
+
+    #[test]
+    fn thirty_meters_is_safe() {
+        assert!(is_safe(30), "30m should be safe");
+        assert!(is_safe(0), "0m should be safe");
+    }
+
+    #[test]
+    fn thirty_one_meters_is_not_safe() {
+        assert!(!is_safe(31), "31m should NOT be safe");
+    }
+
+    #[test]
+    fn sorts_fish_into_crates() {
+        assert_eq!(crate_for(3), 1, "a 3 kg fish");
+        assert_eq!(crate_for(10), 2, "a 10 kg fish");
+        assert_eq!(crate_for(49), 2, "a 49 kg fish");
+        assert_eq!(crate_for(50), 3, "a 50 kg fish");
+    }
+'''
+
+hints = [
+  '''Read the compiler's `help:` line on the first error. It points right at the problem in `rope_needed`.''',
+  '''`is_safe` can be one expression: `depth <= 30`. No `if` needed!''',
+  '''For `crate_for`, chain them: `if kg < 10 { 1 } else if kg < 50 { 2 } else { 3 }`. Remember: no semicolons inside the branches.''',
+]
+
+solution = '''
+fn rope_needed(depth: u32, knots: u32) -> u32 {
+    depth * 2 + knots
+}
+
+fn is_safe(depth: u32) -> bool {
+    depth <= 30
+}
+
+fn crate_for(kg: u32) -> u32 {
+    if kg < 10 {
+        1
+    } else if kg < 50 {
+        2
+    } else {
+        3
+    }
+}
+'''

@@ -1,0 +1,32 @@
+# Hover docs for Chapter 7: Signal Tower (parsing & protocols).
+
+["FromStr"]
+doc = "The trait behind `str::parse`. Implement it to make your own type parseable: `impl FromStr for Tide { type Err = ParseError; fn from_str(s: &str) -> Result<Tide, ParseError> { ... } }`. Then `\"HIGH\".parse::<Tide>()` works. Bring it into scope with `use std::str::FromStr;`."
+["from_str"]
+doc = "The one method of `FromStr`: `fn from_str(s: &str) -> Result<Self, Self::Err>`. You rarely call it directly: `s.parse::<T>()` calls `T::from_str(s)` for you."
+["split_once"]
+doc = "Splits a `&str` at the **first** match: `\"wind=12\".split_once('=')` is `Some((\"wind\", \"12\"))`, and `None` when there's no match. Both halves are slices of the original, so nothing is copied."
+["rsplit_once"]
+doc = "Like `split_once`, but splits at the **last** match: `\"a.b.c\".rsplit_once('.')` is `Some((\"a.b\", \"c\"))`."
+["splitn"]
+doc = "Splits into **at most** n pieces; the last piece holds the rest: `\"ACK 4 2\".splitn(2, ' ')` yields `\"ACK\"`, then `\"4 2\"`. Returns an iterator of `&str` slices."
+["strip_prefix"]
+doc = "Removes a prefix if it's there: `\"ACK 42\".strip_prefix(\"ACK \")` is `Some(\"42\")`; `None` if the text doesn't start with it. Handy in `if let`."
+["strip_suffix"]
+doc = "Removes a suffix if it's there: `\"12kn\".strip_suffix(\"kn\")` is `Some(\"12\")`; `None` otherwise."
+["trim_start"]
+doc = "Returns the slice without leading whitespace: `\"  PING \".trim_start()` is `\"PING \"`. No copy is made."
+["trim_end"]
+doc = "Returns the slice without trailing whitespace, including a stray `\\r`: `\"PING\\r\".trim_end()` is `\"PING\"`. No copy is made."
+["is_whitespace"]
+doc = "`c.is_whitespace()` is `true` for spaces, tabs, newlines and other Unicode whitespace characters."
+["ok"]
+doc = "`Result::ok` turns `Ok(v)` into `Some(v)` and `Err(_)` into `None`, throwing the error away: `\"42\".parse::<u32>().ok()` is `Some(42)`."
+["cfg"]
+doc = "Conditional compilation: `#[cfg(test)]` compiles the item only when building tests, so test code never ends up in the real program. Other conditions include `#[cfg(windows)]` and `#[cfg(debug_assertions)]`."
+["test"]
+doc = "`#[test]` marks a function as a unit test. It passes if it returns normally and fails if it panics (for example from a failed `assert_eq!`). In a Cargo project, `cargo test` runs them all."
+["assert_ne!"]
+doc = "Panics if the two values are **equal**, printing both: `assert_ne!(parse(\"ACK x\"), Ok(Message::Ack(0)));`. The opposite of `assert_eq!`."
+["pad"]
+doc = "`f.pad(\"LOW\")` writes a string inside a `Display` impl **and** honors width and alignment flags, so `format!(\"{:>5}\", tide)` gives `\"  LOW\"`. Plain `write!` ignores them."

@@ -1,0 +1,179 @@
+# Hover docs (unlocked by the "Hover Docs" editor upgrade).
+# Keys are what the player hovers: keywords, types, `Type::function`, `method`, `macro!`.
+# Docs use the same light markdown as lessons: `code`, **bold**, - bullets.
+
+# ---------------------------------------------------------------- keywords
+["let"]
+doc = "Declares a variable: `let x = 5;`. Variables are immutable unless you write `let mut`. A later `let x = ...` with the same name **shadows** the old one."
+["mut"]
+doc = "Makes a binding mutable: `let mut count = 0; count += 1;`. Also used in mutable references: `&mut value`."
+["fn"]
+doc = "Declares a function. Parameter types are required; the return type follows `->`: `fn add(a: i32, b: i32) -> i32 { a + b }`. The last expression (no semicolon) is the return value."
+["if"]
+doc = "Conditional. The condition must be a `bool` (no truthy numbers). `if` is an expression: `let size = if n > 10 { \"big\" } else { \"small\" };`"
+["else"]
+doc = "The branch taken when an `if` condition is false. Chain with `else if`."
+["loop"]
+doc = "Repeats forever until `break`. `break value` makes the whole loop evaluate to `value`: `let n = loop { break 42; };`"
+["while"]
+doc = "Repeats while a condition is true: `while n > 0 { n -= 1; }`."
+["for"]
+doc = "Iterates over anything iterable: `for i in 0..5 { }`, `for item in &list { }`, `for (i, x) in list.iter().enumerate() { }`."
+["in"]
+doc = "Separates the loop variable from what you iterate in a `for` loop: `for x in items`."
+["match"]
+doc = "Compares a value against patterns, top to bottom. It must be exhaustive (use `_` as a catch-all). It's an expression, so each arm produces a value."
+["return"]
+doc = "Exits the function early with a value: `return x;`. At the end of a function you usually just write the final expression without `return`."
+["break"]
+doc = "Leaves the innermost loop. Inside `loop`, `break value` returns a value from the loop."
+["continue"]
+doc = "Skips the rest of this loop iteration and starts the next one."
+["struct"]
+doc = "Defines a type with named fields: `struct Point { x: i32, y: i32 }`."
+["enum"]
+doc = "Defines a type that is one of several variants: `enum Tide { High, Low }`. Variants can carry data."
+["impl"]
+doc = "Adds methods to a type: `impl Point { fn len(&self) -> f64 { ... } }`."
+["use"]
+doc = "Brings a path into scope so you can use a shorter name: `use std::collections::HashMap;`."
+["as"]
+doc = "Converts between number types: `let f = n as f64;`. Rust never converts numbers implicitly. Careful: `300 as u8` wraps to 44."
+["const"]
+doc = "A compile-time constant. Type required, name in SCREAMING_CASE: `const MAX_SHIPS: u32 = 12;`."
+["true"]
+doc = "The `bool` value true."
+["false"]
+doc = "The `bool` value false."
+["self"]
+doc = "Inside a method, the value the method was called on. `&self` borrows it, `&mut self` borrows it mutably, `self` takes ownership."
+
+# ---------------------------------------------------------------- types
+["i32"]
+doc = "32-bit signed integer, the default integer type. Range about -2.1 billion to 2.1 billion."
+["i64"]
+doc = "64-bit signed integer. Use it when `i32` might overflow."
+["u8"]
+doc = "8-bit unsigned integer, 0 to 255. Bytes are `u8`."
+["u32"]
+doc = "32-bit unsigned integer, 0 to about 4.2 billion. Can't be negative."
+["u64"]
+doc = "64-bit unsigned integer."
+["usize"]
+doc = "Unsigned integer the size of a pointer. Used for lengths and indexes: `list.len()` returns `usize`, and `list[i]` needs `i: usize`."
+["f64"]
+doc = "64-bit floating point number, the default float type: `let x = 2.5;`."
+["f32"]
+doc = "32-bit floating point number."
+["bool"]
+doc = "`true` or `false`. Conditions in `if` and `while` must be `bool`."
+["char"]
+doc = "A single Unicode character in single quotes: `'a'`, `'7'`, `'~'`. 4 bytes in size."
+["str"]
+doc = "A string slice. You almost always see it borrowed as `&str`: a view into some text owned by someone else (or baked into the program, like `\"hello\"`)."
+["String"]
+doc = "An owned, growable UTF-8 string. Create with `String::from(\"hi\")` or `\"hi\".to_string()`. Borrow it as `&str` with `&s` or `s.as_str()`."
+["Vec"]
+doc = "A growable list: `let mut v = Vec::new(); v.push(1);` or `vec![1, 2, 3]`. `Vec<T>` owns its elements."
+["Option"]
+doc = "A value that might be missing: `Some(value)` or `None`. Rust has no null; you must handle the `None` case (with `match`, `if let`, `unwrap_or`...)."
+["Some"]
+doc = "The `Option` variant that holds a value: `Some(5)`."
+["None"]
+doc = "The `Option` variant meaning \"no value\"."
+["Result"]
+doc = "The outcome of something that can fail: `Ok(value)` or `Err(error)`. `\"42\".parse::<i32>()` returns a `Result`."
+["Ok"]
+doc = "The `Result` variant for success: `Ok(value)`."
+["Err"]
+doc = "The `Result` variant for failure: `Err(error)`."
+
+# ---------------------------------------------------------------- functions & methods
+["String::from"]
+doc = "Creates an owned `String` from a string literal: `let s = String::from(\"lantern\");`."
+["String::new"]
+doc = "Creates an empty `String`. Make it `mut` to add text: `let mut s = String::new(); s.push_str(\"hi\");`."
+["Vec::new"]
+doc = "Creates an empty vector. The element type is usually inferred from what you push."
+["len"]
+doc = "Number of elements (`Vec`, arrays, slices) or number of **bytes** (`String`, `&str`). Returns `usize`."
+["push"]
+doc = "`v.push(x)` adds an element to the end of a `Vec` (needs `mut`). `s.push(c)` adds a `char` to a `String`."
+["push_str"]
+doc = "`s.push_str(\"text\")` appends a `&str` to a `String` (needs `mut`)."
+["clone"]
+doc = "Makes a deep, independent copy: `let b = a.clone();`. Both `a` and `b` stay usable. Costs a copy, so prefer borrowing when you can."
+["to_string"]
+doc = "Turns a value into an owned `String`: `\"hi\".to_string()`, `42.to_string()`."
+["to_uppercase"]
+doc = "Returns a new `String` in upper case: `\"ahoy\".to_uppercase()` is `\"AHOY\"`."
+["to_lowercase"]
+doc = "Returns a new `String` in lower case."
+["parse"]
+doc = "Parses text into another type and returns a `Result`: `let n: i32 = \"42\".parse().unwrap();` or `\"42\".parse::<i32>()`."
+["trim"]
+doc = "Returns a `&str` without leading/trailing whitespace. Doesn't modify the original."
+["split"]
+doc = "Splits a string by a separator and returns an iterator of `&str` pieces: `for part in line.split(',') { }`."
+["split_whitespace"]
+doc = "Splits a string on any whitespace, skipping empty pieces."
+["find"]
+doc = "On strings: `s.find(' ')` returns `Option<usize>`, the byte index of the first match, or `None`."
+["contains"]
+doc = "`s.contains(\"abc\")` on strings, `v.contains(&x)` on vectors/slices. Returns `bool`."
+["starts_with"]
+doc = "`s.starts_with(\"REPORT\")` returns `true` if the text begins with that prefix."
+["chars"]
+doc = "Iterates over the `char`s of a string: `for c in s.chars() { }`."
+["lines"]
+doc = "Iterates over the lines of a string as `&str`."
+["iter"]
+doc = "Iterates over **references** to the elements of a collection, without consuming it: `for x in v.iter() { }` (same as `for x in &v`)."
+["enumerate"]
+doc = "Adapts an iterator to yield `(index, item)` pairs: `for (i, x) in v.iter().enumerate() { }`."
+["rev"]
+doc = "Reverses an iterator: `for i in (1..=3).rev() { }` counts 3, 2, 1."
+["step_by"]
+doc = "Takes every n-th item: `(0..10).step_by(2)` gives 0, 2, 4, 6, 8."
+["sum"]
+doc = "Adds up all items of an iterator. Often needs a type: `let total: i32 = v.iter().sum();`."
+["collect"]
+doc = "Gathers an iterator into a collection. Say which one: `let v: Vec<i32> = iter.collect();`."
+["unwrap"]
+doc = "Takes the value out of `Some`/`Ok`, or **panics** (crashes) on `None`/`Err`. Fine for quick experiments; handle errors properly in real code."
+["unwrap_or"]
+doc = "Takes the value out of an `Option`/`Result`, or uses a fallback: `x.parse().unwrap_or(0)`."
+["expect"]
+doc = "Like `unwrap`, but panics with your message: `.expect(\"tide gauge must be a number\")`."
+["is_empty"]
+doc = "`true` if the collection or string has no elements."
+["truncate"]
+doc = "`s.truncate(n)` shortens a `String` (or `Vec`) to `n` bytes/elements. Needs `&mut`."
+["as_str"]
+doc = "Borrows a `String` as a `&str`."
+["max"]
+doc = "`a.max(b)` returns the bigger of two numbers. On iterators, `.max()` returns an `Option` of the largest item."
+["min"]
+doc = "`a.min(b)` returns the smaller of two numbers. On iterators, `.min()` returns an `Option` of the smallest item."
+["abs"]
+doc = "Absolute value: `(-5i32).abs()` is `5`."
+
+# ---------------------------------------------------------------- macros
+["println!"]
+doc = "Prints a line to standard output. `{}` placeholders are filled in order: `println!(\"{} has {} ships\", name, n);` Inline names work too: `println!(\"{name}\");`. Use `{:?}` for debug output."
+["print!"]
+doc = "Like `println!` but without the newline at the end."
+["format!"]
+doc = "Like `println!`, but returns the text as a `String` instead of printing it: `let msg = format!(\"wind={}\", w);`."
+["vec!"]
+doc = "Creates a `Vec` with items: `vec![1, 2, 3]`, or n copies: `vec![0; 10]`."
+["assert!"]
+doc = "Panics if the condition is false. Used in tests: `assert!(x > 0);`."
+["assert_eq!"]
+doc = "Panics if the two values aren't equal, printing both. The workhorse of tests: `assert_eq!(add(2, 2), 4);`."
+["todo!"]
+doc = "A placeholder that compiles anywhere but panics when reached with \"not yet implemented\". Replace it with real code."
+["panic!"]
+doc = "Crashes the current thread with a message. For bugs and impossible situations, not normal errors."
+["dbg!"]
+doc = "Prints an expression and its value (with file and line) to stderr, and returns the value: `let x = dbg!(a * 2);`."

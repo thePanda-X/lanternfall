@@ -1,0 +1,10 @@
+# Ferrous's advice for errors the Hive (concurrency) makes likely.
+# E0373 also exists in archive.toml (closures in general); this version keeps that advice
+# and adds the thread case, which is where most people meet E0373.
+# E0277 for `Rc` in threads is not here: wreckyard.toml's E0277 loads after this file.
+
+[E0373]
+say = "This closure borrows a local variable, but the closure may live longer than the function that made it, so the borrow could dangle. Put `move` in front (`move || ...`) so the closure takes ownership of what it uses. This always happens with `thread::spawn`: a thread can outlive its function, so it must own its data. To let threads borrow instead, use `thread::scope`."
+
+[E0521]
+say = "Borrowed data escapes the function. Usually that's `thread::spawn` given a closure that uses a reference parameter (like a `&[u32]` slice): the thread could keep running after the function returns and the data is gone. Either use `thread::scope(|s| { s.spawn(...); })`, whose threads are all joined before it returns, or give the thread owned data (`.to_vec()`, `.clone()`, an `Arc`)."

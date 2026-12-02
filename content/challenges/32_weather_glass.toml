@@ -1,0 +1,198 @@
+id = "weather_glass"
+title = "The Weather Glass"
+giver = "juno"
+mode = "test"
+
+intro = [
+  { who = "Surveyor Juno", say = "One more favor? The weather glass in my hut decides whether a survey team may go out today." },
+  { who = "Surveyor Juno", say = "Fog is fine if you can see far enough. Rain is fine if it's only a drizzle. Storms are never fine. The glass used to know all that." },
+  { who = "Ferrous", say = "Fog with a distance, rain with an amount, storms with wind... Every kind of weather carries different data. In Rust, an enum can hold all of that!" },
+]
+outro = [
+  { who = "Surveyor Juno", say = "\"Fog, 800 m visibility. Survey: yes.\" Oh, I've missed that little voice." },
+  { who = "Surveyor Juno", say = "I'll raise the north bridge to the Guild Hall. Guildmaster Orla has been asking about you." },
+  { who = "Ferrous", say = "An enum whose variants carry data... Remember this one. The Lantern Network speaks in exactly this shape." },
+]
+
+lesson = '''
+# Variants can carry data
+In Rust, each variant of an enum can hold its own data:
+
+```rust
+enum Weather {
+    Clear,                    // no data
+    Rain(u32),                // tuple-like
+    Fog { visibility: u32 },  // struct-like
+    Storm { wind: u32, lightning: bool },
+}
+
+let w = Weather::Rain(4);
+let s = Weather::Fog { visibility: 300 };
+```
+
+A `Weather` is exactly **one** of these, and you can only reach the data by checking which one it is. If you know TypeScript's tagged unions, sealed classes in Kotlin, or algebraic data types, this is the same idea. In Java or C you'd fake it with a class hierarchy or a type tag plus a union; here it's built in, and the compiler makes sure you never read fog data out of a storm.
+
+# Destructuring in `match`
+Patterns take the data apart and give it names:
+
+```rust
+match w {
+    Weather::Clear => println!("clear"),
+    Weather::Rain(mm) => println!("{mm} mm"),
+    Weather::Fog { visibility } =>
+        println!("{visibility} m"),
+    // .. ignores the other fields
+    Weather::Storm { wind, .. } =>
+        println!("wind {wind}"),
+}
+```
+
+Patterns can also contain literal values: `Weather::Storm { lightning: true, .. }` only matches storms with lightning.
+
+# Match guards
+Add `if` after a pattern to make it pickier:
+
+```rust
+Weather::Rain(mm) if *mm < 5 => "drizzle",
+```
+
+The compiler can't see inside guards, so for exhaustiveness checking an arm with a guard doesn't count. You'll still need an arm that catches the leftovers.
+
+# Matching a reference
+When you match on a `&Weather`, the names you bind are references too (`mm` is a `&u32`). Use `*mm` to compare or copy the number. `println!` and `format!` don't need the `*`.
+
+# `if let`: when you care about one variant
+```rust
+if let Weather::Rain(mm) = w {
+    println!("bring a coat, {mm} mm");
+} else {
+    println!("no rain");
+}
+```
+
+It's a `match` with one interesting arm and an optional `else`. Like `if`, it's an expression.
+'''
+
+task = '''
+- `can_survey(w)` doesn't compile yet. The rules: clear is fine, fog only with visibility of **at least 500** m, rain only **under 5** mm, storms never. Fix it.
+- `forecast(w)`: describe the weather like this:
+  - `clear`
+  - `fog, 300 m visibility`
+  - `rain, 4 mm`
+  - `storm, wind 40` or, with lightning, `storm, wind 40, lightning!`
+- `storm_wind(w)`: the wind of a storm, or `0` for any other weather. Use `if let`.
+'''
+
+starter = '''
+enum Weather {
+    Clear,
+    Rain(u32),                  // mm per hour
+    Fog { visibility: u32 },    // meters
+    Storm { wind: u32, lightning: bool },
+}
+
+fn can_survey(w: &Weather) -> bool {
+    match w {
+        Weather::Clear => true,
+        Weather::Fog { visibility } if *visibility >= 500 => true,
+        Weather::Rain(mm) if *mm < 5 => true,
+        Weather::Storm { .. } => false,
+    }
+}
+
+fn forecast(w: &Weather) -> String {
+    todo!()
+}
+
+// The wind of a storm, 0 for anything else.
+fn storm_wind(w: &Weather) -> u32 {
+    todo!()
+}
+'''
+
+tests = '''
+    #[test]
+    fn clear_skies_are_fine() {
+        assert!(can_survey(&Weather::Clear));
+    }
+
+    #[test]
+    fn fog_depends_on_visibility() {
+        assert!(can_survey(&Weather::Fog { visibility: 800 }), "800 m of visibility is enough");
+        assert!(can_survey(&Weather::Fog { visibility: 500 }), "exactly 500 m is enough");
+        assert!(!can_survey(&Weather::Fog { visibility: 499 }), "499 m is too foggy");
+    }
+
+    #[test]
+    fn only_drizzle_is_fine() {
+        assert!(can_survey(&Weather::Rain(4)), "4 mm is a drizzle");
+        assert!(!can_survey(&Weather::Rain(5)), "5 mm is too wet");
+    }
+
+    #[test]
+    fn storms_never() {
+        assert!(!can_survey(&Weather::Storm { wind: 3, lightning: false }));
+    }
+
+    #[test]
+    fn forecasts() {
+        assert_eq!(forecast(&Weather::Clear), "clear");
+        assert_eq!(forecast(&Weather::Fog { visibility: 300 }), "fog, 300 m visibility");
+        assert_eq!(forecast(&Weather::Rain(4)), "rain, 4 mm");
+    }
+
+    #[test]
+    fn storm_forecasts() {
+        assert_eq!(forecast(&Weather::Storm { wind: 40, lightning: false }), "storm, wind 40");
+        assert_eq!(forecast(&Weather::Storm { wind: 75, lightning: true }), "storm, wind 75, lightning!");
+    }
+
+    #[test]
+    fn wind_of_storms_only() {
+        assert_eq!(storm_wind(&Weather::Storm { wind: 40, lightning: true }), 40);
+        assert_eq!(storm_wind(&Weather::Clear), 0);
+        assert_eq!(storm_wind(&Weather::Rain(30)), 0);
+    }
+'''
+
+hints = [
+  '''Guards don't count for exhaustiveness: the compiler worries about thick fog and heavy rain. Add a last arm `_ => false,` to `can_survey`.''',
+  '''For `forecast`, one `match` with an arm per case, each producing a `String`: `Weather::Fog { visibility } => format!("fog, {visibility} m visibility"),`. Use `"clear".to_string()` for the clear arm.''',
+  '''Put the lightning storm first: `Weather::Storm { wind, lightning: true } => format!("storm, wind {wind}, lightning!"),` then `Weather::Storm { wind, .. } => ...`. For `storm_wind`: `if let Weather::Storm { wind, .. } = w { *wind } else { 0 }`.''',
+]
+
+solution = '''
+enum Weather {
+    Clear,
+    Rain(u32),
+    Fog { visibility: u32 },
+    Storm { wind: u32, lightning: bool },
+}
+
+fn can_survey(w: &Weather) -> bool {
+    match w {
+        Weather::Clear => true,
+        Weather::Fog { visibility } if *visibility >= 500 => true,
+        Weather::Rain(mm) if *mm < 5 => true,
+        _ => false,
+    }
+}
+
+fn forecast(w: &Weather) -> String {
+    match w {
+        Weather::Clear => "clear".to_string(),
+        Weather::Fog { visibility } => format!("fog, {visibility} m visibility"),
+        Weather::Rain(mm) => format!("rain, {mm} mm"),
+        Weather::Storm { wind, lightning: true } => format!("storm, wind {wind}, lightning!"),
+        Weather::Storm { wind, .. } => format!("storm, wind {wind}"),
+    }
+}
+
+fn storm_wind(w: &Weather) -> u32 {
+    if let Weather::Storm { wind, .. } = w {
+        *wind
+    } else {
+        0
+    }
+}
+'''

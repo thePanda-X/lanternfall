@@ -1,0 +1,100 @@
+id = "rusted_gears"
+title = "The Rusted Gearbox"
+giver = "gearbox"
+mode = "stdout"
+
+intro = [
+  { who = "Gearbox", say = "*grrrrk*" },
+  { who = "Ferrous", say = "The gearbox's counting program won't even compile. The forge -- that's what I call the compiler -- refuses it." },
+  { who = "Ferrous", say = "Rust's compiler is strict, but its error messages are the best teacher you'll ever have. Besides me. Read them carefully!" },
+]
+outro = [
+  { who = "Gearbox", say = "*whirr... clunk... WHIRRRRR*" },
+  { who = "Ferrous", say = "The drawbridge is down! Old Marrow lives on the east side. He'll know about boats." },
+]
+
+lesson = '''
+# Immutable by default
+In Rust, variables can't change unless you say so. This catches a whole class of bugs, and it tells readers which values are going to change.
+
+```rust
+let x = 5;
+x = 6;          // error: cannot assign twice
+let mut y = 5;
+y += 1;         // fine
+```
+
+# Numbers have exact types
+Integers come in sizes: `i8 i16 i32 i64 i128` (signed) and `u8 u16 u32 u64 u128` (unsigned), plus `isize`/`usize` (pointer-sized, used for indexes and lengths). Floats are `f32` and `f64`. Unannotated integers default to `i32`.
+
+Rust **never** converts between number types silently, not even from a small type to a bigger one. You convert explicitly:
+
+```rust
+let small: u8 = 200;
+let big: u32 = small as u32;   // cast with `as`
+let big2 = u32::from(small);   // lossless conversion
+```
+
+Rust also infers types from how they're used. If you multiply a `u8` by `x`, Rust decides that `x` must be a `u8` too.
+'''
+
+task = '''
+This program won't compile. Read the compiler's errors and fix them, one at a time.
+
+When it runs, it should print:
+
+```
+Gears turned: 3
+Teeth passed: 36
+```
+
+Don't change the text in the `println!` calls.
+'''
+
+starter = '''
+fn main() {
+    let turns = 0;
+
+    turns += 1;
+    turns += 1;
+    turns += 1;
+
+    println!("Gears turned: {turns}");
+
+    let teeth: u8 = 12;
+    let total_teeth: u32 = teeth * turns;
+    println!("Teeth passed: {total_teeth}");
+}
+'''
+
+expected_stdout = '''
+Gears turned: 3
+Teeth passed: 36
+'''
+
+hints = [
+  '''Fix one error at a time, starting with the first one. The compiler often tells you exactly what to change in the `help:` lines.''',
+  '''`turns` changes, so it needs `let mut`.''',
+  '''`teeth * turns` is a `u8`, but `total_teeth` is a `u32`. Convert `teeth` before multiplying: `teeth as u32 * turns`.''',
+]
+
+forbid = [
+  { pattern = "Gears turned: 3", why = "Nice try! Fix the code instead of printing the answer directly." },
+  { pattern = "Teeth passed: 36", why = "Nice try! Fix the code instead of printing the answer directly." },
+]
+
+solution = '''
+fn main() {
+    let mut turns = 0;
+
+    turns += 1;
+    turns += 1;
+    turns += 1;
+
+    println!("Gears turned: {turns}");
+
+    let teeth: u8 = 12;
+    let total_teeth: u32 = teeth as u32 * turns;
+    println!("Teeth passed: {total_teeth}");
+}
+'''

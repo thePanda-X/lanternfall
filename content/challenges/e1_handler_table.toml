@@ -1,0 +1,252 @@
+id = "handler_table"
+title = "Tam's Command Board"
+giver = "tam"
+mode = "test"
+
+intro = [
+  { who = "Apprentice Tam", say = "Keeper! Ferrous! Look what I built! A command board. You shout a command at it and it answers. Like the Lighthouse, but friendlier." },
+  { who = "Apprentice Tam", say = "PING works. ECHO works. But when I taught it to GREET people with the harbor's name, the compiler said 'expected fn pointer, found closure'. Rude." },
+  { who = "Ferrous", say = "Ah, a classic. A plain function pointer can't remember anything. Your GREET closure remembers the harbor's name, so it needs a box with room for its memories." },
+]
+outro = [
+  { who = "Apprentice Tam", say = "It GREETS! It SHOUTS! And when the apprentices type nonsense, it says ERR, but nicely." },
+  { who = "Apprentice Tam", say = "Orla is going to make me redo every chart at the Guild like this. Worth it. I opened the bridge to the beacon hill for you!" },
+  { who = "Ferrous", say = "A table of boxed closures is how lots of real routers and command shells work. Web frameworks do something very similar for URLs." },
+]
+
+lesson = '''
+# Storing behavior in a table
+In JavaScript you'd write `routes = { PING: () => "PONG" }` and be done. In Rust, every closure has its own unique, unnameable type, and a `HashMap` holds values of **one** type. There are three ways to deal with that.
+
+# 1. Function pointers: `fn(&str) -> String`
+```rust
+fn shout(s: &str) -> String { s.to_uppercase() }
+let f: fn(&str) -> String = shout;      // ok
+let g: fn(&str) -> String = |s| s.into(); // ok: captures nothing
+```
+
+These are small and cheap, but they **can't capture** anything. A closure that uses a local variable can't become a `fn` pointer.
+
+# 2. Generics: `F: Fn(&str) -> String`
+```rust
+fn run<F: Fn(&str) -> String>(f: F) -> String { f("hi") }
+```
+
+The compiler makes a specialized copy of `run` for each closure type, so it's as fast as a direct call. But a container built with generics still holds only **one** `F`.
+
+# 3. Trait objects: `Box<dyn Fn(&str) -> String>`
+```rust
+let mut routes: HashMap<String, Box<dyn Fn(&str) -> String>> = HashMap::new();
+let harbor = String::from("Dawn Harbor");
+routes.insert("GREET".into(), Box::new(move |n| format!("Hi {n}, from {harbor}")));
+```
+
+`dyn Fn` means "some type that can be called like this, decided at runtime". Each closure lives on the heap with its captured data, and calls go through a small table of function pointers (a **vtable**). That's what Java interfaces and Python callables do all the time. In Rust you only pay for it when you ask for it. It's the same idea as the Foundry's `Vec<Box<dyn Part>>`.
+
+You can call a boxed closure directly: `handler(rest)`.
+
+# `Fn`, `FnMut`, `FnOnce`
+- `Fn`: only reads what it captured. It can be called any number of times, even through `&`.
+- `FnMut`: changes what it captured. Calling it needs `&mut`.
+- `FnOnce`: may consume what it captured. It can be called only once (like the jobs in Brine's pool).
+
+A router calls its handlers again and again through `&self`, so it wants `Fn`.
+
+# `'static` and `move`
+A handler stored in the table may outlive the function that created it. So the box is `Box<dyn Fn(&str) -> String>`, which means `+ 'static` by default: the closure must **own** what it captures. Write `move |...|` to move captured values into the closure.
+
+# Splitting off the command
+```rust
+let (cmd, rest) = line.split_once(' ').unwrap_or((line, ""));
+```
+'''
+
+task = '''
+Upgrade Tam's command board:
+
+- Change `routes` so it stores `Box<dyn Fn(&str) -> String>` instead of `fn` pointers.
+- `add(command, handler)` must accept **any** closure or function, including ones that capture variables. Make it generic: `fn add<F>(&mut self, command: &str, handler: F) where F: Fn(&str) -> String + 'static`. Then box the handler.
+- `handle(line)`:
+  - Trim the line. If it's empty, answer `ERR empty line`.
+  - The command is everything before the first space. The rest (trimmed, or `""` if there is none) goes to the handler.
+  - If there's no route for the command, answer `ERR unknown command <command>`. Commands are case-sensitive.
+- `commands()`: the names of all routes, sorted.
+
+`harbor_router()` must keep its four routes: `PING`, `ECHO`, `SHOUT` and `GREET`.
+'''
+
+starter = '''
+use std::collections::HashMap;
+
+struct Router {
+    // Function pointers: small and simple... but they can't remember anything.
+    routes: HashMap<String, fn(&str) -> String>,
+}
+
+impl Router {
+    fn new() -> Router {
+        Router { routes: HashMap::new() }
+    }
+
+    fn add(&mut self, command: &str, handler: fn(&str) -> String) {
+        self.routes.insert(command.to_string(), handler);
+    }
+
+    // "ECHO the tide" -> run the ECHO handler with "the tide"
+    // "PING"          -> run the PING handler with ""
+    fn handle(&self, line: &str) -> String {
+        todo!()
+    }
+
+    // All route names, sorted.
+    fn commands(&self) -> Vec<&str> {
+        todo!()
+    }
+}
+
+fn shout(text: &str) -> String {
+    text.to_uppercase()
+}
+
+fn harbor_router() -> Router {
+    let mut router = Router::new();
+    router.add("PING", |_| "PONG".to_string());
+    router.add("ECHO", |rest| rest.to_string());
+    router.add("SHOUT", shout);
+    let harbor = String::from("Dawn Harbor");
+    router.add("GREET", move |name| format!("Welcome to {harbor}, {name}!"));
+    router
+}
+'''
+
+tests = '''
+    #[test]
+    fn ping_pong() {
+        assert_eq!(harbor_router().handle("PING"), "PONG");
+    }
+
+    #[test]
+    fn echo_repeats_the_rest() {
+        assert_eq!(harbor_router().handle("ECHO the tide is high"), "the tide is high");
+        assert_eq!(harbor_router().handle("ECHO"), "", "ECHO with nothing after it echoes nothing");
+    }
+
+    #[test]
+    fn shout_uses_the_plain_function() {
+        assert_eq!(harbor_router().handle("SHOUT ahoy there"), "AHOY THERE");
+    }
+
+    #[test]
+    fn greet_remembers_the_harbor() {
+        assert_eq!(harbor_router().handle("GREET Tam"), "Welcome to Dawn Harbor, Tam!");
+    }
+
+    #[test]
+    fn trims_the_line() {
+        assert_eq!(harbor_router().handle("   PING  "), "PONG");
+        assert_eq!(harbor_router().handle("GREET   Ilse  "), "Welcome to Dawn Harbor, Ilse!", "the rest of the line is trimmed too");
+    }
+
+    #[test]
+    fn unknown_commands_get_err() {
+        assert_eq!(harbor_router().handle("DANCE now"), "ERR unknown command DANCE");
+        assert_eq!(harbor_router().handle("ping"), "ERR unknown command ping", "commands are case-sensitive");
+    }
+
+    #[test]
+    fn empty_lines_get_err() {
+        assert_eq!(harbor_router().handle(""), "ERR empty line");
+        assert_eq!(harbor_router().handle("    "), "ERR empty line");
+    }
+
+    #[test]
+    fn lists_commands_in_order() {
+        assert_eq!(harbor_router().commands(), vec!["ECHO", "GREET", "PING", "SHOUT"]);
+    }
+
+    #[test]
+    fn new_routes_can_capture_anything() {
+        let mut router = Router::new();
+        assert!(router.commands().is_empty(), "a new router has no routes");
+        let bonus = 10;
+        router.add("ADD", move |args| {
+            let total: i64 = args.split_whitespace().filter_map(|n| n.parse::<i64>().ok()).sum();
+            (total + bonus).to_string()
+        });
+        let keeper = String::from("Ilse");
+        router.add("WHO", move |_| keeper.clone());
+        assert_eq!(router.handle("ADD 1 2 3"), "16");
+        assert_eq!(router.handle("WHO"), "Ilse");
+        assert_eq!(router.handle("WHO"), "Ilse", "a handler can be called again and again");
+    }
+
+    #[test]
+    fn adding_twice_replaces_the_route() {
+        let mut router = Router::new();
+        router.add("BELL", |_| "ding".to_string());
+        router.add("BELL", |_| "dong".to_string());
+        assert_eq!(router.handle("BELL"), "dong");
+        assert_eq!(router.commands(), vec!["BELL"]);
+    }
+'''
+
+hints = [
+  '''The field becomes `routes: HashMap<String, Box<dyn Fn(&str) -> String>>`. In `add`, use the generic signature from the task and store `Box::new(handler)`.''',
+  '''In `handle`: `let line = line.trim();`, return early for an empty line, then `let (command, rest) = line.split_once(' ').unwrap_or((line, ""));`. Then `match self.routes.get(command) { Some(handler) => handler(rest.trim()), None => format!(...) }`.''',
+  '''`commands`: `let mut names: Vec<&str> = self.routes.keys().map(|k| k.as_str()).collect(); names.sort(); names`''',
+]
+
+solution = '''
+use std::collections::HashMap;
+
+type Handler = Box<dyn Fn(&str) -> String>;
+
+struct Router {
+    routes: HashMap<String, Handler>,
+}
+
+impl Router {
+    fn new() -> Router {
+        Router { routes: HashMap::new() }
+    }
+
+    fn add<F>(&mut self, command: &str, handler: F)
+    where
+        F: Fn(&str) -> String + 'static,
+    {
+        self.routes.insert(command.to_string(), Box::new(handler));
+    }
+
+    fn handle(&self, line: &str) -> String {
+        let line = line.trim();
+        if line.is_empty() {
+            return "ERR empty line".to_string();
+        }
+        let (command, rest) = line.split_once(' ').unwrap_or((line, ""));
+        match self.routes.get(command) {
+            Some(handler) => handler(rest.trim()),
+            None => format!("ERR unknown command {command}"),
+        }
+    }
+
+    fn commands(&self) -> Vec<&str> {
+        let mut names: Vec<&str> = self.routes.keys().map(|k| k.as_str()).collect();
+        names.sort();
+        names
+    }
+}
+
+fn shout(text: &str) -> String {
+    text.to_uppercase()
+}
+
+fn harbor_router() -> Router {
+    let mut router = Router::new();
+    router.add("PING", |_| "PONG".to_string());
+    router.add("ECHO", |rest| rest.to_string());
+    router.add("SHOUT", shout);
+    let harbor = String::from("Dawn Harbor");
+    router.add("GREET", move |name| format!("Welcome to {harbor}, {name}!"));
+    router
+}
+'''

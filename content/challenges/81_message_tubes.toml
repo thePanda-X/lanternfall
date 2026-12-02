@@ -1,0 +1,167 @@
+id = "message_tubes"
+title = "The Message Tubes"
+giver = "queen"
+mode = "test"
+
+intro = [
+  { who = "Queen Cogsworth", say = "So you are the Keeper who woke Nine. I am Cogsworth. I do not gather nectar. I gather *reports*." },
+  { who = "Queen Cogsworth", say = "Every worker sends its reports down the brass tubes to my chamber. Since the Static came, the tubes jam, or go silent, or never stop waiting." },
+  { who = "Ferrous", say = "Tubes that carry messages from many workers to one queen... Rust has exactly that in the standard library: channels!" },
+]
+outro = [
+  { who = "Queen Cogsworth", say = "Every report, from every worker, and the tube closes cleanly when the last worker is done. Splendid." },
+  { who = "Queen Cogsworth", say = "I will open the east bridge. Beekeeper Hazel has a problem with her honey jar that tubes cannot solve." },
+  { who = "Ferrous", say = "Did you see it? Once you `send` a value, it belongs to the receiver. The sender can't even peek at it any more. No two threads ever touch the same message." },
+]
+
+lesson = '''
+# Channels
+"Don't communicate by sharing memory; share memory by communicating." If you know Go, this is its channels. If you know Java, think `BlockingQueue`.
+
+```rust
+use std::sync::mpsc;
+
+// tx: Sender<T>, rx: Receiver<T>
+let (tx, rx) = mpsc::channel();
+thread::spawn(move || {
+    let nectar = String::from("nectar");
+    tx.send(nectar).unwrap();
+});
+// blocks until a message arrives
+let msg = rx.recv().unwrap();
+```
+
+`mpsc` means **multiple producer, single consumer**: many senders, one receiver.
+
+# Sending moves the value
+`tx.send(value)` takes `value` by move. After sending, the sending thread can't use it any more (error E0382). In other languages you could send a pointer and keep modifying the object: a data race waiting to happen. In Rust, ownership travels through the tube.
+
+# Many producers
+Clone the sender, one clone per worker:
+
+```rust
+for id in 0..3 {
+    let tx = tx.clone();
+    thread::spawn(move || {
+        tx.send(id).unwrap();
+    });
+}
+drop(tx);   // drop the original too!
+for msg in rx { /* ... */ }
+```
+
+# When does the receiving loop end?
+`for msg in rx` (or `rx.iter()`) keeps waiting until **every** `Sender` has been dropped. A sender is dropped when its owner goes away, e.g. when a worker's closure finishes. If you keep the original `tx` alive in the receiving function, the loop waits forever: your program hangs. That's why `drop(tx)` is there.
+
+# Order
+Messages from one sender arrive in the order they were sent. Messages from different senders interleave unpredictably, so sort them if you need a stable order.
+'''
+
+task = '''
+- Fix `relay(lines)`: one worker sends every line down the tube, and the Queen collects them in the order they were sent. It doesn't compile yet: read the error carefully.
+- Implement `gather(fields)`: start one worker per field. Worker number `i` sends a report `(i, nectar)` for **every** flower in its field. The Queen collects all reports and returns them **sorted**.
+
+If Ferrous pulls the plug after 5 seconds, the Queen is still waiting at the tube: some `Sender` was never dropped.
+'''
+
+starter = '''
+use std::sync::mpsc;
+use std::thread;
+
+// One worker sends each line down the tube; the Queen collects them in order.
+fn relay(lines: Vec<String>) -> Vec<String> {
+    let (tx, rx) = mpsc::channel();
+    thread::spawn(move || {
+        for line in lines {
+            tx.send(line).unwrap();
+            println!("worker sent: {line}");
+        }
+    });
+    rx.iter().collect()
+}
+
+// Worker i sends (i, nectar) for every flower in fields[i].
+// Return all reports, sorted.
+fn gather(fields: Vec<Vec<u32>>) -> Vec<(usize, u32)> {
+    todo!()
+}
+'''
+
+tests = '''
+    #[test]
+    fn relays_every_line_in_order() {
+        let lines: Vec<String> = ["REPORT", "PING", "ACK 7"].iter().map(|s| s.to_string()).collect();
+        assert_eq!(relay(lines.clone()), lines);
+    }
+
+    #[test]
+    fn an_empty_tube_closes() {
+        assert_eq!(relay(vec![]), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_long_relay() {
+        let lines: Vec<String> = (0..300).map(|i| format!("line {i}")).collect();
+        assert_eq!(relay(lines.clone()), lines, "lines from one sender must arrive in order");
+    }
+
+    #[test]
+    fn gathers_from_every_worker() {
+        let fields = vec![vec![3, 1], vec![5], vec![], vec![2, 2]];
+        assert_eq!(gather(fields), vec![(0, 1), (0, 3), (1, 5), (3, 2), (3, 2)]);
+    }
+
+    #[test]
+    fn no_fields_no_reports() {
+        assert_eq!(gather(vec![]), vec![]);
+    }
+
+    #[test]
+    fn a_busy_meadow() {
+        let fields: Vec<Vec<u32>> = (0..12).map(|i| (0..50).map(|f| f * 10 + i).collect()).collect();
+        let reports = gather(fields);
+        assert_eq!(reports.len(), 600, "every flower should be reported once");
+        let mut expected: Vec<(usize, u32)> =
+            (0..12).flat_map(|i| (0..50).map(move |f| (i as usize, f * 10 + i))).collect();
+        expected.sort();
+        assert_eq!(reports, expected);
+    }
+'''
+
+hints = [
+  '''In `relay`, the line is *moved* into the tube by `send`, so you can't print it afterwards. Print it before sending (or just remove the print).''',
+  '''For `gather`: create one channel, then `for (i, field) in fields.into_iter().enumerate()`, and inside the loop `let tx = tx.clone();` before `thread::spawn(move || ...)`. Each worker loops over its field and sends `(i, nectar)`.''',
+  '''After the loop, `drop(tx);` so the channel can close, then `let mut reports: Vec<(usize, u32)> = rx.iter().collect(); reports.sort(); reports`. If your program hangs, a `Sender` is still alive somewhere.''',
+]
+
+solution = '''
+use std::sync::mpsc;
+use std::thread;
+
+fn relay(lines: Vec<String>) -> Vec<String> {
+    let (tx, rx) = mpsc::channel();
+    thread::spawn(move || {
+        for line in lines {
+            println!("worker sent: {line}");
+            tx.send(line).unwrap();
+        }
+    });
+    rx.iter().collect()
+}
+
+fn gather(fields: Vec<Vec<u32>>) -> Vec<(usize, u32)> {
+    let (tx, rx) = mpsc::channel();
+    for (i, field) in fields.into_iter().enumerate() {
+        let tx = tx.clone();
+        thread::spawn(move || {
+            for nectar in field {
+                tx.send((i, nectar)).unwrap();
+            }
+        });
+    }
+    drop(tx);
+    let mut reports: Vec<(usize, u32)> = rx.iter().collect();
+    reports.sort();
+    reports
+}
+'''

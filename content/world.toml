@@ -1,0 +1,2 @@
+# Islands in story order. Each one is content/islands/<id>.toml
+islands = ["wreck_shore", "tidewater", "wardens_isle", "cartographers", "wreckyard", "archive", "foundry", "signal_tower", "hive", "lighthouse", "dawn_harbor"]

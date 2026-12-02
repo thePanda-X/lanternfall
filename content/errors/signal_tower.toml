@@ -1,0 +1,15 @@
+# Ferrous's advice for errors that parsing code makes likely (Chapter 7: Signal Tower).
+
+[E0284]
+say = "The compiler can't tell what type you want. `.parse()` can produce *any* type that implements `FromStr`, so it needs a hint: annotate the variable (`let n: u32 = s.parse()?;`) or use the turbofish (`s.parse::<u32>()`)."
+
+[E0282]
+say = "Type annotations needed: the compiler can't work out a type from how the value is used. Add one to the variable (`let words: Vec<&str> = ...`), or to the method call with a turbofish, like `.parse::<u32>()` or `.collect::<Vec<_>>()`."
+
+
+
+
+
+[E0432]
+say = "That `use` path doesn't exist. Check the spelling and capitals (`std::str::FromStr`, `std::collections::HashMap`), and that each step of the path is a real module."
+

@@ -1,0 +1,118 @@
+id = "net_mender"
+title = "Mending the Nets"
+giver = "pike"
+mode = "test"
+
+intro = [
+  { who = "Old Pike", say = "Each of my nets holds exactly six fish. No more, no less. The sorting machine weighs them..." },
+  { who = "Old Pike", say = "...or it used to. Now it just spits out nonsense. I need the heaviest fish, and the catch split into keepers and throwbacks." },
+  { who = "Ferrous", say = "A fixed number of items? That's a job for arrays. And returning two values at once? Tuples!" },
+]
+outro = [
+  { who = "Old Pike", say = "Look at that. Sorted, weighed, and the little ones back in the sea where they belong." },
+  { who = "Old Pike", say = "I'll lower the footbridge to the north side. Captain Brine has been stuck over there for weeks." },
+]
+
+lesson = '''
+# Arrays: fixed size, known at compile time
+```rust
+let catch: [u32; 6] = [3, 9, 4, 9, 1, 2];
+let empty = [0; 6];          // six zeros
+let first = catch[0];        // indexing
+let n = catch.len();         // 6
+```
+
+The length is part of the type: `[u32; 6]` and `[u32; 5]` are different types. Indexing is bounds-checked, so `catch[10]` panics instead of reading random memory. (For growable lists there's `Vec`, which we'll meet in the Archive.)
+
+# Iterating
+```rust
+for w in catch { }            // each value
+for (i, w) in catch.iter().enumerate() { }
+```
+
+`.iter()` yields **references** (`&u32`). Use `*w` to get the value, or destructure in the pattern: `for (i, &w) in ...`.
+
+# Tuples: group values of different types
+```rust
+let pair: (usize, u32) = (1, 9);
+let (index, weight) = pair;   // destructuring
+let w = pair.1;               // field access by position
+```
+
+Tuples are the easy way to return several values from a function.
+'''
+
+task = '''
+- `heaviest(catch)`: return `(index, weight)` of the heaviest fish. If several fish tie, the first one wins.
+- `split_catch(catch)`: fish under 10 kg are thrown back. Return `(kept_total, thrown_back_total)`.
+'''
+
+starter = '''
+// Return (index, weight) of the heaviest fish. Ties: the first one wins.
+fn heaviest(catch: [u32; 6]) -> (usize, u32) {
+    todo!()
+}
+
+// Fish under 10 kg are thrown back. Return (kept_total, thrown_back_total).
+fn split_catch(catch: [u32; 6]) -> (u32, u32) {
+    todo!()
+}
+'''
+
+tests = '''
+    #[test]
+    fn finds_the_heaviest() {
+        assert_eq!(heaviest([3, 9, 4, 9, 1, 2]), (1, 9), "the first 9 kg fish wins the tie");
+    }
+
+    #[test]
+    fn heaviest_at_the_end() {
+        assert_eq!(heaviest([1, 2, 3, 4, 5, 60]), (5, 60));
+    }
+
+    #[test]
+    fn empty_net() {
+        assert_eq!(heaviest([0; 6]), (0, 0));
+    }
+
+    #[test]
+    fn splits_the_catch() {
+        assert_eq!(split_catch([12, 3, 10, 9, 20, 1]), (42, 13));
+    }
+
+    #[test]
+    fn all_throwbacks() {
+        assert_eq!(split_catch([1, 1, 1, 1, 1, 1]), (0, 6));
+    }
+'''
+
+hints = [
+  '''For `heaviest`, start with `let mut best = (0, catch[0]);` then loop with `for (i, &w) in catch.iter().enumerate()`.''',
+  '''Only replace `best` when `w > best.1`. Using `>` instead of `>=` keeps the first fish on ties.''',
+  '''For `split_catch`: two `let mut` totals, one loop with an `if`, and finally return `(keep, back)`.''',
+]
+
+solution = '''
+fn heaviest(catch: [u32; 6]) -> (usize, u32) {
+    let mut best = (0, catch[0]);
+    for (i, &w) in catch.iter().enumerate() {
+        if w > best.1 {
+            best = (i, w);
+        }
+    }
+    best
+}
+
+fn split_catch(catch: [u32; 6]) -> (u32, u32) {
+    let mut keep = 0;
+    let mut back = 0;
+    for w in catch {
+        if w >= 10 {
+            keep += w;
+        } else {
+            back += w;
+        }
+    }
+    (keep, back)
+}
+'''

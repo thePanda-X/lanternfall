@@ -1,0 +1,597 @@
+//! Compiles and checks player code using the real `rustc`.
+//!
+//! Each run happens on a background thread so the game keeps rendering. Results come
+//! back over a channel. Programs are killed after a timeout so an accidental infinite
+//! loop can't hang the game.
+
+use crate::content::{ChallengeDef, CheckMode};
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::mpsc::{Receiver, channel};
+use std::thread;
+use std::time::{Duration, Instant};
+
+const RUN_TIMEOUT: Duration = Duration::from_secs(5);
+const COMPILE_TIMEOUT: Duration = Duration::from_secs(90);
+const OUTPUT_CAP: usize = 64 * 1024;
+
+#[derive(Clone, Debug)]
+pub struct Diagnostic {
+    pub error: bool,
+    pub code: Option<String>,
+    pub message: String,
+    /// 1-based line in the player's code, if the primary span is there.
+    pub line: Option<usize>,
+    pub col_start: usize,
+    pub col_end: usize,
+    /// The error points into the hidden test code rather than the player's code.
+    pub in_hidden_tests: bool,
+    pub rendered: String,
+    /// Machine-applicable suggestions from the compiler ("help: consider borrowing here").
+    pub fixes: Vec<Fix>,
+}
+
+/// One compiler suggestion: a set of text replacements in the player's code.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Fix {
+    pub label: String,
+    pub edits: Vec<FixEdit>,
+}
+
+/// Replace the text between two positions (1-based lines, 0-based char columns).
+#[derive(Clone, Debug, PartialEq)]
+pub struct FixEdit {
+    pub line_start: usize,
+    pub col_start: usize,
+    pub line_end: usize,
+    pub col_end: usize,
+    pub text: String,
+}
+
+#[derive(Clone, Debug)]
+pub struct TestResult {
+    pub name: String,
+    pub passed: bool,
+    pub message: String,
+}
+
+#[derive(Clone, Debug)]
+pub enum Outcome {
+    ToolchainMissing(String),
+    Rejected(String),
+    CompileFailed { diags: Vec<Diagnostic> },
+    Ran {
+        warnings: Vec<Diagnostic>,
+        passed: bool,
+        timed_out: bool,
+        stdout: String,
+        stderr: String,
+        exit_ok: bool,
+        tests: Vec<TestResult>,
+        expected: String,
+    },
+}
+
+#[derive(Clone)]
+pub struct Job {
+    pub code: String,
+    pub mode: CheckMode,
+    pub tests: String,
+    pub expected_stdout: String,
+    pub forbid: Vec<(String, String)>,
+    pub build_dir: PathBuf,
+}
+
+impl Job {
+    pub fn new(def: &ChallengeDef, code: String, build_root: &Path) -> Job {
+        Job {
+            code,
+            mode: def.mode,
+            tests: def.tests.clone(),
+            expected_stdout: def.expected_stdout.clone(),
+            forbid: def.forbid.iter().map(|f| (f.pattern.clone(), f.why.clone())).collect(),
+            build_dir: build_root.join(&def.id),
+        }
+    }
+}
+
+/// Start a job on a background thread.
+pub fn spawn(job: Job) -> Receiver<Outcome> {
+    let (tx, rx) = channel();
+    thread::spawn(move || {
+        let _ = tx.send(run(&job));
+    });
+    rx
+}
+
+/// Check whether rustc is available. Returns the version string.
+pub fn toolchain_version() -> Result<String, String> {
+    match Command::new("rustc").arg("--version").output() {
+        Ok(out) if out.status.success() => Ok(String::from_utf8_lossy(&out.stdout).trim().to_string()),
+        Ok(out) => Err(String::from_utf8_lossy(&out.stderr).trim().to_string()),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+/// Build the full source file: player code, then hidden tests (test mode).
+pub fn assemble(code: &str, mode: CheckMode, tests: &str) -> String {
+    let mut src = code.replace("\r\n", "\n");
+    if !src.ends_with('\n') {
+        src.push('\n');
+    }
+    if mode == CheckMode::Test {
+        src.push_str("\n#[cfg(test)]\nmod hidden_tests {\n    #![allow(unused_imports)]\n    use super::*;\n");
+        src.push_str(tests);
+        src.push_str("\n}\n");
+    }
+    src
+}
+
+pub fn run(job: &Job) -> Outcome {
+    // Cheap content checks first (e.g. "don't just print the literal answer").
+    for (pattern, why) in &job.forbid {
+        if strip_comments(&job.code).contains(pattern.as_str()) {
+            return Outcome::Rejected(why.clone());
+        }
+    }
+
+    if let Err(e) = std::fs::create_dir_all(&job.build_dir) {
+        return Outcome::Rejected(format!("Couldn't create build folder: {e}"));
+    }
+    let player_lines = job.code.lines().count().max(1);
+    let src = assemble(&job.code, job.mode, &job.tests);
+    let src_path = job.build_dir.join("main.rs");
+    if let Err(e) = std::fs::write(&src_path, &src) {
+        return Outcome::Rejected(format!("Couldn't write source file: {e}"));
+    }
+    let exe_name = format!("challenge{}", std::env::consts::EXE_SUFFIX);
+    let exe_path = job.build_dir.join(&exe_name);
+    let _ = std::fs::remove_file(&exe_path);
+
+    // --- compile ---
+    let mut cmd = Command::new("rustc");
+    cmd.current_dir(&job.build_dir)
+        .args(["--edition", "2024", "--crate-name", "challenge", "--error-format=json"])
+        .args(["-A", "dead_code", "-C", "debuginfo=0", "-o", &exe_name]);
+    if job.mode == CheckMode::Test {
+        cmd.arg("--test");
+    }
+    cmd.arg("main.rs");
+    let compiled = match run_with_timeout(&mut cmd, COMPILE_TIMEOUT) {
+        Ok(r) => r,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            return Outcome::ToolchainMissing(e.to_string());
+        }
+        Err(e) => return Outcome::Rejected(format!("Couldn't start rustc: {e}")),
+    };
+    let diags = parse_diagnostics(&compiled.stderr, player_lines);
+    if !compiled.success || !exe_path.exists() {
+        let mut diags = diags;
+        if !diags.iter().any(|d| d.error) {
+            // Something went wrong that wasn't a normal diagnostic (e.g. linker).
+            diags.push(Diagnostic {
+                error: true,
+                code: None,
+                message: "rustc failed".into(),
+                line: None,
+                col_start: 0,
+                col_end: 0,
+                in_hidden_tests: false,
+                rendered: compiled.stderr.clone(),
+                fixes: vec![],
+            });
+        }
+        return Outcome::CompileFailed { diags };
+    }
+    let warnings: Vec<Diagnostic> = diags.into_iter().filter(|d| !d.error).collect();
+
+    // --- run ---
+    let mut cmd = Command::new(&exe_path);
+    cmd.current_dir(&job.build_dir);
+    if job.mode == CheckMode::Test {
+        cmd.args(["--test-threads=1", "--color", "never"]);
+    }
+    let ran = match run_with_timeout(&mut cmd, RUN_TIMEOUT) {
+        Ok(r) => r,
+        Err(e) => return Outcome::Rejected(format!("Couldn't start your program: {e}")),
+    };
+
+    let (passed, tests) = match job.mode {
+        CheckMode::Stdout => {
+            let ok = !ran.timed_out && ran.success && normalize(&ran.stdout) == normalize(&job.expected_stdout);
+            (ok, vec![])
+        }
+        CheckMode::Test => {
+            let tests = parse_test_output(&ran.stdout);
+            let ok = !ran.timed_out && ran.success && !tests.is_empty() && tests.iter().all(|t| t.passed);
+            (ok, tests)
+        }
+    };
+
+    Outcome::Ran {
+        warnings,
+        passed,
+        timed_out: ran.timed_out,
+        stdout: ran.stdout,
+        stderr: ran.stderr,
+        exit_ok: ran.success,
+        tests,
+        expected: job.expected_stdout.clone(),
+    }
+}
+
+/// Normalize program output for comparison: unify newlines, trim line ends and
+/// trailing blank lines.
+pub fn normalize(s: &str) -> String {
+    let s = s.replace("\r\n", "\n");
+    let lines: Vec<&str> = s.lines().map(|l| l.trim_end()).collect();
+    let mut end = lines.len();
+    while end > 0 && lines[end - 1].is_empty() {
+        end -= 1;
+    }
+    lines[..end].join("\n")
+}
+
+/// Remove `//` comments so forbid-patterns don't trigger on the starter's comments.
+fn strip_comments(code: &str) -> String {
+    code.lines()
+        .map(|l| {
+            // Naive: good enough for teaching code (ignores `//` inside strings).
+            let mut in_str = false;
+            let chars: Vec<char> = l.chars().collect();
+            for i in 0..chars.len() {
+                if chars[i] == '"' && (i == 0 || chars[i - 1] != '\\') {
+                    in_str = !in_str;
+                }
+                if !in_str && chars[i] == '/' && chars.get(i + 1) == Some(&'/') {
+                    return chars[..i].iter().collect::<String>();
+                }
+            }
+            l.to_string()
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+struct RunResult {
+    stdout: String,
+    stderr: String,
+    success: bool,
+    timed_out: bool,
+}
+
+fn read_capped(mut r: impl Read) -> String {
+    let mut buf = Vec::new();
+    let mut chunk = [0u8; 8192];
+    loop {
+        match r.read(&mut chunk) {
+            Ok(0) | Err(_) => break,
+            Ok(n) => {
+                if buf.len() < OUTPUT_CAP {
+                    let take = n.min(OUTPUT_CAP - buf.len());
+                    buf.extend_from_slice(&chunk[..take]);
+                }
+            }
+        }
+    }
+    String::from_utf8_lossy(&buf).into_owned()
+}
+
+fn run_with_timeout(cmd: &mut Command, timeout: Duration) -> std::io::Result<RunResult> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    let mut child = cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
+    let out = child.stdout.take().expect("piped stdout");
+    let err = child.stderr.take().expect("piped stderr");
+    let t_out = thread::spawn(move || read_capped(out));
+    let t_err = thread::spawn(move || read_capped(err));
+    let start = Instant::now();
+    let (success, timed_out) = loop {
+        if let Some(status) = child.try_wait()? {
+            break (status.success(), false);
+        }
+        if start.elapsed() > timeout {
+            let _ = child.kill();
+            let _ = child.wait();
+            break (false, true);
+        }
+        thread::sleep(Duration::from_millis(10));
+    };
+    let stdout = t_out.join().unwrap_or_default();
+    let stderr = t_err.join().unwrap_or_default();
+    Ok(RunResult { stdout, stderr, success, timed_out })
+}
+
+pub fn parse_diagnostics(stderr: &str, player_lines: usize) -> Vec<Diagnostic> {
+    let mut out = Vec::new();
+    for line in stderr.lines() {
+        let Ok(v) = serde_json::from_str::<serde_json::Value>(line) else { continue };
+        let level = v["level"].as_str().unwrap_or("");
+        let message = v["message"].as_str().unwrap_or("").to_string();
+        if level != "error" && level != "warning" {
+            continue;
+        }
+        if message.starts_with("aborting due to") || message.contains("warning emitted") || message.contains("warnings emitted") {
+            continue;
+        }
+        let code = v["code"]["code"].as_str().map(str::to_string);
+        let spans = v["spans"].as_array().cloned().unwrap_or_default();
+        let primary = spans.iter().find(|s| s["is_primary"].as_bool() == Some(true)).or(spans.first());
+        let (mut line_no, mut col_start, mut col_end, mut hidden) = (None, 0, 0, false);
+        if let Some(s) = primary {
+            let ls = s["line_start"].as_u64().unwrap_or(0) as usize;
+            let le = s["line_end"].as_u64().unwrap_or(0) as usize;
+            if ls >= 1 && ls <= player_lines {
+                line_no = Some(ls);
+                col_start = s["column_start"].as_u64().unwrap_or(1).saturating_sub(1) as usize;
+                col_end = if le == ls {
+                    s["column_end"].as_u64().unwrap_or(1).saturating_sub(1) as usize
+                } else {
+                    usize::MAX
+                };
+            } else if ls > player_lines {
+                hidden = true;
+            }
+        }
+        out.push(Diagnostic {
+            error: level == "error",
+            code,
+            message,
+            line: line_no,
+            col_start,
+            col_end,
+            in_hidden_tests: hidden,
+            rendered: v["rendered"].as_str().unwrap_or("").trim_end().to_string(),
+            fixes: parse_fixes(&v, player_lines),
+        });
+    }
+    out
+}
+
+/// Collect compiler suggestions that only touch the player's lines.
+fn parse_fixes(v: &serde_json::Value, player_lines: usize) -> Vec<Fix> {
+    let mut fixes = Vec::new();
+    for child in v["children"].as_array().into_iter().flatten() {
+        let mut edits = Vec::new();
+        let mut ok = true;
+        for span in child["spans"].as_array().into_iter().flatten() {
+            let Some(text) = span["suggested_replacement"].as_str() else { continue };
+            let applicability = span["suggestion_applicability"].as_str().unwrap_or("");
+            if applicability == "HasPlaceholders" {
+                ok = false;
+            }
+            let ls = span["line_start"].as_u64().unwrap_or(0) as usize;
+            let le = span["line_end"].as_u64().unwrap_or(0) as usize;
+            if ls == 0 || le > player_lines {
+                ok = false;
+            }
+            edits.push(FixEdit {
+                line_start: ls,
+                col_start: span["column_start"].as_u64().unwrap_or(1).saturating_sub(1) as usize,
+                line_end: le,
+                col_end: span["column_end"].as_u64().unwrap_or(1).saturating_sub(1) as usize,
+                text: text.to_string(),
+            });
+        }
+        if ok && !edits.is_empty() {
+            let label = child["message"].as_str().unwrap_or("apply suggestion").to_string();
+            fixes.push(Fix { label, edits });
+        }
+    }
+    fixes
+}
+
+/// Format code with `rustfmt` (the "Format on Save" upgrade). None if rustfmt is missing
+/// or the code doesn't parse.
+pub fn rustfmt(code: &str) -> Option<String> {
+    use std::io::Write;
+    let mut cmd = Command::new("rustfmt");
+    cmd.args(["--edition", "2024", "--emit", "stdout"]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
+    let mut child = cmd.spawn().ok()?;
+    child.stdin.take()?.write_all(code.as_bytes()).ok()?;
+    let out = child.wait_with_output().ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    String::from_utf8(out.stdout).ok()
+}
+
+/// Run only the player's own `#[test]`s (the "Test Runner" upgrade).
+pub fn spawn_player_tests(def: &ChallengeDef, code: String, build_root: &Path) -> Receiver<Outcome> {
+    let mut job = Job::new(def, code, build_root);
+    job.mode = CheckMode::Test;
+    job.tests = String::new();
+    job.forbid.clear();
+    job.build_dir = build_root.join(format!("{}_mytests", def.id));
+    spawn(job)
+}
+
+/// Compile without running, for the editor's live check ("Lantern Language Server").
+/// Returns diagnostics for the player's code (errors and warnings).
+pub fn spawn_check(def: &ChallengeDef, code: String, build_root: &Path) -> Receiver<Vec<Diagnostic>> {
+    let (tx, rx) = channel();
+    let job = Job::new(def, code, build_root);
+    let dir = build_root.join(format!("{}_check", def.id));
+    thread::spawn(move || {
+        let _ = tx.send(check(&job, &dir).unwrap_or_default());
+    });
+    rx
+}
+
+fn check(job: &Job, dir: &Path) -> Option<Vec<Diagnostic>> {
+    std::fs::create_dir_all(dir).ok()?;
+    let player_lines = job.code.lines().count().max(1);
+    std::fs::write(dir.join("main.rs"), assemble(&job.code, job.mode, &job.tests)).ok()?;
+    let mut cmd = Command::new("rustc");
+    cmd.current_dir(dir)
+        .args(["--edition", "2024", "--crate-name", "challenge", "--error-format=json"])
+        .args(["-A", "dead_code", "--emit=metadata", "-o", "check.rmeta"]);
+    if job.mode == CheckMode::Test {
+        cmd.arg("--test");
+    }
+    cmd.arg("main.rs");
+    let out = run_with_timeout(&mut cmd, COMPILE_TIMEOUT).ok()?;
+    Some(parse_diagnostics(&out.stderr, player_lines))
+}
+
+/// Parse libtest's human output into per-test results with failure messages.
+pub fn parse_test_output(stdout: &str) -> Vec<TestResult> {
+    let mut results: Vec<TestResult> = Vec::new();
+    for line in stdout.lines() {
+        let Some(rest) = line.strip_prefix("test ") else { continue };
+        let Some((name, status)) = rest.rsplit_once(" ... ") else { continue };
+        let passed = match status.trim() {
+            "ok" => true,
+            "FAILED" => false,
+            _ => continue,
+        };
+        results.push(TestResult { name: pretty_test_name(name), passed, message: String::new() });
+    }
+    // Failure details: "---- hidden_tests::name stdout ----" sections.
+    let lines: Vec<&str> = stdout.lines().collect();
+    let mut i = 0;
+    while i < lines.len() {
+        if let Some(name) = lines[i].strip_prefix("---- ").and_then(|l| l.strip_suffix(" stdout ----")) {
+            let pretty = pretty_test_name(name);
+            let mut msg = Vec::new();
+            i += 1;
+            while i < lines.len() && !lines[i].starts_with("---- ") && lines[i].trim() != "failures:" {
+                let l = lines[i];
+                if !(l.starts_with("thread '") || l.starts_with("note: run with") || l.trim().is_empty()) {
+                    msg.push(l.to_string());
+                }
+                i += 1;
+            }
+            if let Some(r) = results.iter_mut().find(|r| r.name == pretty) {
+                r.message = msg.join("\n");
+            }
+            continue;
+        }
+        i += 1;
+    }
+    results
+}
+
+fn pretty_test_name(name: &str) -> String {
+    name.trim().trim_start_matches("hidden_tests::").replace('_', " ")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The live check reports a moved-value error with rustc's "clone it" quick fix,
+    /// and applying the fix's edits makes the code compile.
+    #[test]
+    fn live_check_finds_errors_with_quick_fixes() {
+        let code = "fn main() {
+    let s = String::from(\"a\");
+    let t = s;
+    println!(\"{s} {t}\");
+}
+";
+        let job = Job {
+            code: code.to_string(),
+            mode: CheckMode::Stdout,
+            tests: String::new(),
+            expected_stdout: String::new(),
+            forbid: vec![],
+            build_dir: PathBuf::new(),
+        };
+        let dir = std::env::temp_dir().join(format!("lf_check_test_{}", std::process::id()));
+        let diags = check(&job, &dir).expect("rustc runs");
+        let err = diags.iter().find(|d| d.error).expect("an error");
+        assert_eq!(err.code.as_deref(), Some("E0382"));
+        assert_eq!(err.line, Some(4));
+        let fix = err.fixes.first().expect("rustc suggests a fix");
+        let mut lines: Vec<String> = code.lines().map(str::to_string).collect();
+        for e in &fix.edits {
+            assert_eq!(e.line_start, e.line_end);
+            let line: Vec<char> = lines[e.line_start - 1].chars().collect();
+            let new: String = line[..e.col_start].iter().chain(e.text.chars().collect::<Vec<_>>().iter()).chain(line[e.col_end..].iter()).collect();
+            lines[e.line_start - 1] = new;
+        }
+        let fixed = Job { code: lines.join("
+"), ..job };
+        let after = check(&fixed, &dir).expect("rustc runs");
+        assert!(!after.iter().any(|d| d.error), "fix didn't compile: {:?}", fixed.code);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn normalize_ignores_crlf_and_trailing_space() {
+        assert_eq!(normalize("a  \r\nb\r\n\r\n"), "a\nb");
+    }
+
+    #[test]
+    fn parses_libtest_output() {
+        let out = "\nrunning 2 tests\ntest hidden_tests::rope_ok ... ok\ntest hidden_tests::rope_bad ... FAILED\n\nfailures:\n\n---- hidden_tests::rope_bad stdout ----\n\nthread 'hidden_tests::rope_bad' panicked at main.rs:9:5:\nassertion `left == right` failed: need 13m\n  left: 12\n right: 13\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n\n\nfailures:\n    hidden_tests::rope_bad\n";
+        let r = parse_test_output(out);
+        assert_eq!(r.len(), 2);
+        assert!(r[0].passed);
+        assert!(!r[1].passed);
+        assert_eq!(r[1].name, "rope bad");
+        assert!(r[1].message.contains("need 13m"));
+        assert!(r[1].message.contains("left: 12"));
+    }
+
+    /// Content QA: every reference solution passes, every starter fails.
+    /// Requires `rustc` on PATH (which the game needs anyway).
+    #[test]
+    fn solutions_pass_and_starters_fail() {
+        use crate::content::Content;
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load_from(&root).expect("content");
+        let build = std::env::temp_dir().join("lanternfall-test-build");
+        // LF_ONLY=<island or challenge ids, comma separated> limits the test while authoring.
+        let only: Vec<String> = std::env::var("LF_ONLY").map(|v| v.split(',').map(|s| s.trim().to_string()).collect()).unwrap_or_default();
+        let challenges: Vec<_> = content
+            .ordered_challenges()
+            .into_iter()
+            .filter(|c| {
+                only.is_empty()
+                    || only.iter().any(|o| *o == c.id || content.island_of(&c.id).is_some_and(|i| i.id == *o))
+            })
+            .collect();
+        let build = build.join(std::process::id().to_string());
+        let results: Vec<(String, String)> = thread::scope(|s| {
+            let handles: Vec<_> = challenges
+                .iter()
+                .map(|c| {
+                    let build = build.clone();
+                    s.spawn(move || {
+                        let mut problems = String::new();
+                        let solved = run(&Job::new(c, c.solution.clone(), &build.join("solution")));
+                        if !matches!(solved, Outcome::Ran { passed: true, .. }) {
+                            problems.push_str(&format!("solution does not pass: {solved:#?}\n"));
+                        }
+                        let started = run(&Job::new(c, c.starter.clone(), &build.join("starter")));
+                        if matches!(started, Outcome::Ran { passed: true, .. }) {
+                            problems.push_str("starter code already passes!\n");
+                        }
+                        (c.id.clone(), problems)
+                    })
+                })
+                .collect();
+            handles.into_iter().map(|h| h.join().unwrap()).collect()
+        });
+        let failures: Vec<String> =
+            results.into_iter().filter(|(_, p)| !p.is_empty()).map(|(id, p)| format!("== {id} ==\n{p}")).collect();
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+
+    #[test]
+    fn strip_comments_keeps_strings() {
+        assert_eq!(strip_comments("let a = \"//x\"; // hi"), "let a = \"//x\"; ");
+    }
+}

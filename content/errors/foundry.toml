@@ -1,0 +1,62 @@
+# Ferrous's advice for errors Chapter 6 (traits, generics, lifetimes, modules) makes likely.
+
+[E0046]
+say = "Not every method of the trait is implemented. An `impl Trait for Type` block must define every method that has no default body. Copy the missing signatures from the trait and give them bodies."
+
+[E0407]
+say = "That method isn't part of the trait, so it can't go in an `impl Trait for ...` block. Check the spelling against the trait, or move the method into a plain `impl Type { }` block."
+
+[E0053]
+say = "This method's signature doesn't match the trait's. Parameters, `&self` vs `&mut self`, and the return type must all be exactly what the trait declares."
+
+[E0404]
+say = "You used a struct or enum where a trait was expected, like `impl Cog for Spring` or `T: Cog`. Only traits go after `impl ... for` and in bounds."
+
+[E0405]
+say = "The compiler can't find that trait. Check the spelling, and bring it into scope with `use`, for example `use std::fmt::Display;` or `use super::parts::Part;`."
+
+[E0117]
+say = "The orphan rule: you can only implement a trait for a type if your crate defines the trait OR the type. `impl Display for Vec<u32>` isn't allowed. Wrap the foreign type in a struct of your own (a 'newtype') and implement the trait for that."
+
+[E0119]
+say = "Two impls of the same trait for the same type. Rust has to pick exactly one implementation every time, so it never allows overlap. Delete one, or make them cover different types."
+
+[E0107]
+say = "Wrong number of generic arguments. A `Crate<T>` needs exactly one type, so write `Crate<Cog>`, not `Crate` or `Crate<Cog, Spring>`. Lifetimes count too: `WorkOrder<'a>`."
+
+
+[E0261]
+say = "That lifetime was never declared. Lifetimes are declared like generic types, in angle brackets: `fn longer<'a>(a: &'a str) -> &'a str`, `struct Order<'a>`, `impl<'a> Order<'a>`."
+
+[E0621]
+say = "The compiler needs a lifetime here to connect a borrowed input to what you return or store. Give that parameter the same named lifetime as the result, for example `x: &'a str` when you return `&'a str`."
+
+[E0716]
+say = "A temporary value is dropped at the end of its statement while something still borrows it. Store it in a `let` variable first, so it lives as long as the borrow does."
+
+[E0515]
+say = "You're returning a reference to a local variable, which is dropped when the function returns. The reference would dangle. Return the owned value itself (a `String`, a `Vec`) instead."
+
+[E0603]
+say = "That item is private to its module. Everything inside a `mod` is private by default: put `pub` in front of it (`pub fn`, `pub struct`, `pub trait`). Remember to also check every module on the path."
+
+[E0616]
+say = "That field is private. Fields stay private even when the struct is `pub`. Either mark the field `pub`, or (usually better) add a `pub fn` method that gives access to it."
+
+[E0624]
+say = "That method is private. A method in an `impl` block needs its own `pub fn` to be callable from outside the module."
+
+[E0451]
+say = "You're building a struct from outside its module, but one of its fields is private. Mark the field `pub`, or create the value through a `pub fn new(...)` constructor."
+
+[E0038]
+say = "This trait can't be used as `dyn Trait` (it isn't 'dyn compatible'). A trait object needs every method to work through a vtable: methods that return `Self` or have their own generic parameters can't. Remove them, or add `where Self: Sized` to them so they're skipped for trait objects."
+
+[E0782]
+say = "A trait used as a type needs `dyn` in front: write `Box<dyn Part>` or `&dyn Part`. Or, if a single type will do, use generics: `fn f(p: &impl Part)`."
+
+[E0746]
+say = "You can't return a bare `dyn Trait`, because its size isn't known. Return `Box<dyn Trait>` to hand out any type, or `impl Trait` if the function always returns the same concrete type."
+
+[E0191]
+say = "That trait has an associated type that must be named, like `Box<dyn Iterator<Item = u32>>`. Add the `Item = ...` (or other associated types) in the angle brackets."

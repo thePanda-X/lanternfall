@@ -1,0 +1,26 @@
+# Hover docs for the Epilogue (Dawn Harbor): Drop, Option::take, closures as values.
+
+["Drop"]
+doc = "Trait for cleanup code that runs automatically when a value goes out of scope: `impl Drop for Pool { fn drop(&mut self) { ... } }`. Fields are dropped right after your `drop` runs. You can't call `x.drop()` yourself; use `drop(x)` to end a value early."
+["drop"]
+doc = "`drop(value)` takes ownership of a value and lets it go right away, running its `Drop` cleanup (e.g. unlocking a `MutexGuard` or closing a channel's `Sender`). It's just `fn drop<T>(_x: T) {}`; the move does the work."
+["take"]
+doc = "`option.take()` moves the value out of an `Option` and leaves `None` in its place. It only needs `&mut`, so it's how you move a field out of `&mut self`: `if let Some(h) = self.handle.take() { h.join().unwrap(); }`. (On iterators, `.take(n)` yields at most `n` items.)"
+["as_ref"]
+doc = "`opt.as_ref()` turns `&Option<T>` into `Option<&T>`, so you can look inside without taking the value: `self.sender.as_ref().unwrap().send(job)`."
+["Fn"]
+doc = "Trait for closures that only **read** what they captured. They can be called any number of times, even through a shared reference. Store different ones together as `Box<dyn Fn(&str) -> String>`."
+["FnMut"]
+doc = "Trait for closures that **change** what they captured, e.g. a counter. Calling one needs `&mut`. Every `Fn` is also `FnMut`."
+["FnOnce"]
+doc = "Trait for closures that may **consume** what they captured, so they can be called only once. Every closure is at least `FnOnce`. Thread pool jobs are `Box<dyn FnOnce() + Send + 'static>`."
+["dyn"]
+doc = "Marks a **trait object**: `dyn Trait` is 'some type implementing `Trait`, chosen at runtime'. It always sits behind a pointer, like `Box<dyn Fn()>` or `&dyn Display`. Calls go through a vtable."
+["Box::new"]
+doc = "Puts a value on the heap: `Box::new(5)`. Often used to store values of different types behind one trait object: `let f: Box<dyn Fn()> = Box::new(|| println!(\"hi\"));`."
+["split_once"]
+doc = "Splits a string at the first match of a pattern: `\"ECHO hi there\".split_once(' ')` is `Some((\"ECHO\", \"hi there\"))`. Returns `None` if the pattern isn't found."
+["min_by_key"]
+doc = "Finds the item with the smallest key: `reports.iter().min_by_key(|r| r.wind)`. Returns an `Option`, which is `None` for an empty iterator. On ties, the **first** one wins (`max_by_key` picks the last)."
+["filter_map"]
+doc = "Maps and filters in one step: the closure returns an `Option`, `None`s are skipped and `Some(x)` yields `x`. `lines.iter().filter_map(|l| l.parse::<u32>().ok())`."

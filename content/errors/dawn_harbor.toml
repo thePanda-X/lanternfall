@@ -1,0 +1,13 @@
+# Ferrous's advice for errors the Epilogue (Dawn Harbor) makes likely.
+
+[E0040]
+say = "You can't call `.drop()` yourself. Rust calls it for you when the value goes out of scope. To let go of something early, use the free function instead: `drop(value);`"
+
+[E0507]
+say = "You're trying to move a value out from behind a reference, which would leave a hole in something you only borrowed. If it's an `Option` field, `.take()` moves the value out and leaves `None` behind. Otherwise borrow it (`&`), or `.clone()` it."
+
+[E0525]
+say = "This closure is called somewhere that needs to call it more than once, but it consumes something it captured, so it can only run once (`FnOnce`). Clone the captured value inside the closure, or return a borrowed/cloned value instead of moving it out."
+
+[E0310]
+say = "A value stored in a `Box<dyn ...>` or sent to a thread might outlive the code that made it, so Rust wants it to be `'static`: it must not borrow short-lived data. Add `+ 'static` to the generic bound (`F: Fn() + 'static`) and use `move` closures that own what they capture."

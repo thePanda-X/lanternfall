@@ -1,0 +1,171 @@
+id = "lifetime_tongs"
+title = "The Lifetime Tongs"
+giver = "brann"
+mode = "test"
+
+intro = [
+  { who = "Smith Brann", say = "Back again! Good. Look at these: my work-order tongs. They grab a word straight out of an order slip, no copying." },
+  { who = "Smith Brann", say = "\"cog x3\" goes in, the tongs hold \"cog\" and the number 3. Except the forge won't build them. It keeps asking me how LONG the tongs hold on!" },
+  { who = "Ferrous", say = "The tongs hold a *borrow* of the slip. Rust wants to know that the slip lasts at least as long as the tongs do. That's a lifetime." },
+]
+outro = [
+  { who = "Smith Brann", say = "They grip, they let go, and they never hold a slip that's already gone in the fire. Fine tongs." },
+  { who = "Smith Brann", say = "The Assembly Line is across the north bridge, in the great hall. I've lowered it. It's the heart of this place, and it's been stuck since the Static came." },
+  { who = "Ferrous", say = "Lifetimes are just the Warden's third law with names on it. References can't outlive their owner." },
+]
+
+lesson = '''
+# Lifetimes: how long a borrow is valid
+Every reference is only valid for some stretch of the program: from when it's created until its owner goes away. That stretch is its **lifetime**. Garbage-collected languages never ask about this, because the GC keeps things alive. C and C++ don't ask either, and you get dangling pointers. Rust checks it at compile time.
+
+Usually the compiler works lifetimes out by itself (that's **elision**, which you saw on Warden's Isle). It only asks for help when it can't tell which input a returned reference comes from:
+
+```rust
+fn longer(a: &str, b: &str) -> &str   // error: from a, or from b?
+```
+
+You answer with a **lifetime parameter**, a name that starts with `'`:
+
+```rust
+fn longer<'a>(a: &'a str, b: &'a str) -> &'a str {
+    if b.len() > a.len() { b } else { a }
+}
+```
+
+Read it as: "for some lifetime `'a` that both inputs live for, the result lives that long too". Lifetime annotations don't change how long anything lives. They **describe** a relationship, so the compiler can check every caller.
+
+# Structs that hold references
+A struct that stores a `&str` must say how long that borrow lasts:
+
+```rust
+struct Order<'a> {
+    part: &'a str,   // borrowed from someone else's text
+    qty: u32,
+}
+```
+
+An `Order<'a>` can't outlive the text its `part` points into. Where you'd otherwise copy into a `String`, this costs nothing.
+
+Methods name the lifetime in the impl: `impl<'a> Order<'a> { ... }`. Inside it you choose what a returned reference is tied to:
+
+- `fn part(&self) -> &str` ties it to the **order** (that's what elision picks).
+- `fn part(&self) -> &'a str` ties it to the **original text**, so it stays valid even after the order is gone.
+
+# `'static`
+`'static` means "valid for the whole program". String literals are `&'static str`, because they're baked into the binary. When the compiler suggests adding `'static`, it's usually the wrong fix: think about who owns the data instead.
+'''
+
+task = '''
+- Add the lifetime annotations so `longer` and `WorkOrder` compile. `longer` returns the longer of two codes, or the first one on a tie.
+- `parse_order(line)`: an order slip looks like `"<part> x<qty>"`, for example `"cog x3"`. Return `Some(WorkOrder)` whose `part` **borrows** from the line, or `None` if the slip is malformed (no space, no `x`, or a bad number).
+- `WorkOrder::part()` must return a slice that stays valid **after the order itself is gone**, as long as the line still exists.
+'''
+
+starter = '''
+// The longer of two part codes (the first one on a tie).
+fn longer(a: &str, b: &str) -> &str {
+    if b.len() > a.len() { b } else { a }
+}
+
+// The tongs: they hold a slice of an order slip.
+struct WorkOrder {
+    part: &str,
+    qty: u32,
+}
+
+impl WorkOrder {
+    // Must stay valid after the WorkOrder is gone, as long as the slip exists.
+    fn part(&self) -> &str {
+        self.part
+    }
+}
+
+// "cog x3" -> WorkOrder { part: "cog", qty: 3 }. Malformed -> None.
+fn parse_order(line: &str) -> Option<WorkOrder> {
+    todo!()
+}
+'''
+
+tests = '''
+    #[test]
+    fn picks_the_longer_code() {
+        assert_eq!(longer("cog", "spring"), "spring");
+        assert_eq!(longer("lens", "cog"), "lens");
+        assert_eq!(longer("abc", "xyz"), "abc", "the first one wins a tie");
+    }
+
+    #[test]
+    fn longer_works_with_short_lived_strings() {
+        let outer = String::from("flywheel");
+        let result;
+        {
+            let inner = String::from("cog");
+            result = longer(&outer, &inner).len();
+        }
+        assert_eq!(result, 8);
+    }
+
+    #[test]
+    fn reads_an_order() {
+        let o = parse_order("cog x3").unwrap();
+        assert_eq!(o.part, "cog");
+        assert_eq!(o.qty, 3);
+        let o = parse_order("mainspring x12").unwrap();
+        assert_eq!((o.part, o.qty), ("mainspring", 12));
+    }
+
+    #[test]
+    fn rejects_bad_slips() {
+        assert!(parse_order("cog").is_none(), "no quantity");
+        assert!(parse_order("cog 3").is_none(), "no x");
+        assert!(parse_order("cog xx").is_none(), "not a number");
+        assert!(parse_order("").is_none(), "empty slip");
+    }
+
+    #[test]
+    fn tongs_borrow_instead_of_copying() {
+        let slip = String::from("lens x2");
+        let o = parse_order(&slip).unwrap();
+        assert_eq!(o.part.as_ptr(), slip.as_ptr(), "part should be a slice of the slip, not a copy");
+    }
+
+    #[test]
+    fn part_outlives_the_order() {
+        let slip = String::from("spring x5");
+        let part;
+        {
+            let order = parse_order(&slip).unwrap();
+            part = order.part();
+        } // the order is gone here, but the slip isn't
+        assert_eq!(part, "spring");
+    }
+'''
+
+hints = [
+  '''Follow the compiler's `help:` lines: `fn longer<'a>(a: &'a str, b: &'a str) -> &'a str`, `struct WorkOrder<'a> { part: &'a str, ... }`, `impl<'a> WorkOrder<'a>`, and `-> Option<WorkOrder<'_>>` (or `<'a>` everywhere) for `parse_order`.''',
+  '''For `part()`, return `&'a str` instead of `&str`. Then the result is tied to the slip, not to the `WorkOrder`. To parse: `let (part, rest) = line.split_once(' ')?;` then `let qty = rest.strip_prefix('x')?.parse().ok()?;`.''',
+  '''`fn parse_order(line: &str) -> Option<WorkOrder<'_>> { let (part, rest) = line.split_once(' ')?; let qty = rest.strip_prefix('x')?.parse().ok()?; Some(WorkOrder { part, qty }) }`''',
+]
+
+solution = '''
+fn longer<'a>(a: &'a str, b: &'a str) -> &'a str {
+    if b.len() > a.len() { b } else { a }
+}
+
+struct WorkOrder<'a> {
+    part: &'a str,
+    qty: u32,
+}
+
+impl<'a> WorkOrder<'a> {
+    fn part(&self) -> &'a str {
+        self.part
+    }
+}
+
+fn parse_order(line: &str) -> Option<WorkOrder<'_>> {
+    let (part, rest) = line.split_once(' ')?;
+    let qty = rest.strip_prefix('x')?.parse().ok()?;
+    Some(WorkOrder { part, qty })
+}
+'''

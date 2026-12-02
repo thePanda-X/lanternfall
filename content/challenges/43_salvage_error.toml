@@ -1,0 +1,205 @@
+id = "salvage_error"
+title = "A Proper Error"
+giver = "pell"
+mode = "test"
+
+intro = [
+  { who = "Tallykeeper Pell", say = "The crane works! But look at its error log. `bad weight: invalid digit`. `not a lift order`. Strings, strings, strings." },
+  { who = "Tallykeeper Pell", say = "How am I supposed to *count* strings? Is `bad weight` the same mistake as `Bad Weight`? I need categories. Columns!" },
+  { who = "Ferrous", say = "Pell's right. A `String` error is fine for people, but useless for code that wants to react to it. Let's give the errors a type of their own." },
+  { who = "Tallykeeper Pell", say = "Salvage tags look like `anchor:120`. Name, colon, weight. Make the tag reader report errors I can sort." },
+]
+outro = [
+  { who = "Tallykeeper Pell", say = "Empty tags in one column, missing weights in another, bad numbers in a third. And each one explains itself politely when printed." },
+  { who = "Tallykeeper Pell", say = "Rusk is waiting by his hut with the big manifest. With errors like these, it might finally add up." },
+  { who = "Ferrous", say = "And notice: `?` converted the `ParseIntError` into a `TagError` all by itself, thanks to `From`. That's the trick that makes Rust error handling pleasant." },
+]
+
+lesson = '''
+# A custom error enum
+An enum is the natural shape for "one of several things went wrong":
+
+```rust
+#[derive(Debug, PartialEq)]
+enum TagError {
+    Empty,
+    NoWeight,
+    BadWeight(ParseIntError), // keeps it
+}
+```
+
+Callers can `match` on it, tests can compare it, and the compiler checks that every case is handled. Compare that with catching exception classes in Java or Python: here the possible errors are listed right in the function's signature.
+
+# impl Display: how it looks to humans
+`{:?}` (Debug) is for programmers. `{}` needs the `Display` trait, which you implement yourself:
+
+```rust
+use std::fmt;
+
+impl fmt::Display for TagError {
+  fn fmt(&self, f: &mut fmt::Formatter)
+    -> fmt::Result {
+    match self {
+      TagError::Empty =>
+        write!(f, "empty tag"),
+      TagError::NoWeight =>
+        write!(f, "..."),
+      TagError::BadWeight(e) =>
+        write!(f, "bad weight: {e}"),
+    }
+  }
+}
+```
+
+`write!` is like `format!`, but writes into the formatter `f`. Implementing `Display` also gives you `.to_string()` for free. (We'll see much more of traits in the Foundry. For now, think of `impl Trait for Type` as "this type fulfills this interface".)
+
+# impl From: teaching ? to convert
+When `?` meets an `Err(e)`, it doesn't return `e` as-is. It returns `From::from(e)`, converting the error into the function's error type. So once you write
+
+```rust
+impl From<ParseIntError> for TagError {
+    fn from(e: ParseIntError) -> TagError {
+        TagError::BadWeight(e)
+    }
+}
+```
+
+any `?` on a `ParseIntError` inside a function returning `Result<_, TagError>` just works. No `map_err` needed. Without it, the compiler says "`?` couldn't convert the error to `TagError`".
+
+# split_once
+`"anchor:120".split_once(':')` gives `Some(("anchor", "120"))`, or `None` if there's no `:`.
+'''
+
+task = '''
+1. Implement `Display` for `TagError`:
+   - `Empty` prints `empty tag`
+   - `NoWeight` prints `tag has no weight`
+   - `BadWeight(e)` prints `bad weight: ` followed by `e`
+2. Implement `From<ParseIntError>` for `TagError`, so the `?` in `parse_tag` compiles.
+3. Write `tag_report(tag)`: `"anchor: 120 kg"` for a good tag, `"rejected: "` + the error's `Display` text for a bad one.
+
+`parse_tag` is already written. Read it: it shows `?` on both an `Option` (via `ok_or`) and a `Result`.
+'''
+
+starter = '''
+use std::fmt;
+use std::num::ParseIntError;
+
+#[derive(Debug, PartialEq)]
+enum TagError {
+    Empty,
+    NoWeight,
+    BadWeight(ParseIntError),
+}
+
+// TODO: impl fmt::Display for TagError
+
+// TODO: impl From<ParseIntError> for TagError
+
+// "anchor:120" -> ("anchor", 120)
+fn parse_tag(tag: &str) -> Result<(String, u32), TagError> {
+    let tag = tag.trim();
+    if tag.is_empty() {
+        return Err(TagError::Empty);
+    }
+    let (name, weight) = tag.split_once(':').ok_or(TagError::NoWeight)?;
+    let kg = weight.trim().parse::<u32>()?;
+    Ok((name.trim().to_string(), kg))
+}
+
+// "anchor: 120 kg" or "rejected: <the error>"
+fn tag_report(tag: &str) -> String {
+    todo!()
+}
+'''
+
+tests = '''
+    fn int_error(text: &str) -> ParseIntError {
+        text.parse::<u32>().unwrap_err()
+    }
+
+    #[test]
+    fn displays_each_error() {
+        assert_eq!(TagError::Empty.to_string(), "empty tag");
+        assert_eq!(TagError::NoWeight.to_string(), "tag has no weight");
+        assert_eq!(TagError::BadWeight(int_error("x")).to_string(), "bad weight: invalid digit found in string");
+    }
+
+    #[test]
+    fn converts_parse_errors() {
+        let e: TagError = TagError::from(int_error("1x"));
+        assert_eq!(e, TagError::BadWeight(int_error("1x")));
+    }
+
+    #[test]
+    fn parses_good_tags() {
+        assert_eq!(parse_tag("anchor:120"), Ok(("anchor".to_string(), 120)));
+        assert_eq!(parse_tag(" ship bell : 40 "), Ok(("ship bell".to_string(), 40)));
+    }
+
+    #[test]
+    fn sorts_bad_tags() {
+        assert_eq!(parse_tag("   "), Err(TagError::Empty));
+        assert_eq!(parse_tag("anchor"), Err(TagError::NoWeight));
+        assert_eq!(parse_tag("anchor:heavy"), Err(TagError::BadWeight(int_error("heavy"))));
+    }
+
+    #[test]
+    fn reports_tags() {
+        assert_eq!(tag_report("anchor:120"), "anchor: 120 kg");
+        assert_eq!(tag_report(""), "rejected: empty tag");
+        assert_eq!(tag_report("rudder"), "rejected: tag has no weight");
+        assert_eq!(tag_report("rudder:"), "rejected: bad weight: cannot parse integer from empty string");
+    }
+'''
+
+hints = [
+  '''Copy the `impl fmt::Display for TagError` shape from the lesson, and fill in the three messages. Each arm is a `write!(f, "...")`, with no semicolon.''',
+  '''`impl From<ParseIntError> for TagError { fn from(e: ParseIntError) -> TagError { TagError::BadWeight(e) } }`''',
+  '''`tag_report`: `match parse_tag(tag) { Ok((name, kg)) => format!("{name}: {kg} kg"), Err(e) => format!("rejected: {e}") }`. The `{e}` uses your `Display`.''',
+]
+
+solution = '''
+use std::fmt;
+use std::num::ParseIntError;
+
+#[derive(Debug, PartialEq)]
+enum TagError {
+    Empty,
+    NoWeight,
+    BadWeight(ParseIntError),
+}
+
+impl fmt::Display for TagError {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            TagError::Empty => write!(f, "empty tag"),
+            TagError::NoWeight => write!(f, "tag has no weight"),
+            TagError::BadWeight(e) => write!(f, "bad weight: {e}"),
+        }
+    }
+}
+
+impl From<ParseIntError> for TagError {
+    fn from(e: ParseIntError) -> TagError {
+        TagError::BadWeight(e)
+    }
+}
+
+fn parse_tag(tag: &str) -> Result<(String, u32), TagError> {
+    let tag = tag.trim();
+    if tag.is_empty() {
+        return Err(TagError::Empty);
+    }
+    let (name, weight) = tag.split_once(':').ok_or(TagError::NoWeight)?;
+    let kg = weight.trim().parse::<u32>()?;
+    Ok((name.trim().to_string(), kg))
+}
+
+fn tag_report(tag: &str) -> String {
+    match parse_tag(tag) {
+        Ok((name, kg)) => format!("{name}: {kg} kg"),
+        Err(e) => format!("rejected: {e}"),
+    }
+}
+'''

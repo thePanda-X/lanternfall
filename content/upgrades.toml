@@ -1,0 +1,144 @@
+# Editor upgrades: features of the in-game editor that the story unlocks.
+# `id` must be an editor feature (see FEATURES in src/editor.rs).
+# `after` is the challenge whose completion unlocks it; `lines` play right after that
+# challenge's outro, followed by the "NEW ITEM UNLOCKED" card with the item's icon
+# (`icon`, default assets/sprites/icon_<id>.png). Players can toggle unlocked upgrades in the
+# editor settings (F2) or the pause menu.
+
+[[upgrade]]
+id = "auto_pairs"
+name = "Bracket Pairs"
+after = "rusted_gears"
+summary = "Typing ( [ { or \" adds the closing partner, and the bracket matching the one at your cursor lights up."
+lines = [
+  { who = "Ferrous", say = "Look at this! A spare cog fell out of that gearbox. Tiny, but perfectly cut." },
+  { who = "Ferrous", say = "Let me fit it into your workbench... *click*. There. Now every bracket you open gets its partner, and matching brackets glow." },
+  { who = "Ferrous", say = "You can switch upgrades on and off any time: F2 in the editor, or the pause menu." },
+]
+
+[[upgrade]]
+id = "error_lens"
+name = "Error Lens"
+after = "signal_fire"
+summary = "Compiler messages appear at the end of the line they belong to -- no need to hover the squiggles."
+lines = [
+  { who = "Ferrous", say = "The signal fire left a perfect lens of fused sand in the ashes. Glass! Real glass!" },
+  { who = "Ferrous", say = "I'll mount it over your workbench. Now when the forge complains, you'll read the complaint right next to the line it's about." },
+]
+
+[[upgrade]]
+id = "completion"
+name = "Word Completion"
+after = "net_mender"
+summary = "Suggests keywords, std items and your own names as you type. Up/Down, Tab/Enter to accept, Ctrl+Space to ask."
+lines = [
+  { who = "Ferrous", say = "Nell gave us a spool of the old signal thread. It hums when you pull it, like it remembers words." },
+  { who = "Ferrous", say = "Wind it through the workbench and... it finishes your words for you! Start typing a name and pick from the list." },
+  { who = "Ferrous", say = "Tab or Enter to accept a suggestion, Ctrl+Space to ask for some." },
+]
+
+[[upgrade]]
+id = "live_check"
+name = "Lantern Language Server"
+after = "launch_counter"
+summary = "The LSP: quietly checks your code in the background while you type and marks problems before you press Run."
+lines = [
+  { who = "Captain Brine", say = "Keeper. Before you go, take this. It's the harbor's signal lantern -- it watched every ship come in for forty years." },
+  { who = "Ferrous", say = "A Lantern Language Server! An L-S-P! I haven't seen one of these since before the Static!" },
+  { who = "Ferrous", say = "It watches your code while you type and asks the forge, quietly, whether everything is all right. Problems get marked before you even press Run." },
+  { who = "Ferrous", say = "Look for the LLS status at the bottom right of the editor." },
+]
+
+[[upgrade]]
+id = "hover_docs"
+name = "Hover Docs"
+after = "borrowed_ledger"
+summary = "Rest the mouse on a keyword, type, method or macro to read what it does."
+lines = [
+  { who = "Ferrous", say = "Vela let us borrow -- **borrow**, mind you, not own -- her index of the old Rust manuals." },
+  { who = "Ferrous", say = "Hover your mouse over a keyword or a standard library name in the editor and the index will tell you what it is." },
+]
+
+[[upgrade]]
+id = "quick_fix"
+name = "Quick Fixes"
+after = "the_trial"
+summary = "When the compiler suggests an exact fix, a lightbulb appears in the gutter. Ctrl+. on that line applies it."
+lines = [
+  { who = "The Borrow Warden", say = "One more thing, Keeper. The court's book of remedies. When the law is broken, it often knows the exact repair." },
+  { who = "Ferrous", say = "With this, when the forge suggests a precise fix, a lightbulb appears next to the line. Press Ctrl+. to apply it." },
+  { who = "Ferrous", say = "Use it wisely. Understand the fix before you take it -- the Warden will be watching." },
+]
+
+[[upgrade]]
+id = "goto_def"
+name = "Navigator's Compass"
+after = "compass_rose"
+summary = "Go to Definition: F12 or Ctrl+click a name to jump to where it's defined. Alt+Left jumps back."
+lines = [
+  { who = "Guildmaster Orla", say = "You've earned this, Keeper. A navigator's compass -- it always points at where a thing truly begins." },
+  { who = "Ferrous", say = "Oh, clever! Point it at any name in your code -- F12, or Ctrl+click -- and it takes you to its definition." },
+  { who = "Ferrous", say = "And Alt+Left brings you back to where you were. No more scrolling around hunting for that one struct." },
+]
+
+[[upgrade]]
+id = "format_on_save"
+name = "Polishing Drum"
+after = "salvage_manifest"
+summary = "Format on Save: your code is tidied by rustfmt (the standard Rust formatter) every time you Run or press Ctrl+S."
+lines = [
+  { who = "Salvager Rusk", say = "Found this in the deepest wreck. A polishing drum! Put anything in, crank it, out comes shiny." },
+  { who = "Ferrous", say = "It's a formatter! Like the real `rustfmt` every Rust programmer uses. Your code gets tidied each time you Run or press Ctrl+S." },
+  { who = "Ferrous", say = "Indentation, spacing, line breaks -- all in the standard Rust style. One less thing to argue about!" },
+]
+
+[[upgrade]]
+id = "outline"
+name = "Card Catalog"
+after = "card_catalog"
+summary = "Symbol Outline: Ctrl+O lists every fn, struct, enum, trait and impl in your file. Type to filter, Enter to jump."
+lines = [
+  { who = "Archivist Moth", say = "A spare drawer from the catalog. Every card points to exactly one shelf. Take it -- the Archive has plenty." },
+  { who = "Ferrous", say = "A symbol outline! Press Ctrl+O and you'll see every function, struct and enum in your file. Type a few letters, press Enter, and there you are." },
+]
+
+[[upgrade]]
+id = "rename"
+name = "Die Stamp"
+after = "assembly_line"
+summary = "Rename Symbol: put the cursor on a name and press Ctrl+Shift+R to rename it everywhere in the file (not inside strings or comments)."
+lines = [
+  { who = "Smith Brann", say = "This die stamp marks a part's name on every piece at once. Change the die, and every piece changes with it." },
+  { who = "Ferrous", say = "That's renaming! Cursor on a name, Ctrl+Shift+R, type the new name, Enter. Every use changes -- but strings and comments are left alone." },
+]
+
+[[upgrade]]
+id = "test_runner"
+name = "Signal Tester"
+after = "split_signals"
+summary = "Test Runner: press Ctrl+T (or the My tests button) to run your own #[test] functions and see which pass."
+lines = [
+  { who = "Operator Wren", say = "Every operator here carries one of these: a signal tester. You check your own work before you send it out." },
+  { who = "Ferrous", say = "Your own tests! Write `#[test]` functions in a `#[cfg(test)] mod tests`, then press Ctrl+T to run just them." },
+  { who = "Ferrous", say = "The hidden checks still decide the challenge, but now you can test your ideas first. Real Rustaceans do this all day." },
+]
+
+[[upgrade]]
+id = "inlay_hints"
+name = "Hive Whisper"
+after = "message_tubes"
+summary = "Signature Hints: inside a call's parentheses, the function's signature appears above the line with the current parameter highlighted."
+lines = [
+  { who = "Queen Cogsworth", say = "Take one of my whisperers. It sits by your ear and tells you what every function expects, as you type." },
+  { who = "Ferrous", say = "When your cursor is inside a call's parentheses, the function's signature appears -- and the argument you're typing lights up." },
+]
+
+[[upgrade]]
+id = "lantern_theme"
+name = "Lighthouse Lens"
+after = "defeat_the_static"
+summary = "Lighthouse Theme: your editor glows in the warm colors of the great Lighthouse. Switch it on or off in the settings."
+lines = [
+  { who = "Keeper Ilse", say = "One last gift, Keeper. A piece of the great lens. Every true Keeper's workbench glows with its light." },
+  { who = "Ferrous", say = "Your editor now shines in Lighthouse colors! You can switch it in the settings whenever you like." },
+]

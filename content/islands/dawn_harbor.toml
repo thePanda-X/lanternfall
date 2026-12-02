@@ -1,0 +1,141 @@
+id = "dawn_harbor"
+name = "Dawn Harbor"
+chapter = "Epilogue: Beyond the Lighthouse"
+challenges = ["thread_pool", "handler_table", "next_horizons"]
+spawn = [16, 19]
+
+intro = [
+  { who = "Ferrous", say = "Dawn Harbor. It isn't on any of the old charts. Keeper Ilse says the Keepers built it in secret, for whoever came next." },
+  { who = "Ferrous", say = "And look, Keeper! *clack clack* I can wave now. ...I'm still letting you do the typing, though. Old habits." },
+  { who = "Captain Brine", say = "Ahoy! The sea's calm for once. Don't get used to it. Come down to the east pier, I've a job for you." },
+]
+
+complete = [
+  { who = "Keeper Ilse", say = "The Dawn Harbor beacon is lit. Every light in the archipelago is talking again. Listen... no Static. Only the sea." },
+  { who = "Keeper Ilse", say = "The apprentices will learn from what you built: the protocol, the server, the crew. That is how Keepers have always done it." },
+  { who = "Apprentice Tam", say = "Can I be your apprentice? Or Ferrous's? Or... both? I already have a notebook!" },
+  { who = "Ferrous", say = "Keeper, you were my hands when I had none. Now I have my own, and I'd still rather we write code together." },
+  { who = "Ferrous", say = "The compiler will always be strict. But you know now that it was on your side the whole time." },
+  { who = "Captain Brine", say = "The sea is wide and the charts run out. That's never stopped a good crew. Sail when you're ready, Keeper." },
+  { who = "Ferrous", say = "The End... for now." },
+]
+
+map = '''
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~...,,,,,,,,,,,,,,,,...~~~~~~..,,,..~~~
+~~~~..,,T,,^^^,,,*,,^^^,,,T,..~~~..,*,,*,.~~
+~~~..,,,,,,HHH,,***,HHH,,,,,,.~~~,,,,L,,,,.~
+~~~.,,o,,,,,:,,,***,,:,,,,,,,,~~~,*,,:,,*,.~
+~~~.,,,,,,,,::::::::::::::::::222:::::,,,,.~
+~~~..,T,,,^^^,,,,:,,,,***,,,,,~~~,,*,,,,T,.~
+~~~~.,,,,,HHH,,,,:,,,,***,,o,.~~~..,,*,,..~~
+~~~~.,**,,,:,,,,,:,,,,,,,,,,..~~~~~......~~~
+~~~~~.**,,,::::::::,,,T,,,...~~~~~~~~~~~~~~~
+~~~~~~~.......,,:,,,.......~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~1~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~1~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~...........:...........~~~~~~~~~~~~~~~~
+~~~~..,,^^^^,,,,:,,,,,,^^^^,,,,,..~~~~~~~~~~
+~~~..,,,HHHH,,,,:,,*,,,HHHH,,T,,,,..~~~~~~~~
+~~~..,T,,:,,,,,,:,,***,,:,,,,,,o,,,,,.~~~~~~
+~~~..,,,,:::::::::::::::::::::::::::,,..~~~~
+~~~~..,*,,,,,,,,:,,,,,,,****,,,,,,,:,,,..~~~
+~~~~~.....,,,,,,:,,,,,*,,***,,,,,,,:,....~~~
+~~~~~~~~........:........~~~~~.....:...~~~~~
+~~~~~~~~~~~~~~~~=~~~~~~~~~~~~~~~~~~=~~~~~~~~
+~~~~~~~~~~~~~~~~=~~~~~~~~~~~~~~~~~~=~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+'''
+
+# The footbridge to the village opens once Brine's dock crew works.
+# The bridge to the beacon hill opens once Tam's command board answers.
+[gates]
+"1" = "thread_pool"
+"2" = "handler_table"
+
+[[npc]]
+id = "harbor_sign"
+name = "Sign"
+sprite = "sign"
+pos = [17, 13]
+idle = [
+  { who = "Sign", say = "DAWN HARBOR. Where new Keepers begin. North: the village. Northeast: the beacon hill. -- The Keepers" },
+]
+
+[[npc]]
+id = "brine"
+name = "Captain Brine"
+sprite = "captain"
+pos = [35, 21]
+idle = [
+  { who = "Captain Brine", say = "A good crew is a fixed crew. Hire them once, keep them busy, send them home together." },
+]
+done = [
+  { who = "Captain Brine", say = "Every crate unloaded and every dockhand home for supper. I've lowered the footbridge north. Tam's in the village, scribbling." },
+]
+
+[[npc]]
+id = "wick"
+name = "Apprentice Wick"
+sprite = "villager"
+tint = "#d07a4a"
+pos = [12, 18]
+idle = [
+  { who = "Apprentice Wick", say = "I'm learning to trim lantern wicks. And to read compiler errors. The errors are longer." },
+  { who = "Ferrous", say = "Read them top to bottom. The first error is usually the real one; the rest are its echoes." },
+]
+
+[[npc]]
+id = "tam"
+name = "Apprentice Tam"
+sprite = "villager"
+voice = "kid"
+tint = "#e07a3a"
+pos = [20, 7]
+idle = [
+  { who = "Apprentice Tam", say = "The Guild let me visit! Orla says I'm here to 'learn from the apprentices'. I think she means TEACH them." },
+]
+done = [
+  { who = "Apprentice Tam", say = "The board answers everything now! I opened the bridge to the beacon hill. Keeper Ilse is waiting up there." },
+]
+
+[[npc]]
+id = "ember"
+name = "Apprentice Ember"
+sprite = "villager"
+tint = "#5a9bd4"
+pos = [8, 5]
+idle = [
+  { who = "Apprentice Ember", say = "Is it true you argued with the Borrow Warden and WON?" },
+  { who = "Ferrous", say = "Nobody wins against the Warden. You just stop losing. It feels the same, eventually." },
+]
+
+[[npc]]
+id = "flint"
+name = "Apprentice Flint"
+sprite = "fisher"
+tint = "#c9a64a"
+pos = [35, 7]
+idle = [
+  { who = "Apprentice Flint", say = "I was a fisher before I was a Keeper. Turns out a good net and a good program are both mostly knots you tie on purpose." },
+]
+
+[[npc]]
+id = "ilse"
+name = "Keeper Ilse"
+sprite = "elder"
+tint = "#d9a441"
+pos = [38, 4]
+idle = [
+  { who = "Keeper Ilse", say = "I spent years in the Lighthouse keeping one ember warm. It's strange to stand in the sun again." },
+]
+done = [
+  { who = "Keeper Ilse", say = "There is always another horizon, Keeper. Go and find yours. The beacons will keep the light on." },
+]
+
+[[npc]]
+id = "boat"
+name = "Marrow's Boat"
+sprite = "boat"
+pos = [16, 23]
+action = "sail"

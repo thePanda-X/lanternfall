@@ -1,0 +1,113 @@
+id = "signal_tower"
+name = "Signal Tower"
+chapter = "Chapter 7: Parsing & Protocols"
+next = "hive"
+challenges = ["split_signals", "key_values", "tide_from_str", "round_trip", "lantern_protocol"]
+spawn = [22, 19]
+
+intro = [
+  { who = "Ferrous", say = "*clank* Hold on to me! This wind could blow a crab clean off the dock." },
+  { who = "Ferrous", say = "The Signal Tower. Every beacon's messages used to pass through here, line by line, and out to the rest of the archipelago." },
+  { who = "Ferrous", say = "Now listen... nothing but crackle. The Static has frayed every line that comes in." },
+  { who = "Operator Wren", say = "Visitors?! Up here, by the tower! Mind the gusts, and mind the crab!" },
+]
+
+complete = [
+  { who = "Ferrous", say = "The beacon of the Signal Tower is lit! And look at the relay: lines are flowing in from every island." },
+  { who = "Operator Wren", say = "`REPORT island=Hive`... wait. The Hive's lines are all scrambled. Thousands of them, all at once, like the workers are shouting over each other." },
+  { who = "Operator Wren", say = "Something is wrong out there. Take your boat out to the Hive, Keeper. And take your parser. You'll need it." },
+  { who = "Ferrous", say = "The Hive... where the worker automatons ran the whole network in parallel. If the Static has got into them, it's getting close." },
+]
+
+map = '''
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~#####~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~##_L_##~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~#*___*#~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~##:##~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~3~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~3~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~##,,:::::::::,,##~~~~~~~~~~~~~
+~~~~~~~~~~~~##,,T,:,,^^^,,:,T,,##~~~~.,,,.~~
+~~~.,,.~~~~#,,,,#,:,,^^^,,:,,,,,,#~~,,^^^T,~
+~~,T,,T,~~,,,T,,,,:,,HHH,,:,,,,T,,~~,,HHH,,~
+~,,,,,,,~~,,,,,o,,:,_HHH_,:,,o,,,,~~,,,_,,,~
+~,T,o,,,~~,,,,T,,,,__HHH__,,,,T,,,~~,,,:,,T~
+~,,,,:::22,:::::::_________:::::::11::::,,,~
+~,T,,,*,~~#,,,,,,,,,,,:,,,,,,,,T,#~~~T,,*,~~
+~~,,,T,~~~~#T,,*,,,,,,:,,,,#,*,,#~~~~~...~~~
+~~~...~~~~~,,^^^,,,,*,:,*,,,^^^,,~~~~~~~~~~~
+~~~~~~~~~~~.,HHH,,,,,,:,,,,,HHH,.~~~~~~~~~~~
+~~~~~~~~~~~~.,,,,,o,,,:,,,,o,,,.~~~~~~~~~~~~
+~~~~~~~~~~~~~.........:........~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~=~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~=~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~=~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+'''
+
+# Gate 1: the east bridge to the old Keeper's hut opens once the signals are split.
+# Gate 2: Odo's log has the lever for the west bridge to Pip's antenna grove.
+# Gate 3: the bridge to the beacon rock swings out once messages round-trip.
+[gates]
+"1" = "split_signals"
+"2" = "key_values"
+"3" = "round_trip"
+
+[[npc]]
+id = "dock_sign"
+name = "Sign"
+sprite = "sign"
+pos = [21, 19]
+idle = [
+  { who = "Sign", say = "SIGNAL TOWER -- Relay of the Lantern Network. One message per line. Please hold on to your hat." },
+]
+
+[[npc]]
+id = "wren"
+name = "Operator Wren"
+sprite = "villager"
+tint = "#7a5cc0"
+pos = [24, 13]
+idle = [
+  { who = "Operator Wren", say = "A good parser is like a good operator: patient with messy lines, and very clear when something's wrong." },
+]
+done = [
+  { who = "Operator Wren", say = "The relay hums like it used to. I could listen to it all day. I often do." },
+  { who = "Operator Wren", say = "The Hive's lines are still scrambled, though. Whatever's out there, it's loud." },
+]
+
+[[npc]]
+id = "keeper_log"
+name = "Keeper Odo's Log"
+sprite = "sign"
+pos = [41, 11]
+voice = "none"
+idle = [
+  { who = "Keeper Odo's Log", say = "'Day 1: Wind. Day 2: Wind. Day 3: Wind, and a seagull stole my pencil.'" },
+]
+done = [
+  { who = "Keeper Odo's Log", say = "'If you're reading this, the tower is in good hands. Gone to the Lighthouse with the others. Feed the gulls. -- Odo'" },
+  { who = "Ferrous", say = "Gone to the Lighthouse... with the others? So the Keepers didn't just vanish. They went somewhere." },
+]
+
+[[npc]]
+id = "pip"
+name = "Courier Pip"
+sprite = "villager"
+tint = "#e07a3a"
+voice = "kid"
+pos = [4, 11]
+idle = [
+  { who = "Courier Pip", say = "I've counted every antenna on this rock. Fourteen. Wait, fifteen. That one's a tree." },
+]
+done = [
+  { who = "Courier Pip", say = "Messages by tower are faster. Messages by Pip are more fun. Both are fine!" },
+]
+
+[[npc]]
+id = "boat"
+name = "Marrow's Boat"
+sprite = "boat"
+pos = [22, 23]
+action = "sail"

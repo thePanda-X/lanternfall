@@ -1,0 +1,154 @@
+id = "spawn_workers"
+title = "Wake the Workers"
+giver = "nine"
+mode = "test"
+
+intro = [
+  { who = "Worker Nine", say = "BZZT. Worker Nine counts nectar. One row of cells at a time. One. Row. At. A. Time." },
+  { who = "Worker Nine", say = "Before the Static, every worker took a row, and all rows were counted at once. Now the other workers just... stand there." },
+  { who = "Ferrous", say = "Running work at the same time: threads! You've probably met them in another language. Rust's twist is that the compiler checks your threads for you." },
+]
+outro = [
+  { who = "Worker Nine", say = "Rows counted: all. Workers: awake. Workers that crashed: politely ignored. BZZT!" },
+  { who = "Worker Nine", say = "Worker Nine lowers the bridge to the Queen's court. Queen Cogsworth will want to meet the one who woke us." },
+  { who = "Ferrous", say = "Notice what the compiler did there? It refused to let a thread borrow something that might vanish under it. That's a whole class of bugs, gone before the program runs." },
+]
+
+lesson = '''
+# Threads
+```rust
+use std::thread;
+
+let handle = thread::spawn(|| {
+    40 + 2      // runs on a new OS thread
+});
+// wait for it to finish: 42
+let answer = handle.join().unwrap();
+```
+
+`thread::spawn` takes a **closure** and starts it on a real OS thread, just like `new Thread(...)` in Java or `threading.Thread` in Python (but with no global interpreter lock: Rust threads really run in parallel).
+
+It returns a `JoinHandle<T>`, where `T` is whatever the closure returns. `join()` waits for the thread to finish and hands you that value. No shared "result" variable needed.
+
+# `join` returns a `Result`
+If the thread **panics**, only that thread dies. `join()` then returns `Err(...)` instead of `Ok(value)`, so one crashed worker doesn't take the whole program down. `.join().ok()` turns that into an `Option<T>`.
+
+# `move` closures
+A spawned thread might outlive the function that started it. So the compiler won't let its closure **borrow** local variables: by the time the thread reads them, they could be gone. That's error E0373.
+
+```rust
+let row = vec![1, 2, 3];
+// `move`: the thread now OWNS row
+thread::spawn(move || row.len());
+```
+
+`move` transfers ownership of everything the closure uses into the thread. After that, the original function can't use `row` any more, which is exactly the point: only one owner, so nobody else can touch it while the thread works.
+
+# Order
+Threads run in whatever order the OS likes. To get results in a predictable order, spawn them all first, keep the handles in a `Vec`, then join the handles in order.
+'''
+
+task = '''
+- Fix `spawn_counter(row)`: it should start a worker thread that runs `inspect` on the row, and return the thread's `JoinHandle`.
+- Implement `count_all(rows)`: start one worker **per row** (spawn them all before waiting on any), then join them in order. A worker that panicked gives `None`, every other worker gives `Some(total)`.
+
+`inspect` is the workers' own routine. Leave it as it is.
+'''
+
+starter = '''
+use std::thread;
+use std::thread::JoinHandle;
+
+// A worker's routine: total the nectar in a row of cells.
+// Cells scrambled by the Static read 0, and the worker seizes up.
+fn inspect(row: &[u32]) -> u32 {
+    if row.contains(&0) {
+        panic!("kkkrrsh! scrambled cell");
+    }
+    row.iter().sum()
+}
+
+// Start one worker on this row. The caller joins it later.
+fn spawn_counter(row: Vec<u32>) -> JoinHandle<u32> {
+    thread::spawn(|| inspect(&row))
+}
+
+// One worker per row, all running at once. Results in row order:
+// Some(total) if the worker finished, None if it panicked.
+fn count_all(rows: Vec<Vec<u32>>) -> Vec<Option<u32>> {
+    todo!()
+}
+'''
+
+tests = '''
+    #[test]
+    fn one_worker_counts_a_row() {
+        let handle = spawn_counter(vec![1, 2, 3]);
+        assert_eq!(handle.join().unwrap(), 6);
+    }
+
+    #[test]
+    fn the_worker_runs_on_its_own_thread() {
+        let here = std::thread::current().id();
+        let handle = spawn_counter(vec![5]);
+        assert_ne!(handle.thread().id(), here, "spawn_counter should start a new thread");
+        assert_eq!(handle.join().unwrap(), 5);
+    }
+
+    #[test]
+    fn a_scrambled_row_crashes_only_its_worker() {
+        let handle = spawn_counter(vec![4, 0, 4]);
+        assert!(handle.join().is_err(), "the worker should have panicked on the 0");
+    }
+
+    #[test]
+    fn counts_every_row_in_order() {
+        let rows = vec![vec![1, 2], vec![10], vec![], vec![3, 3, 3]];
+        assert_eq!(count_all(rows), vec![Some(3), Some(10), Some(0), Some(9)]);
+    }
+
+    #[test]
+    fn crashed_workers_give_none() {
+        let rows = vec![vec![1, 0], vec![5], vec![0], vec![7, 1]];
+        assert_eq!(count_all(rows), vec![None, Some(5), None, Some(8)]);
+    }
+
+    #[test]
+    fn a_big_swarm() {
+        let rows: Vec<Vec<u32>> = (1..=40).map(|n| vec![n; n as usize]).collect();
+        let expected: Vec<Option<u32>> = (1..=40).map(|n| Some(n * n)).collect();
+        assert_eq!(count_all(rows), expected);
+    }
+
+    #[test]
+    fn no_rows_no_workers() {
+        assert_eq!(count_all(vec![]), vec![]);
+    }
+'''
+
+hints = [
+  '''The first error (E0373) says the closure borrows `row`, but the thread may outlive `spawn_counter`. Write `move ||` so the thread takes ownership of `row`.''',
+  '''For `count_all`, first build the handles: `let handles: Vec<JoinHandle<u32>> = rows.into_iter().map(spawn_counter).collect();` Only then join them.''',
+  '''Then `handles.into_iter().map(|h| h.join().ok()).collect()`. `join()` gives `Err` for a panicked thread, and `.ok()` turns that into `None`.''',
+]
+
+solution = '''
+use std::thread;
+use std::thread::JoinHandle;
+
+fn inspect(row: &[u32]) -> u32 {
+    if row.contains(&0) {
+        panic!("kkkrrsh! scrambled cell");
+    }
+    row.iter().sum()
+}
+
+fn spawn_counter(row: Vec<u32>) -> JoinHandle<u32> {
+    thread::spawn(move || inspect(&row))
+}
+
+fn count_all(rows: Vec<Vec<u32>>) -> Vec<Option<u32>> {
+    let handles: Vec<JoinHandle<u32>> = rows.into_iter().map(spawn_counter).collect();
+    handles.into_iter().map(|h| h.join().ok()).collect()
+}
+'''

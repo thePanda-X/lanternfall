@@ -1,0 +1,130 @@
+id = "launch_counter"
+title = "Captain Brine's Launch Counter"
+giver = "brine"
+mode = "test"
+
+intro = [
+  { who = "Captain Brine", say = "Finally, someone crossed that bridge! I've been staring at the sea for weeks." },
+  { who = "Captain Brine", say = "My fleet only launches when the waves calm down. My counting machine predicts when that is. Predicted. Past tense." },
+  { who = "Ferrous", say = "Loops that produce a value -- Rust can do that! And an early `return` or two." },
+]
+outro = [
+  { who = "Captain Brine", say = "Index three! Two calm waves in a row! Raise the sails!" },
+  { who = "Ferrous", say = "Hmm, returning -1 for 'not found' works... but it's a bit of a hack. We'll learn a better way later." },
+  { who = "Ferrous", say = "Rust has a special type just for 'maybe there's a value'. Remember that." },
+]
+
+lesson = '''
+# `loop` can return a value
+`loop` runs until you `break`, and `break` can carry a value out:
+
+```rust
+let mut tries = 0;
+let result = loop {
+    tries += 1;
+    if tries == 5 {
+        break tries * 10;   // the loop evaluates to 50
+    }
+};
+```
+
+# Early `return`
+In the middle of a function, `return x;` exits immediately. It's common inside loops when you've found what you were searching for.
+
+# Mutable parameters
+Parameters are immutable by default too. To change one locally, write `fn f(mut height: u64)`. The caller's value isn't affected, because the function gets its own copy.
+
+# Labeled loops
+```rust
+'outer: for x in 0..10 {
+    for y in 0..10 {
+        if x * y == 42 { break 'outer; }
+    }
+}
+```
+
+# Indexes are `usize`
+`array.len()` and indexes are `usize`. To return an index as an `i32`, convert it with `i as i32`.
+'''
+
+task = '''
+- `steps_to_calm(height)`: if the height is even, halve it; if it's odd, triple it and add 1. Count the steps until the height reaches 1. Use `loop` and `break` with a value.
+- `launch_index(waves)`: find the first index `i` where `waves[i]` and `waves[i + 1]` are both less than 3. Return `-1` if there's no such place.
+'''
+
+starter = '''
+// Even: halve it. Odd: triple it and add 1. Count the steps until it reaches 1.
+fn steps_to_calm(height: u64) -> u32 {
+    todo!()
+}
+
+// First index where two waves in a row are both < 3, or -1 if none.
+fn launch_index(waves: [u32; 8]) -> i32 {
+    todo!()
+}
+'''
+
+tests = '''
+    #[test]
+    fn already_calm() {
+        assert_eq!(steps_to_calm(1), 0);
+    }
+
+    #[test]
+    fn six_takes_eight_steps() {
+        assert_eq!(steps_to_calm(6), 8, "6, 3, 10, 5, 16, 8, 4, 2, 1");
+    }
+
+    #[test]
+    fn twenty_seven_is_a_storm() {
+        assert_eq!(steps_to_calm(27), 111);
+    }
+
+    #[test]
+    fn finds_a_calm_window() {
+        assert_eq!(launch_index([5, 2, 4, 1, 1, 6, 0, 0]), 3);
+    }
+
+    #[test]
+    fn calm_at_the_start() {
+        assert_eq!(launch_index([0, 0, 9, 9, 9, 9, 9, 9]), 0);
+    }
+
+    #[test]
+    fn calm_at_the_very_end() {
+        assert_eq!(launch_index([9, 9, 9, 9, 9, 9, 2, 2]), 6);
+    }
+
+    #[test]
+    fn never_calm() {
+        assert_eq!(launch_index([5; 8]), -1);
+    }
+'''
+
+hints = [
+  '''Change the parameter to `mut height: u64` so you can update it, and keep a `let mut steps = 0;`.''',
+  '''Inside `loop`: if `height <= 1`, `break steps;`. Otherwise update the height with an `if` expression and add 1 to `steps`. Make the `loop` the last expression of the function.''',
+  '''For `launch_index`: `for i in 0..waves.len() - 1` and inside, `if waves[i] < 3 && waves[i + 1] < 3 { return i as i32; }`. After the loop, return `-1`.''',
+]
+
+solution = '''
+fn steps_to_calm(mut height: u64) -> u32 {
+    let mut steps = 0;
+    loop {
+        if height <= 1 {
+            break steps;
+        }
+        height = if height % 2 == 0 { height / 2 } else { height * 3 + 1 };
+        steps += 1;
+    }
+}
+
+fn launch_index(waves: [u32; 8]) -> i32 {
+    for i in 0..waves.len() - 1 {
+        if waves[i] < 3 && waves[i + 1] < 3 {
+            return i as i32;
+        }
+    }
+    -1
+}
+'''

@@ -1,0 +1,94 @@
+id = "wreck_shore"
+name = "Wreck Shore"
+chapter = "Chapter 0: The Basics"
+next = "tidewater"
+challenges = ["voice_box", "rusted_gears", "rope_line", "signal_fire"]
+spawn = [11, 18]
+
+intro = [
+  { who = "Ferrous", say = "*clank* ...*clank-clank*! A person! A living, breathing person on Wreck Shore!" },
+  { who = "Ferrous", say = "Forgive me. I am Ferrous, assistant to the Keepers of the Lantern Network. Well... former assistant." },
+  { who = "Ferrous", say = "When the Static rolled in, every beacon in the archipelago went dark. The islands can't hear each other any more, and the Keepers vanished." },
+  { who = "Ferrous", say = "The beacons run on an old machine-tongue called Rust. I can still read it, but my claws rusted shut. I can't write a single line." },
+  { who = "Ferrous", say = "But you have hands! Together we could relight the beacons, one island at a time." },
+  { who = "Ferrous", say = "Let's start small. My voice box is broken. Talk to me (walk up and press E) and we'll fix it." },
+]
+
+complete = [
+  { who = "Ferrous", say = "Look! The beacon of Wreck Shore burns again!" },
+  { who = "Ferrous", say = "That light can be seen from Tidewater. If anyone is still there, they'll know someone is coming." },
+  { who = "Ferrous", say = "Marrow's boat is tied up at the end of the east dock. Let's go!" },
+]
+
+map = '''
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~..,,,,,,,,,~~~~~~~~~~~~~~,,,,,,,~~~~~~
+~~~~~..,,T,,^^^^,,,~~~~~~~~~~,,,,L,,,,,~~~~~
+~~~~..,,,,,,HHHH,T,,~~~~~~~~~,,T,:,,,T,,~~~~
+~~~..,,T,,,,,::,,,,,~~~~~~~~~,,,,:,,,,,,~~~~
+~~~..,,,,,,,,::,,*,,~~~~~~~~~,*,,:,,o,,,.~~~
+~~..,,o,,,,,,::,,,,,~~~~~~~~~,,,,:,,,,,,.~~~
+~~..,,,,,,,,,:::::::111111111:::::,,,T,,.~~~
+~~...,,,T,,,,::,,,,,~~~~~~~~~,,,,:,,,,,,..~~
+~~...,,,,,,,,::,,o,,~~~~~~~~~,T,,:,,,,,,..~~
+~~~..,,,,*,,,::,,,,~~~~~~~~~~,,,,:::::,,..~~
+~~~...,,,,,,,::,,,~~~~~~~~~~~,,,,,,,:,,,.~~~
+~~~~...,,,,,,::,,~~~~~~~~~~~~~,,^^^,:,,..~~~
+~~~~....,,,,,::,~~~~~~~~~~~~~~,,HHH,:,...~~~
+~~~~~.....,,,::.~~~~~~~~~~~~~~~,,,,,:,..~~~~
+~~~~~.....:::::.~~~~~~~~~~~~~~~~...,:...~~~~
+~~~~~~....:.....~~~~~~~~~~~~~~~~~.....=~~~~~
+~~~~~~..W.:.....~~~~~~~~~~~~~~~~~~~...=~~~~~
+~~~~~~..WW.....~~~~~~~~~~~~~~~~~~~~~~~=~~~~~
+~~~~~~~.......~~~~~~~~~~~~~~~~~~~~~~~~=~~~~~
+~~~~~~~~....~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+'''
+
+# Gate "1" (the drawbridge) opens when rusted_gears is solved.
+[gates]
+"1" = "rusted_gears"
+
+[[npc]]
+id = "workshop_sign"
+name = "Sign"
+sprite = "sign"
+pos = [11, 5]
+idle = [
+  { who = "Sign", say = "FERROUS & THE KEEPERS -- Lantern Repair. Est. 1847. (The rest has rusted away.)" },
+]
+
+[[npc]]
+id = "gearbox"
+name = "Gearbox"
+sprite = "gears"
+pos = [18, 7]
+idle = [
+  { who = "Gearbox", say = "*grrrk*" },
+  { who = "Ferrous", say = "The gearbox drives the drawbridge to the east side. It's jammed solid." },
+]
+done = [
+  { who = "Gearbox", say = "*whirrrr*" },
+  { who = "Ferrous", say = "Purring like a kitten. A very heavy, iron kitten." },
+]
+
+[[npc]]
+id = "marrow"
+name = "Old Marrow"
+sprite = "fisher"
+pos = [35, 15]
+idle = [
+  { who = "Old Marrow", say = "Rope doesn't measure itself, you know." },
+]
+done = [
+  { who = "Old Marrow", say = "Fine work with that rope machine. Keepers would've been proud." },
+  { who = "Old Marrow", say = "Boat's at the end of the dock whenever you're ready. Bring her back in one piece." },
+]
+
+[[npc]]
+id = "boat"
+name = "Marrow's Boat"
+sprite = "boat"
+pos = [38, 21]
+action = "sail"

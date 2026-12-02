@@ -1,0 +1,160 @@
+id = "chain_hoist"
+title = "The Chain Hoist"
+giver = "crane"
+mode = "test"
+
+intro = [
+  { who = "The Crane", say = "ORDER RECEIVED. ORDER NOT UNDERSTOOD. HALTING. ORDER RECEIVED. ORDER NOT UNDERSTOOD. HALTING." },
+  { who = "Ferrous", say = "Poor thing. The Static fed it garbage orders and now it stops dead at every one. Pell's orders look like `LIFT 120`." },
+  { who = "The Crane", say = "LIFT. ONE. TWO. ZERO. ...PLEASE CHECK THE ORDER BEFORE I DROP SOMETHING ON SOMEONE." },
+  { who = "Ferrous", say = "Each order has three ways to go wrong, and every check needs a `match`. Unless... we use the question mark." },
+]
+outro = [
+  { who = "The Crane", say = "ORDER UNDERSTOOD. LIFTING. *creeeak* ...LIFTING. SATISFACTION LEVEL: HIGH." },
+  { who = "The Crane", say = "LOWERING THE GANGWAY TO BEACON ROCK. HAVE A PLEASANT DAY, KEEPER." },
+  { who = "Ferrous", say = "Did you see? The `?` turned a ladder of `match`es into three tidy lines. Pell will want to see this." },
+]
+
+lesson = '''
+# Passing errors up
+Most functions can't fix an error themselves. They just want to hand it to their caller. With `match` that gets long:
+
+```rust
+let n = match text.parse::<u32>() {
+    Ok(n) => n,
+    Err(e) => return Err(e),
+};
+```
+
+# The ? operator
+`?` does exactly that, in one character:
+
+```rust
+fn double(text: &str)
+    -> Result<u32, ParseIntError> {
+    // Err: return it now. Ok: unwrap it.
+    let n: u32 = text.parse()?;
+    Ok(n * 2)
+}
+```
+
+This is Rust's version of an exception bubbling up, except it's **visible**: every `?` marks a spot where the function might return early. Nothing propagates silently.
+
+`?` only works inside a function that returns a `Result` (or an `Option`), because it needs somewhere to send the error. Using it in a function returning `u32` is a compile error.
+
+`?` also works on `Option` inside a function returning `Option`: a `None` returns `None` early.
+
+# Mixing Option and Result
+`?` won't turn a `None` into an `Err` by itself: what would the error be? You say it:
+
+```rust
+let rest = order
+    .strip_prefix("LIFT ")
+    .ok_or("not a lift order".to_string())?;
+```
+
+- `ok_or(err)`: `Some(v)` becomes `Ok(v)`, `None` becomes `Err(err)`.
+- `map_err(|e| ...)`: changes the **error** inside a `Result`, and leaves `Ok` alone. Here we turn a `ParseIntError` into our own `String` message:
+
+```rust
+let kg: u32 = text
+    .parse()
+    .map_err(|e| format!("bad weight: {e}"))?;
+```
+
+`strip_prefix("LIFT ")` gives `Some(rest of the text)` if the text starts with `"LIFT "`, otherwise `None`.
+
+# Early returns
+You can always return an error yourself: `return Err(format!("too heavy: {kg}"));`
+'''
+
+task = '''
+Orders look like `"LIFT 120"`. The crane's limit is 500 kg.
+
+`order_weight(order)` returns the weight, or a `String` error, checked in this order:
+- doesn't start with `"LIFT "`: `"not a lift order"`
+- the weight isn't a number: `"bad weight: "` + the parse error message (e.g. `"bad weight: invalid digit found in string"`)
+- more than 500 kg: `"too heavy: "` + the weight (e.g. `"too heavy: 600"`)
+
+`total_load(orders)` adds up the weights of all orders. If **any** order fails, return that order's error (the first one).
+
+Use `?`, `ok_or` and `map_err` rather than a `match` for every step.
+'''
+
+starter = '''
+// "LIFT 120" -> 120
+fn order_weight(order: &str) -> u32 {
+    let rest = order.strip_prefix("LIFT ")?;
+    let kg = rest.trim().parse()?;
+    kg
+}
+
+// The sum of all weights, or the first order's error.
+fn total_load(orders: &[&str]) -> Result<u32, String> {
+    todo!()
+}
+'''
+
+tests = '''
+    #[test]
+    fn reads_a_lift_order() {
+        assert_eq!(order_weight("LIFT 120"), Ok(120));
+        assert_eq!(order_weight("LIFT 500"), Ok(500), "exactly 500 kg is allowed");
+    }
+
+    #[test]
+    fn rejects_other_orders() {
+        assert_eq!(order_weight("DROP 120"), Err("not a lift order".to_string()));
+        assert_eq!(order_weight(""), Err("not a lift order".to_string()));
+    }
+
+    #[test]
+    fn rejects_bad_weights() {
+        assert_eq!(order_weight("LIFT 1x0"), Err("bad weight: invalid digit found in string".to_string()));
+        assert_eq!(order_weight("LIFT "), Err("bad weight: cannot parse integer from empty string".to_string()));
+    }
+
+    #[test]
+    fn rejects_heavy_loads() {
+        assert_eq!(order_weight("LIFT 600"), Err("too heavy: 600".to_string()));
+    }
+
+    #[test]
+    fn totals_good_orders() {
+        assert_eq!(total_load(&["LIFT 100", "LIFT 20", "LIFT 3"]), Ok(123));
+        assert_eq!(total_load(&[]), Ok(0));
+    }
+
+    #[test]
+    fn stops_at_the_first_bad_order() {
+        assert_eq!(total_load(&["LIFT 100", "LIFT 900", "PING", "LIFT 5"]), Err("too heavy: 900".to_string()));
+        assert_eq!(total_load(&["LIFT 100", "PING", "LIFT 900"]), Err("not a lift order".to_string()));
+    }
+'''
+
+hints = [
+  '''First the signature: `?` needs a function that returns a `Result`. Make it `fn order_weight(order: &str) -> Result<u32, String>`, and wrap the final value: `Ok(kg)`.''',
+  '''`strip_prefix` gives an `Option`, so turn it into a `Result` first: `.ok_or("not a lift order".to_string())?`. For the number: `let kg: u32 = rest.trim().parse().map_err(|e| format!("bad weight: {e}"))?;` Then `if kg > 500 { return Err(format!("too heavy: {kg}")); }`.''',
+  '''`total_load`: `let mut total = 0; for order in orders { total += order_weight(order)?; } Ok(total)`''',
+]
+
+solution = '''
+fn order_weight(order: &str) -> Result<u32, String> {
+    let rest = order
+    .strip_prefix("LIFT ")
+    .ok_or("not a lift order".to_string())?;
+    let kg: u32 = rest.trim().parse().map_err(|e| format!("bad weight: {e}"))?;
+    if kg > 500 {
+        return Err(format!("too heavy: {kg}"));
+    }
+    Ok(kg)
+}
+
+fn total_load(orders: &[&str]) -> Result<u32, String> {
+    let mut total = 0;
+    for order in orders {
+        total += order_weight(order)?;
+    }
+    Ok(total)
+}
+'''

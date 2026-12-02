@@ -1,0 +1,13 @@
+{
+  "frame": [
+    16,
+    24
+  ],
+  "cols": 4,
+  "rows": 4,
+  "anchor": [
+    8,
+    24
+  ],
+  "tint_default": "#5fa38a"
+}

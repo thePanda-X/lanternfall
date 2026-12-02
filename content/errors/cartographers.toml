@@ -1,0 +1,40 @@
+# Ferrous's advice for errors that structs & enums make likely (Chapter 3).
+
+[E0004]
+say = "Your `match` doesn't cover every possible value. The error lists the patterns you missed: add an arm for each. Arms with an `if` guard don't count, so after guarded arms you usually need a catch-all `_ =>` arm."
+
+[E0063]
+say = "A struct literal is missing some fields. Rust has no default values: every field needs a value, like `Coord { x: 1, y: 2 }`. To copy the rest from another value, end with `..other`."
+
+[E0560]
+say = "That struct has no field with this name. Check the spelling against the struct definition."
+
+[E0609]
+say = "There's no field with that name on this type. Check the spelling, and check what type you actually have: maybe it's a tuple (`.0`, `.1`) or a method you meant to call with `()`."
+
+[E0615]
+say = "That's a method, not a field. Call it with parentheses: `c.distance_to(&other)`, not `c.distance_to`."
+
+[E0412]
+say = "The compiler can't find a type with that name. Check the spelling (types are written in CamelCase), and make sure the `struct` or `enum` is actually defined."
+
+[E0422]
+say = "The compiler can't find a struct or enum variant with that name. Check the spelling, and remember that enum variants need their enum in front: `Weather::Fog { visibility: 300 }`."
+
+[E0026]
+say = "This pattern names a field the variant or struct doesn't have. Compare it with the definition: field names must match exactly."
+
+[E0027]
+say = "A pattern for a struct-like variant must mention every field. Name the ones you need and write `..` to skip the rest: `Weather::Storm { wind, .. }`."
+
+[E0023]
+say = "This pattern has the wrong number of fields for that tuple variant. `Weather::Rain(mm)` holds one value, so its pattern needs exactly one name (or `_`)."
+
+[E0532]
+say = "The pattern's shape doesn't match the variant. Unit variants have no parentheses (`Message::Ping`), tuple variants use `( )` (`Message::Ack(n)`), and struct-like variants use `{ }` (`Message::Report { .. }`)."
+
+[E0618]
+say = "You're calling something that isn't a function. A unit variant like `Message::Ping` is already a value: drop the `()`."
+
+[E0424]
+say = "`self` only exists in a method that takes it as its first parameter. Add `&self` (to read) or `&mut self` (to change it) to the function's parameters."

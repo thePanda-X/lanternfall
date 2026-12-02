@@ -1,0 +1,155 @@
+id = "cracked_gauges"
+title = "The Cracked Gauges"
+giver = "pell"
+mode = "test"
+
+intro = [
+  { who = "Tallykeeper Pell", say = "Ah, a Keeper! Good. Do you know what a tally is worth if one number in it is wrong? Nothing. Nothing at all." },
+  { who = "Tallykeeper Pell", say = "Every wreck has a pressure gauge. I write down what they say. But half of them are cracked: `4x2`, `??`, or just a blank." },
+  { who = "Tallykeeper Pell", say = "My tally machine reads the blanks as zero and carries on. So my totals are lies. Tidy-looking lies." },
+  { who = "Ferrous", say = "Reading a number from text can fail. In Rust, `parse` doesn't hide that: it hands you a `Result`." },
+]
+outro = [
+  { who = "Tallykeeper Pell", say = "The good readings counted, the cracked ones counted *as cracked*. An honest tally. Beautiful." },
+  { who = "Tallykeeper Pell", say = "The yard crane is jammed again, out on the east scrap heap. I'll swing the east gangway across. The crane only understands orders, and it keeps choking on them." },
+]
+
+lesson = '''
+# Errors are values
+In Java, Python or C#, a failing operation **throws** an exception. It flies up the call stack until something catches it, and nothing in the function's signature warns you it might happen.
+
+Rust has no exceptions. A function that can fail **returns** its failure, using another enum:
+
+```rust
+enum Result<T, E> {
+    Ok(T),    // it worked: here's the value
+    Err(E),   // it failed: here's why
+}
+```
+
+The signature tells the whole story: `fn read(text: &str) -> Result<u32, ParseIntError>` returns a `u32`, or explains why it couldn't.
+
+# parse returns a Result
+```rust
+use std::num::ParseIntError;
+
+let r: Result<u32, ParseIntError> =
+    "42".parse();     // Ok(42)
+let bad: Result<u32, ParseIntError> =
+    "4x2".parse();    // Err(...)
+```
+
+You can't use `r` as a number yet. First decide what happens on failure:
+
+```rust
+match "4x2".parse::<u32>() {
+    Ok(n) => println!("reading: {n}"),
+    Err(e) => println!("cracked: {e}"),
+}
+```
+
+`e` is a `ParseIntError`, and printing it with `{e}` gives a readable reason like `invalid digit found in string`. Errors are ordinary values: you can print them, store them, return them and compare them.
+
+`::<u32>` (the "turbofish") tells `parse` which type to produce, when nothing else does.
+
+# Shortcuts
+`.is_ok()`, `.is_err()` and `.unwrap_or(fallback)` work like they do on `Option`.
+
+# Slices of arrays
+`&[&str]` is a **slice**: a borrowed view of an array (or part of one), just like `&str` is a view of a string. Loop over it with `for r in readings`.
+'''
+
+task = '''
+- `read_gauge(text)`: trim the text and parse it as a `u32`. Change the return type so it can report failure: `Result<u32, ParseIntError>`.
+- `gauge_report(text)`: `"pressure 42"` for a good reading, or `"cracked: "` followed by the error message for a bad one (e.g. `"cracked: invalid digit found in string"`).
+- `tally(readings)`: return `(total, cracked)`: the sum of all good readings, and how many readings were cracked.
+'''
+
+starter = '''
+use std::num::ParseIntError;
+
+// " 42 " -> 42. But what about "4x2"?
+fn read_gauge(text: &str) -> u32 {
+    text.trim().parse()
+}
+
+// "pressure 42" or "cracked: <the error message>"
+fn gauge_report(text: &str) -> String {
+    todo!()
+}
+
+// (sum of the good readings, number of cracked readings)
+fn tally(readings: &[&str]) -> (u32, u32) {
+    todo!()
+}
+'''
+
+tests = '''
+    #[test]
+    fn reads_a_good_gauge() {
+        assert_eq!(read_gauge("42"), Ok(42));
+        assert_eq!(read_gauge(" 7 "), Ok(7), "remember to trim the spaces");
+    }
+
+    #[test]
+    fn a_cracked_gauge_is_an_error() {
+        assert!(read_gauge("4x2").is_err(), "4x2 is not a number");
+        assert!(read_gauge("").is_err(), "a blank gauge is not zero");
+        assert!(read_gauge("-3").is_err(), "pressure can't be negative");
+    }
+
+    #[test]
+    fn reports_good_readings() {
+        assert_eq!(gauge_report("42"), "pressure 42");
+    }
+
+    #[test]
+    fn reports_the_crack() {
+        assert_eq!(gauge_report("4x2"), "cracked: invalid digit found in string");
+        assert_eq!(gauge_report(" "), "cracked: cannot parse integer from empty string");
+    }
+
+    #[test]
+    fn honest_tally() {
+        assert_eq!(tally(&["10", "4x2", " 5", "", "20"]), (35, 2));
+    }
+
+    #[test]
+    fn nothing_cracked() {
+        assert_eq!(tally(&["1", "2", "3"]), (6, 0));
+        assert_eq!(tally(&[]), (0, 0));
+    }
+'''
+
+hints = [
+  '''The compiler says `parse()` gives a `Result`, but the function promises a `u32`. Change the signature: `fn read_gauge(text: &str) -> Result<u32, ParseIntError>`. The body can stay as it is.''',
+  '''`gauge_report`: `match read_gauge(text) { Ok(n) => format!("pressure {n}"), Err(e) => format!("cracked: {e}") }`''',
+  '''`tally`: two `let mut` counters, then `for r in readings { match read_gauge(r) { Ok(n) => total += n, Err(_) => cracked += 1 } }`, then `(total, cracked)`.''',
+]
+
+solution = '''
+use std::num::ParseIntError;
+
+fn read_gauge(text: &str) -> Result<u32, ParseIntError> {
+    text.trim().parse()
+}
+
+fn gauge_report(text: &str) -> String {
+    match read_gauge(text) {
+        Ok(n) => format!("pressure {n}"),
+        Err(e) => format!("cracked: {e}"),
+    }
+}
+
+fn tally(readings: &[&str]) -> (u32, u32) {
+    let mut total = 0;
+    let mut cracked = 0;
+    for r in readings {
+        match read_gauge(r) {
+            Ok(n) => total += n,
+            Err(_) => cracked += 1,
+        }
+    }
+    (total, cracked)
+}
+'''

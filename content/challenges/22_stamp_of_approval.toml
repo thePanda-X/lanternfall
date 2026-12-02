@@ -1,0 +1,119 @@
+id = "stamp_of_approval"
+title = "The Stamp of Approval"
+giver = "quill"
+mode = "test"
+
+intro = [
+  { who = "Clerk Quill", say = "The stamping machine. It's supposed to stamp documents, but the forge says it's not ALLOWED to change them." },
+  { who = "Clerk Quill", say = "Reading needs one kind of permission. Writing needs another. The Warden is very particular about that." },
+  { who = "Ferrous", say = "Shared borrows let you read. To write, you need a *mutable* borrow: `&mut`." },
+]
+outro = [
+  { who = "Clerk Quill", say = "Stamped! And revoked! And stamped again! Oh, this is the best day of my career." },
+  { who = "Ferrous", say = "Cartographer Vela in the east hall is next. Something about addresses..." },
+]
+
+lesson = '''
+# Mutable references
+A plain `&T` reference is **read-only**. To change a borrowed value, you need `&mut T`:
+
+```rust
+fn add_tar(cargo: &mut String) {
+    cargo.push_str(", tar");
+}
+
+let mut cargo = String::from("rope");  // the owner must be `mut`
+add_tar(&mut cargo);                   // lend it mutably
+```
+
+# The Warden's law
+At any moment, a value can have **either**:
+- any number of shared references (`&T`), **or**
+- exactly one mutable reference (`&mut T`).
+
+Never both at once. That's how Rust rules out data races and "the list changed while I was iterating over it" bugs, at compile time and at zero runtime cost.
+
+# Passing `&mut` along
+If you already hold an `x: &mut String`, you can pass `x` straight to another function that takes `&mut String`. It's lent onward temporarily (a **reborrow**), and you get it back afterwards.
+
+# Handy `String` methods
+`push_str(s)` appends text, `ends_with(s)` checks the ending, `truncate(n)` cuts the string to `n` bytes, and `len()` is the length in bytes.
+'''
+
+task = '''
+- Fix `stamp` so it's allowed to change the document. It appends `" [APPROVED]"`.
+- `stamp_both(a, b)`: stamp both documents.
+- `revoke(document)`: if the document ends with `" [APPROVED]"`, remove that one stamp. Otherwise leave it alone.
+'''
+
+starter = '''
+fn stamp(document: &String) {
+    document.push_str(" [APPROVED]");
+}
+
+fn stamp_both(a: &mut String, b: &mut String) {
+    todo!()
+}
+
+// If the document ends with " [APPROVED]", remove that last stamp.
+fn revoke(document: &mut String) {
+    todo!()
+}
+'''
+
+tests = '''
+    #[test]
+    fn stamps_a_permit() {
+        let mut doc = String::from("Fishing permit");
+        stamp(&mut doc);
+        assert_eq!(doc, "Fishing permit [APPROVED]");
+    }
+
+    #[test]
+    fn stamps_both_documents() {
+        let mut a = String::from("Permit A");
+        let mut b = String::from("Permit B");
+        stamp_both(&mut a, &mut b);
+        assert_eq!(a, "Permit A [APPROVED]");
+        assert_eq!(b, "Permit B [APPROVED]");
+    }
+
+    #[test]
+    fn revokes_one_stamp() {
+        let mut doc = String::from("Permit [APPROVED] [APPROVED]");
+        revoke(&mut doc);
+        assert_eq!(doc, "Permit [APPROVED]");
+    }
+
+    #[test]
+    fn revoking_an_unstamped_document_does_nothing() {
+        let mut doc = String::from("Permit");
+        revoke(&mut doc);
+        assert_eq!(doc, "Permit");
+    }
+'''
+
+hints = [
+  '''`stamp` needs `document: &mut String`.''',
+  '''`stamp_both` can just call `stamp(a);` and `stamp(b);`. They're already `&mut String`.''',
+  '''For `revoke`: `let mark = " [APPROVED]"; if document.ends_with(mark) { let keep = document.len() - mark.len(); document.truncate(keep); }`''',
+]
+
+solution = '''
+fn stamp(document: &mut String) {
+    document.push_str(" [APPROVED]");
+}
+
+fn stamp_both(a: &mut String, b: &mut String) {
+    stamp(a);
+    stamp(b);
+}
+
+fn revoke(document: &mut String) {
+    let mark = " [APPROVED]";
+    if document.ends_with(mark) {
+        let keep = document.len() - mark.len();
+        document.truncate(keep);
+    }
+}
+'''

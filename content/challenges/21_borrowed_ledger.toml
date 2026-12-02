@@ -1,0 +1,122 @@
+id = "borrowed_ledger"
+title = "The Borrowed Ledger"
+giver = "quill"
+mode = "test"
+
+intro = [
+  { who = "Clerk Quill", say = "You want to READ the records? Fine. But the ledger stays with me. You may borrow it. You may not take it." },
+  { who = "Clerk Quill", say = "My word-counting program keeps swallowing the ledger whole. After one count, it's gone! Dreadful." },
+  { who = "Ferrous", say = "The function takes ownership of the ledger. We need it to *borrow* the ledger instead." },
+]
+outro = [
+  { who = "Clerk Quill", say = "Counted, and returned to me intact. That is how borrowing is supposed to work." },
+  { who = "Clerk Quill", say = "Now, the stamping machine, on the other hand..." },
+]
+
+lesson = '''
+# References: borrowing without taking
+`&value` creates a **reference**. It lets a function look at a value without taking ownership. When the function returns, the borrow ends and the caller still owns the value.
+
+```rust
+fn length(s: &String) -> usize {
+    s.len()
+}
+
+let name = String::from("Quill");
+let n = length(&name);   // lend it
+println!("{name}");      // still ours
+```
+
+# `String` vs `&str`
+- `String`: an **owned**, growable string on the heap.
+- `&str`: a **borrowed view** of string data. It can point into a `String`, or at a literal like `"hello"` that's baked into the program.
+
+Prefer `&str` for parameters: it accepts both. A `&String` automatically converts to `&str` (this is called **deref coercion**), but a `"literal"` can never become a `&String`.
+
+```rust
+fn shout(s: &str) { }
+shout(&my_string);   // works
+shout("literal");    // works
+```
+
+# Useful `&str` methods
+`.split_whitespace()` iterates over words, `.lines()` iterates over lines, `.len()` gives the length in bytes, and `.count()` counts the items an iterator yields.
+'''
+
+task = '''
+- Change `count_words` so it **borrows** its text instead of taking ownership. It must work for both `&String` and string literals.
+- Implement `longest_entry(ledger)`: the length of the longest line in the ledger (0 if it's empty).
+
+The `main` function shows how the clerk uses them. It has to compile too!
+'''
+
+starter = '''
+fn count_words(text: String) -> usize {
+    text.split_whitespace().count()
+}
+
+// Length of the longest line (use .lines() and .len()).
+fn longest_entry(ledger: &str) -> usize {
+    todo!()
+}
+
+fn main() {
+    let ledger = String::from("rope tar sailcloth");
+    let words = count_words(ledger);
+    println!("{words} words in: {ledger}");
+}
+'''
+
+tests = '''
+    #[test]
+    fn ledger_is_still_ours() {
+        let ledger = String::from("rope tar sailcloth");
+        assert_eq!(count_words(&ledger), 3);
+        assert_eq!(ledger, "rope tar sailcloth", "the ledger must be unchanged");
+    }
+
+    #[test]
+    fn works_on_literals() {
+        assert_eq!(count_words("one two"), 2);
+        assert_eq!(count_words(""), 0);
+    }
+
+    #[test]
+    fn finds_the_longest_line() {
+        let ledger = String::from("rope\nsailcloth\ntar");
+        assert_eq!(longest_entry(&ledger), 9);
+    }
+
+    #[test]
+    fn empty_ledger() {
+        assert_eq!(longest_entry(""), 0);
+    }
+'''
+
+hints = [
+  '''First, the move error in `main`: pass `&ledger` instead of `ledger`, so it's lent rather than moved.''',
+  '''Then the signature: `fn count_words(text: &str) -> usize`. The body doesn't need to change at all!''',
+  '''`longest_entry`: `let mut longest = 0; for line in ledger.lines() { if line.len() > longest { longest = line.len(); } } longest`''',
+]
+
+solution = '''
+fn count_words(text: &str) -> usize {
+    text.split_whitespace().count()
+}
+
+fn longest_entry(ledger: &str) -> usize {
+    let mut longest = 0;
+    for line in ledger.lines() {
+        if line.len() > longest {
+            longest = line.len();
+        }
+    }
+    longest
+}
+
+fn main() {
+    let ledger = String::from("rope tar sailcloth");
+    let words = count_words(&ledger);
+    println!("{words} words in: {ledger}");
+}
+'''

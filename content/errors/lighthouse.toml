@@ -1,0 +1,5 @@
+# Ferrous's advice for errors that networking code makes likely (Chapter 9).
+
+
+[E0505]
+say = "You're moving a value away while something still borrows it. Often it's a `BufReader::new(&stream)` that's still in use when `stream` gets moved into a thread or another function. Finish using the borrow first, or give each side its own handle with `stream.try_clone()?`."

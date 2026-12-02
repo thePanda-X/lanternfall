@@ -1,0 +1,87 @@
+id = "moved_lantern"
+title = "Customs: The Brass Lantern"
+giver = "rook"
+mode = "stdout"
+
+intro = [
+  { who = "Bailiff Rook", say = "Customs check. You there, with the lantern. On this isle, every item has exactly ONE owner. Write me a program that declares it." },
+  { who = "Bailiff Rook", say = "You claim you still hold your lantern, AND that you've given one to the Warden. Prove both, or be detained." },
+  { who = "Ferrous", say = "Here it is: ownership, the big idea that makes Rust different. Read the lesson carefully. Everything after this builds on it." },
+]
+outro = [
+  { who = "Bailiff Rook", say = "Two lanterns, two owners. Correct. Proceed." },
+  { who = "Ferrous", say = "Cloning works, but it makes a whole copy. Next, we'll learn to *lend* things instead. Clerk Quill in the records hall will show us." },
+]
+
+lesson = '''
+# Ownership: the three rules
+1. Every value has exactly **one owner** (a variable).
+2. When the owner goes out of scope, the value is **dropped** (freed). No garbage collector needed.
+3. Assigning a value or passing it to a function **moves** it to the new owner. The old variable can't be used any more.
+
+```rust
+let a = String::from("lantern");
+let b = a;              // ownership moves from a to b
+println!("{a}");        // error[E0382]: borrow of moved value: `a`
+```
+
+In Python or JavaScript, `a` and `b` would point to the same object. In C++, this would silently copy. Rust does neither: exactly one variable owns the string at any time, so nothing can be freed twice.
+
+# Copy types
+Small fixed-size values like integers, `bool`, `char` and `f64` are `Copy`: assigning them duplicates the bits, and both variables stay usable. `String` owns memory on the heap, so it moves.
+
+# `.clone()`
+If you really want two independent copies, ask for one explicitly:
+
+```rust
+let b = a.clone();      // deep copy; a and b are both valid
+```
+
+Cloning costs memory and time, which is exactly why Rust makes you write it out.
+'''
+
+task = '''
+The compiler rejects this program. Fix it so it prints:
+
+```
+I still hold my brass lantern
+The Warden holds the brass lantern
+```
+
+Keep using the `lantern` and `gift` variables in the `println!`s.
+'''
+
+starter = '''
+fn main() {
+    let lantern = String::from("brass lantern");
+    let gift = lantern;
+
+    println!("I still hold my {lantern}");
+    println!("The Warden holds the {gift}");
+}
+'''
+
+expected_stdout = '''
+I still hold my brass lantern
+The Warden holds the brass lantern
+'''
+
+hints = [
+  '''Read the error: `value borrowed here after move`. The line `let gift = lantern;` moved the String out of `lantern`.''',
+  '''Give the Warden a copy instead: `let gift = lantern.clone();`''',
+]
+
+forbid = [
+  { pattern = "my brass lantern", why = "Print the `lantern` variable rather than typing its text. The point is to fix the ownership problem!" },
+  { pattern = "the brass lantern", why = "Print the `gift` variable rather than typing its text. The point is to fix the ownership problem!" },
+]
+
+solution = '''
+fn main() {
+    let lantern = String::from("brass lantern");
+    let gift = lantern.clone();
+
+    println!("I still hold my {lantern}");
+    println!("The Warden holds the {gift}");
+}
+'''

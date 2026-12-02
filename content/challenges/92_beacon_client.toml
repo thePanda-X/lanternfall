@@ -1,0 +1,458 @@
+id = "beacon_client"
+title = "The Beacon Client"
+giver = "brine"
+mode = "test"
+
+intro = [
+  { who = "Captain Brine", say = "Keeper! The whole fleet is anchored offshore. Every ship carries a beacon, and every beacon has gone deaf from the Static." },
+  { who = "Captain Brine", say = "You've built the listening end. Now write me the calling end. Dial the Lighthouse, send a REPORT, hear its answer, and say goodbye properly. Like a sailor." },
+  { who = "Ferrous", say = "The client side! Same TcpStream, opposite direction. And this time, a timeout: a beacon must never wait forever for a lighthouse that won't answer." },
+]
+outro = [
+  { who = "Captain Brine", say = "ACK! Did you hear that? My ship got an answer! First one since the storm." },
+  { who = "Captain Brine", say = "I'll send your code to every ship in the fleet. When that tower lights, we'll all be watching." },
+  { who = "Ferrous", say = "The causeway to the Keepers' Hall is lowering. Nobody has walked there since the night the Static came...", sound = "sfx_gate" },
+]
+
+lesson = '''
+# The calling end: `TcpStream::connect`
+```rust
+let mut stream = TcpStream::connect(addr)?;
+```
+
+`connect` takes anything that implements `ToSocketAddrs`: a `SocketAddr`, a `"127.0.0.1:7878"` string, or an `(ip, port)` tuple. The result is the same `TcpStream` type the server gets from `accept`. Once connected, both ends look the same.
+
+# Never wait forever
+By default, a read waits forever, in Rust just like everywhere else. If the other side goes quiet, your program freezes. When you talk to a server you don't control, set a timeout:
+
+```rust
+use std::time::Duration;
+stream.set_read_timeout(Some(Duration::from_secs(1)))?;
+```
+
+After that, a read that waits too long returns an `Err` (its kind is `WouldBlock` or `TimedOut`, depending on the OS) instead of hanging. Passing `None` means "wait forever" again.
+
+# `writeln!` works on sockets
+`write!` and `writeln!` work on anything that implements `Write`: files, `Vec<u8>` and sockets alike. They use your type's `Display`:
+
+```rust
+writeln!(stream, "{report}")?;   // "REPORT island=... wind=... tide=...\n"
+```
+
+# `read_line` and end-of-file
+```rust
+let mut reply = String::new();
+let n = reader.read_line(&mut reply)?;   // appends to `reply`, keeps the '\n'
+if n == 0 {
+    // 0 bytes: the other side hung up
+}
+```
+
+`read_line` (from `BufRead`) returns how many bytes it read. **0 means end-of-file.** Unlike `lines()`, it keeps the newline, so use `trim_end()`.
+
+# Making your own `io::Error`
+Errors are ordinary values, so you can make your own:
+
+```rust
+return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "the Lighthouse hung up"));
+```
+
+Where Java would `throw new EOFException()`, Rust just **returns** the error.
+
+# Replies are Lantern messages too
+The Lighthouse's `ACK 7` is a regular protocol line, so the parser from the Signal Tower works on the client side too: `reply.parse::<Message>()`.
+'''
+
+task = '''
+- `send_report(addr, report)`:
+  1. connect to `addr` and set a **1 second** read timeout
+  2. send `report` as one line (`Message` implements `Display`)
+  3. read the Lighthouse's one-line reply. If it hangs up without replying, return an `io::ErrorKind::UnexpectedEof` error.
+  4. send `QUIT`, then return the reply without its newline. An `ERR ...` reply is still a reply: return it as `Ok`.
+- `ack_number(reply)`: `"ACK 7"` gives `Some(7)`. Anything else gives `None`. Use the parser!
+
+The hidden checks play the Lighthouse, including one that never answers.
+'''
+
+starter = '''
+use std::io::{self, BufRead, BufReader, Write};
+use std::net::{SocketAddr, TcpStream};
+use std::time::Duration;
+
+// Call the Lighthouse at `addr`:
+//   1. connect, and set a read timeout of 1 second
+//   2. send `report` as one line (Message implements Display)
+//   3. read the Lighthouse's one-line reply
+//      (if it hangs up without replying, return an UnexpectedEof error)
+//   4. say "QUIT" and return the reply, without its newline
+fn send_report(addr: SocketAddr, report: &Message) -> io::Result<String> {
+    todo!()
+}
+
+// "ACK 7" -> Some(7). Anything else (an ERR, garbage) -> None.
+fn ack_number(reply: &str) -> Option<u32> {
+    todo!()
+}
+
+// ==================================================================
+// From the Signal Tower: the Lantern Protocol, already working.
+// You don't need to change anything below this line.
+// ==================================================================
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Tide {
+    High,
+    Low,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+enum Message {
+    Report { island: String, wind: u32, tide: Tide },
+    Ping,
+    Ack(u32),
+    Quit,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+enum ParseError {
+    Empty,
+    UnknownCommand(String),
+    MissingField(&'static str),
+    BadNumber(String),
+    BadTide(String),
+    UnknownField(String),
+}
+
+impl std::fmt::Display for ParseError {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        match self {
+            ParseError::Empty => write!(f, "empty line"),
+            ParseError::UnknownCommand(c) => write!(f, "unknown command {c}"),
+            ParseError::MissingField(k) => write!(f, "missing field {k}"),
+            ParseError::BadNumber(s) => write!(f, "bad number {s}"),
+            ParseError::BadTide(s) => write!(f, "bad tide {s}"),
+            ParseError::UnknownField(s) => write!(f, "unknown field {s}"),
+        }
+    }
+}
+
+impl std::str::FromStr for Tide {
+    type Err = ParseError;
+    fn from_str(s: &str) -> Result<Tide, ParseError> {
+        match s {
+            "HIGH" => Ok(Tide::High),
+            "LOW" => Ok(Tide::Low),
+            other => Err(ParseError::BadTide(other.to_string())),
+        }
+    }
+}
+
+impl std::fmt::Display for Tide {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        match self {
+            Tide::High => write!(f, "HIGH"),
+            Tide::Low => write!(f, "LOW"),
+        }
+    }
+}
+
+impl std::str::FromStr for Message {
+    type Err = ParseError;
+    fn from_str(line: &str) -> Result<Message, ParseError> {
+        let mut words = line.split_whitespace();
+        let command = words.next().ok_or(ParseError::Empty)?;
+        match command {
+            "PING" => Ok(Message::Ping),
+            "QUIT" => Ok(Message::Quit),
+            "ACK" => {
+                let n = words.next().ok_or(ParseError::MissingField("n"))?;
+                let n = n.parse().map_err(|_| ParseError::BadNumber(n.to_string()))?;
+                Ok(Message::Ack(n))
+            }
+            "REPORT" => {
+                let (mut island, mut wind, mut tide) = (None, None, None);
+                for field in words {
+                    match field.split_once('=') {
+                        Some(("island", v)) => island = Some(v.to_string()),
+                        Some(("wind", v)) => {
+                            wind = Some(v.parse().map_err(|_| ParseError::BadNumber(v.to_string()))?)
+                        }
+                        Some(("tide", v)) => tide = Some(v.parse()?),
+                        _ => return Err(ParseError::UnknownField(field.to_string())),
+                    }
+                }
+                Ok(Message::Report {
+                    island: island.ok_or(ParseError::MissingField("island"))?,
+                    wind: wind.ok_or(ParseError::MissingField("wind"))?,
+                    tide: tide.ok_or(ParseError::MissingField("tide"))?,
+                })
+            }
+            other => Err(ParseError::UnknownCommand(other.to_string())),
+        }
+    }
+}
+
+impl std::fmt::Display for Message {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        match self {
+            Message::Report { island, wind, tide } => {
+                write!(f, "REPORT island={island} wind={wind} tide={tide}")
+            }
+            Message::Ping => write!(f, "PING"),
+            Message::Ack(n) => write!(f, "ACK {n}"),
+            Message::Quit => write!(f, "QUIT"),
+        }
+    }
+}
+'''
+
+tests = '''
+    use std::io::{BufRead, BufReader, Write};
+    use std::net::{TcpListener, TcpStream};
+    use std::sync::mpsc::{self, Receiver};
+    use std::thread;
+    use std::time::{Duration, Instant};
+
+    // A pretend Lighthouse: reads one line, sends `answer` (None = hang up),
+    // then records whatever else the beacon says. Returns every line it heard.
+    fn fake_lighthouse(answer: Option<&'static str>) -> (std::net::SocketAddr, Receiver<Vec<String>>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let (tx, rx) = mpsc::channel();
+        thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            stream.set_read_timeout(Some(Duration::from_millis(1500))).unwrap();
+            let mut writer = stream.try_clone().unwrap();
+            let mut heard = Vec::new();
+            let mut reader = BufReader::new(stream);
+            let mut line = String::new();
+            if reader.read_line(&mut line).unwrap_or(0) > 0 {
+                heard.push(line.trim_end().to_string());
+            }
+            match answer {
+                Some(a) => {
+                    let _ = writer.write_all(format!("{a}\n").as_bytes());
+                }
+                None => {
+                    let _ = tx.send(heard);
+                    return;
+                }
+            }
+            loop {
+                line.clear();
+                match reader.read_line(&mut line) {
+                    Ok(n) if n > 0 => heard.push(line.trim_end().to_string()),
+                    _ => break,
+                }
+            }
+            let _ = tx.send(heard);
+        });
+        (addr, rx)
+    }
+
+    fn tidewater() -> Message {
+        Message::Report { island: "Tidewater".to_string(), wind: 12, tide: Tide::High }
+    }
+
+    #[test]
+    fn reads_an_ack_number() {
+        assert_eq!(ack_number("ACK 7"), Some(7));
+        assert_eq!(ack_number("ACK 4000000"), Some(4000000));
+        assert_eq!(ack_number("ACK seven"), None);
+        assert_eq!(ack_number("ERR bad tide SIDEWAYS"), None);
+        assert_eq!(ack_number("PING"), None);
+        assert_eq!(ack_number(""), None);
+    }
+
+    #[test]
+    fn reports_and_says_goodbye() {
+        let (addr, heard) = fake_lighthouse(Some("ACK 7"));
+        let reply = send_report(addr, &tidewater()).expect("send_report returned an error");
+        assert_eq!(reply, "ACK 7", "send_report should return the reply line without its newline");
+        let heard = heard.recv_timeout(Duration::from_millis(2000)).expect("the Lighthouse never finished listening");
+        assert!(!heard.is_empty(), "the Lighthouse heard nothing from the beacon");
+        assert_eq!(heard[0].parse::<Message>(), Ok(tidewater()), "the first line should be the report");
+        assert_eq!(heard.get(1).map(|s| s.as_str()), Some("QUIT"), "after the reply, say QUIT");
+        assert_eq!(heard.len(), 2, "exactly two lines: the report and QUIT");
+    }
+
+    #[test]
+    fn passes_errors_back() {
+        let (addr, _heard) = fake_lighthouse(Some("ERR bad tide SIDEWAYS"));
+        let report = Message::Report { island: "Hive".to_string(), wind: 3, tide: Tide::Low };
+        let reply = send_report(addr, &report).expect("an ERR reply is still a reply, not an io::Error");
+        assert_eq!(reply, "ERR bad tide SIDEWAYS");
+    }
+
+    #[test]
+    fn a_hang_up_is_an_error() {
+        let (addr, _heard) = fake_lighthouse(None);
+        let result = send_report(addr, &tidewater());
+        match result {
+            Err(e) => assert_eq!(e.kind(), std::io::ErrorKind::UnexpectedEof, "use io::ErrorKind::UnexpectedEof"),
+            Ok(reply) => panic!("the Lighthouse hung up without answering, but send_report returned Ok({reply:?})"),
+        }
+    }
+
+    #[test]
+    fn does_not_wait_forever() {
+        // This Lighthouse listens but never answers.
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            thread::sleep(Duration::from_millis(2500));
+            drop(stream);
+        });
+        let start = Instant::now();
+        let result = send_report(addr, &tidewater());
+        let waited = start.elapsed();
+        assert!(result.is_err(), "no reply came, so send_report should return the timeout error");
+        assert!(waited < Duration::from_millis(1800), "send_report waited {waited:?}: set a 1 second read timeout");
+    }
+'''
+
+hints = [
+  '''Start with `let mut stream = TcpStream::connect(addr)?;`, then `stream.set_read_timeout(Some(Duration::from_secs(1)))?;` and `writeln!(stream, "{report}")?;`.''',
+  '''For the reply: `let mut reader = BufReader::new(stream.try_clone()?);`, `let mut reply = String::new();`, then `if reader.read_line(&mut reply)? == 0 { return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "hung up")); }`.''',
+  '''Finish with `writeln!(stream, "QUIT")?;` and `Ok(reply.trim_end().to_string())`. For `ack_number`: `match reply.parse::<Message>() { Ok(Message::Ack(n)) => Some(n), _ => None }`.''',
+]
+
+solution = '''
+use std::io::{self, BufRead, BufReader, Write};
+use std::net::{SocketAddr, TcpStream};
+use std::time::Duration;
+
+fn send_report(addr: SocketAddr, report: &Message) -> io::Result<String> {
+    let mut stream = TcpStream::connect(addr)?;
+    stream.set_read_timeout(Some(Duration::from_secs(1)))?;
+    writeln!(stream, "{report}")?;
+
+    let mut reader = BufReader::new(stream.try_clone()?);
+    let mut reply = String::new();
+    if reader.read_line(&mut reply)? == 0 {
+        return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "the Lighthouse hung up"));
+    }
+
+    writeln!(stream, "QUIT")?;
+    Ok(reply.trim_end().to_string())
+}
+
+fn ack_number(reply: &str) -> Option<u32> {
+    match reply.parse::<Message>() {
+        Ok(Message::Ack(n)) => Some(n),
+        _ => None,
+    }
+}
+
+// ==================================================================
+// From the Signal Tower: the Lantern Protocol, already working.
+// You don't need to change anything below this line.
+// ==================================================================
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Tide {
+    High,
+    Low,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+enum Message {
+    Report { island: String, wind: u32, tide: Tide },
+    Ping,
+    Ack(u32),
+    Quit,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+enum ParseError {
+    Empty,
+    UnknownCommand(String),
+    MissingField(&'static str),
+    BadNumber(String),
+    BadTide(String),
+    UnknownField(String),
+}
+
+impl std::fmt::Display for ParseError {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        match self {
+            ParseError::Empty => write!(f, "empty line"),
+            ParseError::UnknownCommand(c) => write!(f, "unknown command {c}"),
+            ParseError::MissingField(k) => write!(f, "missing field {k}"),
+            ParseError::BadNumber(s) => write!(f, "bad number {s}"),
+            ParseError::BadTide(s) => write!(f, "bad tide {s}"),
+            ParseError::UnknownField(s) => write!(f, "unknown field {s}"),
+        }
+    }
+}
+
+impl std::str::FromStr for Tide {
+    type Err = ParseError;
+    fn from_str(s: &str) -> Result<Tide, ParseError> {
+        match s {
+            "HIGH" => Ok(Tide::High),
+            "LOW" => Ok(Tide::Low),
+            other => Err(ParseError::BadTide(other.to_string())),
+        }
+    }
+}
+
+impl std::fmt::Display for Tide {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        match self {
+            Tide::High => write!(f, "HIGH"),
+            Tide::Low => write!(f, "LOW"),
+        }
+    }
+}
+
+impl std::str::FromStr for Message {
+    type Err = ParseError;
+    fn from_str(line: &str) -> Result<Message, ParseError> {
+        let mut words = line.split_whitespace();
+        let command = words.next().ok_or(ParseError::Empty)?;
+        match command {
+            "PING" => Ok(Message::Ping),
+            "QUIT" => Ok(Message::Quit),
+            "ACK" => {
+                let n = words.next().ok_or(ParseError::MissingField("n"))?;
+                let n = n.parse().map_err(|_| ParseError::BadNumber(n.to_string()))?;
+                Ok(Message::Ack(n))
+            }
+            "REPORT" => {
+                let (mut island, mut wind, mut tide) = (None, None, None);
+                for field in words {
+                    match field.split_once('=') {
+                        Some(("island", v)) => island = Some(v.to_string()),
+                        Some(("wind", v)) => {
+                            wind = Some(v.parse().map_err(|_| ParseError::BadNumber(v.to_string()))?)
+                        }
+                        Some(("tide", v)) => tide = Some(v.parse()?),
+                        _ => return Err(ParseError::UnknownField(field.to_string())),
+                    }
+                }
+                Ok(Message::Report {
+                    island: island.ok_or(ParseError::MissingField("island"))?,
+                    wind: wind.ok_or(ParseError::MissingField("wind"))?,
+                    tide: tide.ok_or(ParseError::MissingField("tide"))?,
+                })
+            }
+            other => Err(ParseError::UnknownCommand(other.to_string())),
+        }
+    }
+}
+
+impl std::fmt::Display for Message {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        match self {
+            Message::Report { island, wind, tide } => {
+                write!(f, "REPORT island={island} wind={wind} tide={tide}")
+            }
+            Message::Ping => write!(f, "PING"),
+            Message::Ack(n) => write!(f, "ACK {n}"),
+            Message::Quit => write!(f, "QUIT"),
+        }
+    }
+}
+'''

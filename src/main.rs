@@ -1,0 +1,1107 @@
+//! Lanternfall: a pixel-art adventure that teaches Rust.
+
+mod assets;
+mod audio;
+mod coding;
+mod credits;
+mod codex;
+mod content;
+mod dialogue;
+mod editor;
+mod highlight;
+mod input;
+mod pause;
+mod runner;
+mod save;
+mod sprites;
+mod ui;
+mod unlock;
+mod world;
+
+use coding::{CodingEvent, CodingScreen};
+use codex::Codex;
+use content::{ChallengeDef, Content, IslandDef, Line, NpcDef};
+use dialogue::{After, Dialogue, Speaker};
+use pause::{PauseEvent, PauseMenu};
+use input::Input;
+use macroquad::prelude::*;
+use save::Progress;
+use sprites::{Dir, SpriteKind, SpriteParams};
+use std::collections::VecDeque;
+use std::sync::{Arc, Mutex};
+use ui::{UI_FONT, pal};
+use world::{Map, TILE, Tile};
+
+/// Internal (pixel-art) resolution of the world view.
+const VW: f32 = 320.0;
+const VH: f32 = 180.0;
+const WALK_SPEED: f32 = 72.0;
+const FOLLOW_GAP: f32 = 18.0;
+/// Pixels walked between footstep sounds.
+const STEP_EVERY: f32 = 14.0;
+
+fn window_conf() -> Conf {
+    Conf {
+        window_title: "Lanternfall".to_owned(),
+        window_width: 1280,
+        window_height: 720,
+        high_dpi: false,
+        window_resizable: true,
+        ..Default::default()
+    }
+}
+
+struct Actor {
+    pos: Vec2,
+    facing: Dir,
+    moving: bool,
+    anim: f32,
+}
+
+impl Actor {
+    fn new(pos: Vec2) -> Self {
+        Actor { pos, facing: Dir::Down, moving: false, anim: 0.0 }
+    }
+}
+
+struct Npc {
+    def: NpcDef,
+    pos: Vec2,
+    tint: Option<Color>,
+}
+
+struct IslandState {
+    def: IslandDef,
+    map: Map,
+    npcs: Vec<Npc>,
+    beacon: Option<(i32, i32)>,
+}
+
+fn tile_center(tx: i32, ty: i32) -> Vec2 {
+    vec2(tx as f32 * TILE + TILE / 2.0, ty as f32 * TILE + TILE - 2.0)
+}
+
+impl IslandState {
+    fn new(def: &IslandDef) -> Self {
+        let map = Map::parse(&def.map);
+        let npcs = def
+            .npcs
+            .iter()
+            .map(|n| Npc {
+                def: n.clone(),
+                pos: tile_center(n.pos[0], n.pos[1]),
+                tint: n.tint.as_deref().and_then(sprites::parse_hex),
+            })
+            .collect();
+        let beacon = map.find(Tile::Beacon);
+        IslandState { def: def.clone(), map, npcs, beacon }
+    }
+}
+
+enum Mode {
+    Title,
+    Explore,
+    Dialogue(Dialogue),
+    Coding(CodingScreen),
+    Codex(Codex),
+    Pause(PauseMenu),
+    Unlock(unlock::UnlockCard, After),
+    Credits(credits::Credits),
+}
+
+struct Transition {
+    t: f32,
+    to: String,
+    text: String,
+    switched: bool,
+}
+
+const TRANSITION_TIME: f32 = 2.4;
+
+struct Game {
+    content: Content,
+    progress: Progress,
+    island: IslandState,
+    player: Actor,
+    ferrous: Actor,
+    trail: VecDeque<Vec2>,
+    mode: Mode,
+    input: Input,
+    rt: RenderTarget,
+    transition: Option<Transition>,
+    toast: Option<(String, f64)>,
+    toolchain: Arc<Mutex<Option<Result<String, String>>>>,
+    /// Whether the challenge currently open was already solved when opened.
+    opened_done: bool,
+    /// Distance walked since the last footstep sound.
+    step_dist: f32,
+    time: f32,
+}
+
+impl Game {
+    fn new(content: Content) -> Self {
+        let rt = render_target(VW as u32, VH as u32);
+        rt.texture.set_filter(FilterMode::Nearest);
+        let toolchain = Arc::new(Mutex::new(None));
+        let tc = toolchain.clone();
+        std::thread::spawn(move || {
+            let v = runner::toolchain_version();
+            *tc.lock().unwrap() = Some(v);
+        });
+        let first = content.first_island().clone();
+        let island = IslandState::new(&first);
+        let spawn = tile_center(first.spawn[0], first.spawn[1]);
+        Game {
+            progress: Progress {
+                island: first.id.clone(),
+                settings: Progress::load().map(|p| p.settings).unwrap_or_default(),
+                ..Default::default()
+            },
+            island,
+            player: Actor::new(spawn),
+            ferrous: Actor::new(spawn + vec2(-14.0, 0.0)),
+            trail: VecDeque::new(),
+            mode: Mode::Title,
+            input: Input::new(),
+            rt,
+            transition: None,
+            toast: None,
+            toolchain,
+            opened_done: false,
+            step_dist: 0.0,
+            time: 0.0,
+            content,
+        }
+    }
+
+    // ----- state helpers ---------------------------------------------------------
+
+    fn new_game(&mut self) {
+        // Editor preferences (vim, switched-off upgrades) survive a new game.
+        let settings = Progress::load().map(|p| p.settings).unwrap_or_default();
+        save::wipe();
+        let first = self.content.first_island().id.clone();
+        self.progress = Progress { island: first.clone(), settings, ..Default::default() };
+        self.load_island(&first);
+    }
+
+    fn continue_game(&mut self) {
+        match Progress::load() {
+            Some(p) if self.content.island(&p.island).is_some() => {
+                let island = p.island.clone();
+                self.progress = p;
+                self.load_island(&island);
+            }
+            _ => self.new_game(),
+        }
+    }
+
+    fn load_island(&mut self, id: &str) {
+        let def = self.content.island(id).unwrap_or(self.content.first_island()).clone();
+        self.island = IslandState::new(&def);
+        let spawn = tile_center(def.spawn[0], def.spawn[1]);
+        self.player = Actor::new(spawn);
+        self.ferrous = Actor::new(self.ferrous_spot(spawn));
+        self.trail.clear();
+        self.progress.island = def.id.clone();
+        self.progress.save();
+        self.mode = Mode::Explore;
+        let key = format!("island:{}", def.id);
+        if !self.progress.seen.contains(&key) {
+            self.progress.seen.insert(key);
+            self.progress.save();
+            self.start_dialogue(def.intro.clone(), After::Nothing);
+        }
+    }
+
+    /// A walkable spot next to `p` for Ferrous to stand on.
+    fn ferrous_spot(&self, p: Vec2) -> Vec2 {
+        [vec2(-14.0, 0.0), vec2(14.0, 0.0), vec2(0.0, 14.0), vec2(0.0, -14.0)]
+            .into_iter()
+            .map(|o| p + o)
+            .find(|q| self.walkable_at(*q))
+            .unwrap_or(p)
+    }
+
+    fn walkable_at(&self, q: Vec2) -> bool {
+        let open = |g: u8| self.gate_open(g);
+        !self.island.map.solid((q.x / TILE).floor() as i32, (q.y / TILE).floor() as i32, &open)
+    }
+
+    /// Whether an NPC is on the island right now (`appears_after` / `leaves_after`).
+    fn npc_present(&self, n: &Npc) -> bool {
+        n.def.appears_after.as_ref().is_none_or(|c| self.progress.is_done(c))
+            && n.def.leaves_after.as_ref().is_none_or(|c| !self.progress.is_done(c))
+    }
+
+    fn gate_open(&self, g: u8) -> bool {
+        self.island.def.gates.get(&g.to_string()).is_some_and(|cid| self.progress.is_done(cid))
+    }
+
+    fn island_complete(&self) -> bool {
+        self.island.def.challenges.iter().all(|c| self.progress.is_done(c))
+    }
+
+    fn next_challenge(&self) -> Option<ChallengeDef> {
+        self.island
+            .def
+            .challenges
+            .iter()
+            .find(|c| !self.progress.is_done(c))
+            .and_then(|c| self.content.challenges.get(c))
+            .cloned()
+    }
+
+    fn speaker_name(&self, id: &str) -> String {
+        if id == "ferrous" {
+            return "Ferrous".into();
+        }
+        self.island.npcs.iter().find(|n| n.def.id == id).map(|n| n.def.name.clone()).unwrap_or_else(|| id.into())
+    }
+
+    fn start_dialogue(&mut self, lines: Vec<Line>, after: After) {
+        if lines.is_empty() {
+            self.mode = Mode::Explore;
+            self.handle_after(after);
+            return;
+        }
+        let cast: Vec<(String, SpriteKind, Option<Color>, Option<String>)> = self
+            .island
+            .npcs
+            .iter()
+            .map(|n| (n.def.name.clone(), n.def.sprite, n.tint, n.def.voice_name()))
+            .chain([
+                ("Ferrous".to_string(), SpriteKind::Crab, None, Some("voice_ferrous".to_string())),
+                ("You".to_string(), SpriteKind::Keeper, None, Some("voice_keeper".to_string())),
+            ])
+            .collect();
+        let speaker = move |who: &str| match cast.iter().find(|(n, ..)| n == who) {
+            Some((_, k, t, v)) => Speaker {
+                portrait: Some((*k, *t)),
+                voice: v.clone(),
+                entrance: (*k == SpriteKind::Static).then(|| "sfx_static".to_string()),
+            },
+            None => Speaker { portrait: None, voice: None, entrance: None },
+        };
+        let cps = self.progress.settings.chars_per_sec();
+        self.mode = Mode::Dialogue(Dialogue::new(lines, after, &speaker, cps));
+    }
+
+    fn handle_after(&mut self, after: After) {
+        match after {
+            After::Nothing => {}
+            After::OpenChallenge(id) => {
+                if let Some(def) = self.content.challenges.get(&id) {
+                    self.opened_done = self.progress.is_done(&id);
+                    self.mode = Mode::Coding(CodingScreen::open(def, &self.content, &mut self.progress));
+                }
+            }
+            After::Sail(to) => {
+                audio::play("sfx_sail");
+                let name = self.content.island(&to).map(|i| i.name.clone()).unwrap_or_default();
+                self.transition = Some(Transition { t: 0.0, to, text: format!("Sailing to {name}..."), switched: false });
+            }
+            After::Unlock(ids, next) => {
+                let items: Vec<_> = ids.iter().filter_map(|id| self.content.upgrades.iter().find(|u| &u.id == id).cloned()).collect();
+                self.mode = Mode::Unlock(unlock::UnlockCard::new(items), *next);
+            }
+            After::IslandComplete => {
+                audio::play("sfx_beacon");
+                self.toast = Some((format!("The beacon of {} burns again!", self.island.def.name), get_time()));
+                let lines = self.island.def.complete.clone();
+                let next = if self.island.def.finale { After::Credits } else { After::Nothing };
+                self.start_dialogue(lines, next);
+            }
+            After::Credits => {
+                let names = self.content.islands.iter().map(|i| i.name.clone()).collect();
+                self.mode = Mode::Credits(credits::Credits::new(self.content.credits.clone(), names));
+            }
+        }
+    }
+
+    fn line(who: &str, say: impl Into<String>) -> Line {
+        Line { who: who.into(), say: say.into(), sound: None }
+    }
+
+    // ----- exploring -------------------------------------------------------------
+
+    fn blocked(&self, p: Vec2) -> bool {
+        let hw = 4.0;
+        let corners = [vec2(p.x - hw, p.y - 5.0), vec2(p.x + hw, p.y - 5.0), vec2(p.x - hw, p.y - 0.5), vec2(p.x + hw, p.y - 0.5)];
+        let open = |g: u8| self.gate_open(g);
+        for c in corners {
+            let (tx, ty) = ((c.x / TILE).floor() as i32, (c.y / TILE).floor() as i32);
+            if self.island.map.solid(tx, ty, &open) {
+                return true;
+            }
+        }
+        self.island.npcs.iter().filter(|n| self.npc_present(n)).any(|n| {
+            n.def.sprite != SpriteKind::Boat && (p.x - n.pos.x).abs() < 9.0 && p.y > n.pos.y - 7.0 && p.y < n.pos.y + 4.0
+        })
+    }
+
+    /// The entity the player would talk to right now: (id, name).
+    fn interact_target(&self) -> Option<(String, String)> {
+        let probe = self.player.pos + self.player.facing.vec() * 10.0 - vec2(0.0, 4.0);
+        let mut best: Option<(f32, String, String)> = None;
+        let mut consider = |id: &str, name: &str, pos: Vec2, reach: f32| {
+            let d = probe.distance(pos - vec2(0.0, 5.0));
+            if d < reach && best.as_ref().is_none_or(|b| d < b.0) {
+                best = Some((d, id.to_string(), name.to_string()));
+            }
+        };
+        consider("ferrous", "Ferrous", self.ferrous.pos, 16.0);
+        for n in self.island.npcs.iter().filter(|n| self.npc_present(n)) {
+            let reach = if n.def.sprite == SpriteKind::Boat { 26.0 } else { 17.0 };
+            consider(&n.def.id, &n.def.name, n.pos, reach);
+        }
+        best.map(|(_, id, name)| (id, name))
+    }
+
+    fn interact(&mut self, id: &str) {
+        audio::play("ui_talk");
+        let npc = self.island.npcs.iter().find(|n| n.def.id == id).map(|n| n.def.clone());
+
+        if npc.as_ref().and_then(|n| n.action.as_deref()) == Some("sail") {
+            let lines;
+            let mut after = After::Nothing;
+            if self.island_complete() {
+                if let Some(next) = self.island.def.next.clone() {
+                    let name = self.content.island(&next).map(|i| i.name.clone()).unwrap_or_default();
+                    lines = vec![Self::line("Ferrous", format!("All aboard! Next stop: {name}."))];
+                    after = After::Sail(next);
+                } else {
+                    lines = vec![
+                        Self::line("Ferrous", "Every beacon in the archipelago is lit, Keeper. There's nowhere left on the charts..."),
+                        Self::line("Ferrous", "...so I suppose we'll have to draw new ones. Together."),
+                        Self::line("Ferrous", "(Thank you for playing Lanternfall! Your codex holds every lesson -- press C to revisit them.)"),
+                    ];
+                }
+            } else {
+                lines = vec![Self::line(
+                    "Ferrous",
+                    "We can't leave until this island's beacon is lit. Folks need to see that someone is coming.",
+                )];
+            }
+            self.start_dialogue(lines, after);
+            return;
+        }
+
+        if let Some(c) = self.next_challenge() {
+            if c.giver == id {
+                let key = format!("intro:{}", c.id);
+                let lines = if self.progress.seen.contains(&key) || c.intro.is_empty() {
+                    vec![Self::line(&self.speaker_name(id), format!("Ready to get back to \"{}\"?", c.title))]
+                } else {
+                    self.progress.seen.insert(key);
+                    c.intro.clone()
+                };
+                self.start_dialogue(lines, After::OpenChallenge(c.id.clone()));
+                return;
+            }
+        }
+
+        if id == "ferrous" {
+            let say = if self.island_complete() && self.island.def.next.is_none() {
+                "Every light in the archipelago is talking again. Take your time, Keeper -- the codex (C) remembers every lesson.".to_string()
+            } else if self.island_complete() {
+                "The beacon burns! Let's find the boat and move on.".to_string()
+            } else if let Some(c) = self.next_challenge() {
+                format!("Our next job is with {}. Look for the \"!\" above their head.", self.speaker_name(&c.giver))
+            } else {
+                "*happy clicking*".to_string()
+            };
+            self.start_dialogue(vec![Self::line("Ferrous", say)], After::Nothing);
+            return;
+        }
+
+        if let Some(n) = npc {
+            let theirs: Vec<&String> = self
+                .island
+                .def
+                .challenges
+                .iter()
+                .filter(|c| self.content.challenges.get(*c).is_some_and(|d| d.giver == n.id))
+                .collect();
+            // NPCs without challenges of their own (signs, bystanders) switch to their
+            // `done` lines once the whole island is complete.
+            let all_done =
+                if theirs.is_empty() { self.island_complete() } else { theirs.iter().all(|c| self.progress.is_done(c)) };
+            let lines = if all_done && !n.done.is_empty() {
+                n.done.clone()
+            } else if !n.idle.is_empty() {
+                n.idle.clone()
+            } else {
+                vec![Self::line(&n.name, "...")]
+            };
+            self.start_dialogue(lines, After::Nothing);
+        }
+    }
+
+    fn update_explore(&mut self, dt: f32) {
+        let mut dir = Vec2::ZERO;
+        if is_key_down(KeyCode::W) || is_key_down(KeyCode::Up) {
+            dir.y -= 1.0;
+        }
+        if is_key_down(KeyCode::S) || is_key_down(KeyCode::Down) {
+            dir.y += 1.0;
+        }
+        if is_key_down(KeyCode::A) || is_key_down(KeyCode::Left) {
+            dir.x -= 1.0;
+        }
+        if is_key_down(KeyCode::D) || is_key_down(KeyCode::Right) {
+            dir.x += 1.0;
+        }
+        self.player.moving = dir != Vec2::ZERO;
+        if self.player.moving {
+            let dir = dir.normalize();
+            self.player.facing = if dir.x.abs() > dir.y.abs() {
+                if dir.x > 0.0 { Dir::Right } else { Dir::Left }
+            } else if dir.y > 0.0 {
+                Dir::Down
+            } else {
+                Dir::Up
+            };
+            let step = dir * WALK_SPEED * dt.min(0.05);
+            let old = self.player.pos;
+            let nx = self.player.pos + vec2(step.x, 0.0);
+            if !self.blocked(nx) {
+                self.player.pos = nx;
+            }
+            let ny = self.player.pos + vec2(0.0, step.y);
+            if !self.blocked(ny) {
+                self.player.pos = ny;
+            }
+            if self.player.pos != old {
+                self.trail.push_back(self.player.pos);
+                if self.trail.len() > 400 {
+                    self.trail.pop_front();
+                }
+            }
+            self.player.anim += dt;
+            self.step_dist += WALK_SPEED * dt;
+            if self.step_dist >= STEP_EVERY {
+                self.step_dist -= STEP_EVERY;
+                if let Some(snd) = self.step_sound() {
+                    audio::play(snd);
+                }
+            }
+        }
+
+        // Ferrous follows along the player's trail.
+        let mut target = None;
+        let mut acc = 0.0;
+        let mut prev = self.player.pos;
+        for p in self.trail.iter().rev() {
+            acc += prev.distance(*p);
+            prev = *p;
+            if acc >= FOLLOW_GAP {
+                target = Some(*p);
+                break;
+            }
+        }
+        // Never cut across water: if the straight line to the target is blocked, hop to it.
+        if let Some(t) = target {
+            let mid = (self.ferrous.pos + t) / 2.0;
+            if !self.walkable_at(self.ferrous.pos) || !self.walkable_at(mid) {
+                self.ferrous.pos = t;
+            }
+        }
+        let f = &mut self.ferrous;
+        f.moving = false;
+        if let Some(t) = target {
+            let to = t - f.pos;
+            let d = to.length();
+            if d > 1.0 {
+                let speed = WALK_SPEED * if d > 30.0 { 1.6 } else { 1.05 };
+                f.pos += to / d * (speed * dt.min(0.05)).min(d);
+                f.moving = true;
+                f.facing = if to.x.abs() > to.y.abs() {
+                    if to.x > 0.0 { Dir::Right } else { Dir::Left }
+                } else if to.y > 0.0 {
+                    Dir::Down
+                } else {
+                    Dir::Up
+                };
+                f.anim += dt;
+            }
+        }
+
+        if is_key_pressed(KeyCode::E) || is_key_pressed(KeyCode::Space) || is_key_pressed(KeyCode::Enter) {
+            if let Some((id, _)) = self.interact_target() {
+                self.interact(&id);
+                return;
+            }
+        }
+        if is_key_pressed(KeyCode::C) || is_key_pressed(KeyCode::Tab) {
+            self.mode = Mode::Codex(Codex::new());
+            return;
+        }
+        if is_key_pressed(KeyCode::Escape) {
+            audio::play("ui_pause");
+            self.mode = Mode::Pause(PauseMenu::new());
+        }
+    }
+
+    // ----- main update -----------------------------------------------------------
+
+    fn frame(&mut self) {
+        let dt = get_frame_time();
+        self.time += dt;
+        let input = self.input.poll();
+
+        // Sailing transition drives itself.
+        if let Some(tr) = self.transition.as_mut() {
+            tr.t += dt;
+            if tr.t >= TRANSITION_TIME / 2.0 && !tr.switched {
+                tr.switched = true;
+                let to = tr.to.clone();
+                self.load_island(&to);
+            }
+            if self.transition.as_ref().is_some_and(|t| t.t >= TRANSITION_TIME) {
+                self.transition = None;
+            }
+        }
+
+        self.update_music();
+
+        let mode = std::mem::replace(&mut self.mode, Mode::Explore);
+        self.mode = match mode {
+            Mode::Title => {
+                self.draw_title();
+                // continue_game/new_game set self.mode themselves.
+                if is_key_pressed(KeyCode::Enter) || is_key_pressed(KeyCode::Space) {
+                    if Progress::exists() { self.continue_game() } else { self.new_game() }
+                    return;
+                }
+                if is_key_pressed(KeyCode::N) && Progress::exists() {
+                    self.new_game();
+                    return;
+                }
+                Mode::Title
+            }
+            Mode::Explore => {
+                if self.transition.is_none() {
+                    self.update_explore(dt);
+                }
+                self.draw_world();
+                if !matches!(self.mode, Mode::Explore) {
+                    // update_explore switched modes (dialogue, codex, title).
+                    return;
+                }
+                Mode::Explore
+            }
+            Mode::Dialogue(d) if self.transition.is_some() => {
+                // Hold the conversation until the screen has faded back in.
+                self.draw_world();
+                Mode::Dialogue(d)
+            }
+            Mode::Dialogue(mut d) => {
+                let advance = is_key_pressed(KeyCode::E) || is_key_pressed(KeyCode::Space) || is_key_pressed(KeyCode::Enter)
+                    || is_mouse_button_pressed(MouseButton::Left);
+                let finished = d.update(advance);
+                self.draw_world();
+                if finished {
+                    let after = d.after.clone();
+                    self.mode = Mode::Explore;
+                    self.handle_after(after);
+                    return;
+                }
+                d.draw();
+                Mode::Dialogue(d)
+            }
+            Mode::Coding(mut c) => match c.frame(&input, &self.content, &mut self.progress) {
+                CodingEvent::None => Mode::Coding(c),
+                CodingEvent::Close { solved } => {
+                    let newly = solved && !self.opened_done;
+                    let def = self.content.challenges.get(&c.id).cloned();
+                    self.mode = Mode::Explore;
+                    if newly {
+                        if let Some(def) = def {
+                            self.progress.completed.insert(def.id.clone());
+                            self.progress.save();
+                            let after = if self.island_complete() { After::IslandComplete } else { After::Nothing };
+                            let mut lines = def.outro.clone();
+                            // A bridge opening creaks as the outro starts.
+                            if self.island.def.gates.values().any(|c| *c == def.id) {
+                                if let Some(first) = lines.first_mut() {
+                                    first.sound.get_or_insert_with(|| "sfx_gate".into());
+                                }
+                            }
+                            let toast = format!("Solved: {}", def.title);
+                            let mut after = after;
+                            let unlocked: Vec<String> =
+                                self.content.upgrades.iter().filter(|u| u.after == def.id).map(|u| u.id.clone()).collect();
+                            for u in self.content.upgrades.iter().filter(|u| u.after == def.id) {
+                                let mut extra = u.lines.clone();
+                                if let Some(first) = extra.first_mut() {
+                                    first.sound.get_or_insert_with(|| "sfx_upgrade".into());
+                                }
+                                lines.extend(extra);
+                            }
+                            if !unlocked.is_empty() {
+                                // The story lines, then the "new item unlocked" card.
+                                after = After::Unlock(unlocked, Box::new(after));
+                            }
+                            self.toast = Some((toast, get_time()));
+                            self.start_dialogue(lines, after);
+                        }
+                    }
+                    return;
+                }
+            },
+            Mode::Codex(mut cx) => {
+                if cx.frame(&self.content, &self.progress) {
+                    Mode::Explore
+                } else {
+                    Mode::Codex(cx)
+                }
+            }
+            Mode::Unlock(mut card, next) => {
+                self.draw_world();
+                let pressed = is_key_pressed(KeyCode::E)
+                    || is_key_pressed(KeyCode::Enter)
+                    || is_key_pressed(KeyCode::Space)
+                    || is_mouse_button_pressed(MouseButton::Left);
+                if card.frame(pressed) {
+                    self.mode = Mode::Explore;
+                    self.handle_after(next);
+                    return;
+                }
+                Mode::Unlock(card, next)
+            }
+            Mode::Credits(mut cr) => {
+                let pressed = is_key_pressed(KeyCode::E)
+                    || is_key_pressed(KeyCode::Enter)
+                    || is_key_pressed(KeyCode::Space)
+                    || is_key_pressed(KeyCode::Escape)
+                    || is_mouse_button_pressed(MouseButton::Left);
+                if cr.frame(pressed) {
+                    self.toast = Some(("The boat is ready to sail to Dawn Harbor.".to_string(), get_time()));
+                    Mode::Explore
+                } else {
+                    Mode::Credits(cr)
+                }
+            }
+            Mode::Pause(mut pm) => {
+                self.draw_world();
+                match pm.frame(&input, &self.content, &mut self.progress) {
+                    PauseEvent::None => Mode::Pause(pm),
+                    PauseEvent::Resume => Mode::Explore,
+                    PauseEvent::Codex => Mode::Codex(Codex::new()),
+                    PauseEvent::Title => {
+                        self.progress.save();
+                        Mode::Title
+                    }
+                    PauseEvent::SettingsChanged => {
+                        self.progress.save();
+                        audio::set_settings(&self.progress.settings);
+                        Mode::Pause(pm)
+                    }
+                }
+            }
+        };
+    }
+
+    /// Music and ambience follow the current screen.
+    fn update_music(&self) {
+        audio::set_ducked(matches!(self.mode, Mode::Dialogue(_)));
+        audio::update(get_frame_time());
+        let (music, amb) = match self.mode {
+            Mode::Title => ("music_title", Some("amb_waves")),
+            Mode::Coding(_) => ("music_workshop", None),
+            Mode::Credits(_) => ("music_credits", Some("amb_waves")),
+            _ => (self.island.def.music.as_deref().unwrap_or("music_island"), Some("amb_waves")),
+        };
+        audio::set_music(Some(music));
+        audio::set_ambience(amb);
+    }
+
+    /// Footstep sound for the ground under the player's feet.
+    fn step_sound(&self) -> Option<&'static str> {
+        let p = self.player.pos;
+        let tile = self.island.map.get((p.x / TILE).floor() as i32, ((p.y - 1.0) / TILE).floor() as i32);
+        Some(match tile {
+            world::Tile::Sand | world::Tile::Wreck => "step_sand",
+            world::Tile::Path => "step_path",
+            world::Tile::Stone => "step_stone",
+            world::Tile::Dock | world::Tile::Gate(_) => "step_wood",
+            world::Tile::Water => return None,
+            _ => "step_grass",
+        })
+    }
+
+    // ----- drawing ---------------------------------------------------------------
+
+    /// Scale and center the low-res render target on screen.
+    fn present_rt(&self) {
+        let sw = screen_width();
+        let sh = screen_height();
+        let scale = (sw / VW).min(sh / VH);
+        let scale = if scale >= 1.0 { scale.floor().max(1.0) } else { scale };
+        // Fill the window when integer scaling would leave big borders.
+        let scale = if sw - VW * scale > VW * 0.5 || sh - VH * scale > VH * 0.5 { (sw / VW).min(sh / VH) } else { scale };
+        let w = VW * scale;
+        let h = VH * scale;
+        clear_background(BLACK);
+        draw_texture_ex(
+            &self.rt.texture,
+            ((sw - w) / 2.0).floor(),
+            ((sh - h) / 2.0).floor(),
+            WHITE,
+            DrawTextureParams { dest_size: Some(vec2(w, h)), flip_y: true, ..Default::default() },
+        );
+    }
+
+    fn world_camera(&self, center: Vec2) -> (Camera2D, Rect) {
+        let size = self.island.map.pixel_size();
+        let cx = if size.x <= VW { size.x / 2.0 } else { center.x.clamp(VW / 2.0, size.x - VW / 2.0) };
+        let cy = if size.y <= VH { size.y / 2.0 } else { center.y.clamp(VH / 2.0, size.y - VH / 2.0) };
+        let view = Rect::new((cx - VW / 2.0).round(), (cy - VH / 2.0).round(), VW, VH);
+        let mut cam = Camera2D::from_display_rect(view);
+        cam.render_target = Some(self.rt.clone());
+        (cam, view)
+    }
+
+    fn draw_world(&self) {
+        let (cam, view) = self.world_camera(self.player.pos - vec2(0.0, 8.0));
+        set_camera(&cam);
+        clear_background(Color::from_hex(0x234f78));
+        let open = |g: u8| self.gate_open(g);
+        world::draw_map(&self.island.map, view, self.time, &open);
+
+        // Y-sorted entities.
+        enum Ent<'a> {
+            Npc(&'a Npc),
+            Player,
+            Ferrous,
+            Beacon(i32, i32),
+            Tall(i32, i32),
+        }
+        let mut ents: Vec<(f32, Ent)> = Vec::new();
+        for n in self.island.npcs.iter().filter(|n| self.npc_present(n)) {
+            ents.push((n.pos.y, Ent::Npc(n)));
+        }
+        ents.push((self.player.pos.y, Ent::Player));
+        ents.push((self.ferrous.pos.y - 0.1, Ent::Ferrous));
+        if let Some((bx, by)) = self.island.beacon {
+            ents.push((by as f32 * TILE + TILE, Ent::Beacon(bx, by)));
+        }
+        for (y, tx, ty) in world::tall_tiles(&self.island.map, view) {
+            ents.push((y, Ent::Tall(tx, ty)));
+        }
+        ents.sort_by(|a, b| a.0.total_cmp(&b.0));
+
+        let next_giver = self.next_challenge().map(|c| c.giver);
+        let lit = self.island_complete();
+        for (_, e) in &ents {
+            match e {
+                Ent::Npc(n) => {
+                    let active = match n.def.sprite {
+                        SpriteKind::Gears => {
+                            let mine: Vec<&String> = self
+                                .island
+                                .def
+                                .challenges
+                                .iter()
+                                .filter(|c| self.content.challenges.get(*c).is_some_and(|d| d.giver == n.def.id))
+                                .collect();
+                            // Machines with their own challenge run once it's solved; decorative
+                            // ones start up when the island's beacon is lit.
+                            if mine.is_empty() { lit } else { mine.iter().all(|c| self.progress.is_done(c)) }
+                        }
+                        _ => false,
+                    };
+                    let facing = if (self.player.pos - n.pos).length() < 40.0 {
+                        let d = self.player.pos - n.pos;
+                        if d.x.abs() > d.y.abs() { if d.x > 0.0 { Dir::Right } else { Dir::Left } } else if d.y > 0.0 { Dir::Down } else { Dir::Up }
+                    } else {
+                        Dir::Down
+                    };
+                    let p = SpriteParams { facing, t: self.time, tint: n.tint, active, ..Default::default() };
+                    sprites::draw_sprite(n.def.sprite, n.pos.x, n.pos.y, &p);
+                }
+                Ent::Player => {
+                    let p = SpriteParams { facing: self.player.facing, moving: self.player.moving, t: self.player.anim, ..Default::default() };
+                    sprites::draw_sprite(SpriteKind::Keeper, self.player.pos.x.round(), self.player.pos.y.round(), &p);
+                }
+                Ent::Ferrous => {
+                    let p = SpriteParams { facing: self.ferrous.facing, moving: self.ferrous.moving, t: self.time, ..Default::default() };
+                    sprites::draw_sprite(SpriteKind::Crab, self.ferrous.pos.x.round(), self.ferrous.pos.y.round(), &p);
+                }
+                Ent::Beacon(bx, by) => {
+                    let sprite = self.island.def.beacon_sprite.as_deref().unwrap_or("beacon");
+                    world::draw_beacon(sprite, *bx, *by, lit, self.time)
+                }
+                Ent::Tall(tx, ty) => world::draw_tall(&self.island.map, *tx, *ty),
+            }
+        }
+
+        // Bubbles above whoever has work for us.
+        if let Some(g) = &next_giver {
+            if g == "ferrous" {
+                let h = sprites::height(SpriteKind::Crab) + 2.0;
+                sprites::alert_bubble(self.ferrous.pos.x.round(), self.ferrous.pos.y.round() - h, self.time);
+            } else if let Some(n) = self.island.npcs.iter().find(|n| &n.def.id == g) {
+                let h = sprites::height(n.def.sprite) + 2.0;
+                sprites::alert_bubble(n.pos.x.round(), n.pos.y.round() - h, self.time);
+            }
+        }
+        if lit {
+            if let Some(boat) = self.island.npcs.iter().find(|n| n.def.action.as_deref() == Some("sail")) {
+                if self.island.def.next.is_some() {
+                    let h = sprites::height(SpriteKind::Boat) + 2.0;
+                    sprites::alert_bubble(boat.pos.x.round() + 1.0, boat.pos.y.round() - h, self.time);
+                }
+            }
+        }
+
+        set_default_camera();
+        self.present_rt();
+        self.draw_hud();
+    }
+
+    fn draw_hud(&self) {
+        let sw = screen_width();
+        let sh = screen_height();
+        // Island name + progress.
+        let done = self.island.def.challenges.iter().filter(|c| self.progress.is_done(c)).count();
+        let total = self.island.def.challenges.len();
+        let r = Rect::new(12.0, 12.0, 340.0, 62.0);
+        ui::panel(r, Color::new(0.07, 0.08, 0.12, 0.95), pal::BORDER);
+        ui::text_at(&self.island.def.name, r.x + 12.0, r.y + 8.0, UI_FONT, pal::ACCENT);
+        ui::text_at(&self.island.def.chapter, r.x + 12.0, r.y + 32.0, UI_FONT, pal::DIM);
+        // Beacon pips.
+        for i in 0..total {
+            let x = r.x + r.w - 16.0 - (total - i) as f32 * 14.0;
+            let c = if i < done { pal::ACCENT } else { pal::FAINT };
+            draw_rectangle(x, r.y + 12.0, 10.0, 10.0, c);
+        }
+
+        if matches!(self.mode, Mode::Explore) && self.transition.is_none() {
+            if let Some((_, name)) = self.interact_target() {
+                let msg = format!("[E] Talk to {name}");
+                let w = ui::char_w(UI_FONT) * msg.len() as f32 + 28.0;
+                let pr = Rect::new((sw - w) / 2.0, sh - 64.0, w, 36.0);
+                ui::panel(pr, Color::new(0.07, 0.08, 0.12, 0.9), pal::ACCENT);
+                ui::text_centered(&msg, sw / 2.0, pr.y + 8.0, UI_FONT, pal::TEXT);
+            }
+            ui::text_at("WASD move   E talk   C codex   Esc menu", 14.0, sh - 28.0, UI_FONT, Color::new(1.0, 1.0, 1.0, 0.45));
+        }
+
+        if let Some((msg, at)) = &self.toast {
+            let age = get_time() - at;
+            if age < 4.0 {
+                let alpha = if age > 3.3 { ((4.0 - age) / 0.7) as f32 } else { 1.0 };
+                let w = ui::char_w(UI_FONT) * msg.len() as f32 + 40.0;
+                let pr = Rect::new((sw - w) / 2.0, 20.0, w, 40.0);
+                let mut fill = pal::ACCENT_DARK;
+                fill.a = alpha;
+                let mut border = pal::ACCENT;
+                border.a = alpha;
+                ui::panel(pr, fill, border);
+                let mut tc = pal::TEXT;
+                tc.a = alpha;
+                ui::text_centered(msg, sw / 2.0, pr.y + 10.0, UI_FONT, tc);
+            }
+        }
+
+        if let Some(tr) = &self.transition {
+            let half = TRANSITION_TIME / 2.0;
+            let a = if tr.t < half { (tr.t / 0.6).min(1.0) } else { ((TRANSITION_TIME - tr.t) / 0.6).min(1.0) };
+            draw_rectangle(0.0, 0.0, sw, sh, Color::new(0.02, 0.03, 0.06, a));
+            let mut c = pal::ACCENT;
+            c.a = a;
+            ui::text_centered(&tr.text, sw / 2.0, sh / 2.0 - 10.0, 32, c);
+        }
+    }
+
+    fn draw_title(&self) {
+        let t = self.time;
+        let mut cam = Camera2D::from_display_rect(Rect::new(0.0, 0.0, VW, VH));
+        cam.render_target = Some(self.rt.clone());
+        set_camera(&cam);
+        // Night sky.
+        for i in 0..18 {
+            let f = i as f32 / 18.0;
+            let c = Color::new(0.05 + f * 0.08, 0.07 + f * 0.1, 0.16 + f * 0.14, 1.0);
+            draw_rectangle(0.0, i as f32 * 6.0, VW, 6.0, c);
+        }
+        for i in 0..40u32 {
+            let x = ((i * 7919) % 320) as f32;
+            let y = ((i * 104_729) % 90) as f32;
+            let tw = ((t * 2.0 + i as f32).sin() * 0.5 + 0.5) * 0.8 + 0.2;
+            draw_rectangle(x, y, 1.0, 1.0, Color::new(1.0, 1.0, 0.9, tw));
+        }
+        // Sea.
+        draw_rectangle(0.0, 108.0, VW, 72.0, Color::from_hex(0x1b3c5e));
+        for i in 0..30 {
+            let y = 112.0 + (i % 10) as f32 * 7.0;
+            let x = ((i * 53) % 320) as f32 + (t * 6.0 + i as f32).sin() * 3.0;
+            draw_rectangle(x.round(), y, 6.0, 1.0, Color::from_hex(0x2f5f8a));
+        }
+        // Island + dark lighthouse.
+        draw_ellipse(240.0, 112.0, 60.0, 10.0, 0.0, Color::from_hex(0x18241c));
+        // Lantern flickers on and off: the network is down.
+        let flicker = ((t * 0.7).sin() > 0.85) as i32 as f32;
+        let a = assets::get();
+        if let Some(beacon) = a.sprite("beacon") {
+            // The real beacon art as a dusk silhouette.
+            let (bx, by) = (238.0, 108.0);
+            let col = if flicker > 0.0 { 1 } else { 0 };
+            beacon.draw_colored(col, 0, bx, by, 1.0, None, Color::new(0.3, 0.33, 0.48, 1.0));
+            let l = vec2(bx, by) - beacon.anchor + beacon.light.unwrap_or(vec2(8.0, 13.0));
+            if flicker > 0.0 {
+                draw_rectangle(l.x - 2.0, l.y - 2.0, 4.0, 4.0, Color::new(1.0, 0.85, 0.4, 0.85));
+                draw_circle(l.x, l.y, 12.0, Color::new(1.0, 0.85, 0.45, 0.15));
+            }
+        } else {
+            draw_rectangle(232.0, 56.0, 12.0, 40.0, Color::from_hex(0x2a2f3d));
+            draw_rectangle(230.0, 50.0, 16.0, 6.0, Color::from_hex(0x1f232e));
+            draw_rectangle(234.0, 44.0, 8.0, 6.0, Color::new(1.0, 0.85, 0.4, 0.15 + flicker * 0.7));
+            if flicker > 0.0 {
+                draw_circle(238.0, 47.0, 12.0, Color::new(1.0, 0.85, 0.45, 0.15));
+            }
+        }
+        // Distant dark beacons.
+        for (x, y) in [(40.0, 104.0), (110.0, 106.0), (300.0, 105.0)] {
+            draw_rectangle(x, y, 3.0, 6.0, Color::from_hex(0x2a2f3d));
+        }
+        // Little boat.
+        let bob = (t * 1.5).sin().round();
+        sprites::draw_sprite(SpriteKind::Boat, 90.0, 130.0 + bob, &SpriteParams { t, ..Default::default() });
+
+        set_default_camera();
+        self.present_rt();
+
+        let sw = screen_width();
+        let sh = screen_height();
+        ui::text_centered("LANTERNFALL", sw / 2.0 + 3.0, sh * 0.16 + 3.0, 72, Color::new(0.0, 0.0, 0.0, 0.6));
+        ui::text_centered("LANTERNFALL", sw / 2.0, sh * 0.16, 72, pal::ACCENT);
+        ui::text_centered("Relight the islands. Learn Rust.", sw / 2.0, sh * 0.16 + 76.0, 24, pal::TEXT);
+
+        let has_save = Progress::exists();
+        let blink = (get_time() * 1.6) as i64 % 2 == 0;
+        let main = if has_save { "[Enter] Continue" } else { "[Enter] Begin" };
+        if blink {
+            ui::text_centered(main, sw / 2.0, sh * 0.72, 28, pal::TEXT);
+        }
+        if has_save {
+            ui::text_centered("[N] New game (erases progress)", sw / 2.0, sh * 0.72 + 38.0, UI_FONT, pal::DIM);
+        }
+        let tc = self.toolchain.lock().unwrap().clone();
+        let (msg, color) = match tc {
+            None => ("Checking for the Rust forge...".to_string(), pal::DIM),
+            Some(Ok(v)) => (format!("Forge ready: {v}"), pal::OK),
+            Some(Err(_)) => ("Rust not found! Install it from rustup.rs to write code in the game.".to_string(), pal::ERR),
+        };
+        ui::text_centered(&msg, sw / 2.0, sh - 40.0, UI_FONT, color);
+    }
+}
+
+fn draw_fatal(msg: &str) {
+    clear_background(pal::BG);
+    ui::text_at("Lanternfall couldn't start", 30.0, 30.0, 32, pal::ERR);
+    let lines = ui::layout_rich(msg, ((screen_width() - 60.0) / ui::char_w(UI_FONT)) as usize, pal::TEXT);
+    ui::draw_rich(&lines, Rect::new(30.0, 80.0, screen_width() - 60.0, screen_height() - 100.0), 0.0, UI_FONT);
+}
+
+/// Debug hooks for automated screenshots. See DESIGN.md.
+struct Debug {
+    shot: Option<String>,
+    frames: u32,
+    wait_for_run: bool,
+}
+
+fn apply_debug_env(game: &mut Game) -> Debug {
+    let env = |k: &str| std::env::var(k).ok();
+    if env("LF_VIM").is_some() {
+        game.progress.settings.vim = true;
+    }
+    if let Some(done) = env("LF_DONE") {
+        for c in game.content.ordered_challenges() {
+            if done == "all" || done.split(',').any(|d| d.trim() == c.id) {
+                game.progress.completed.insert(c.id.clone());
+            }
+        }
+    }
+    let island = env("LF_ISLAND");
+    let scene = env("LF_SCENE").unwrap_or_default();
+    let mut wait_for_run = false;
+    if scene != "title" && (island.is_some() || !scene.is_empty()) {
+        let id = island.unwrap_or_else(|| game.content.first_island().id.clone());
+        // Skip intros unless explicitly testing dialogue.
+        if scene != "dialogue" {
+            game.progress.seen.insert(format!("island:{id}"));
+        }
+        game.load_island(&id);
+        if let Some(pos) = env("LF_POS") {
+            let v: Vec<f32> = pos.split(',').filter_map(|s| s.trim().parse().ok()).collect();
+            if v.len() == 2 {
+                game.player.pos = tile_center(v[0] as i32, v[1] as i32);
+                game.ferrous.pos = game.ferrous_spot(game.player.pos);
+            }
+        }
+    }
+    if let Some(id) = scene.strip_prefix("coding:") {
+        game.handle_after(After::OpenChallenge(id.to_string()));
+        wait_for_run = env("LF_RUN").is_some();
+    } else if scene == "codex" {
+        game.mode = Mode::Codex(Codex::new());
+    } else if let Some(id) = scene.strip_prefix("unlock:") {
+        game.handle_after(After::Unlock(vec![id.to_string()], Box::new(After::Nothing)));
+    } else if scene == "credits" {
+        game.handle_after(After::Credits);
+    } else if scene == "pause" {
+        game.mode = Mode::Pause(PauseMenu::new());
+    } else if scene == "settings" {
+        game.mode = Mode::Pause(PauseMenu::settings());
+    }
+    Debug { shot: env("LF_SHOT"), frames: 0, wait_for_run }
+}
+
+#[macroquad::main(window_conf)]
+async fn main() {
+    let content = match Content::load() {
+        Ok(c) => c,
+        Err(e) if std::env::var("LF_SHOT").is_ok() => {
+            // Debug runs shouldn't hang on broken content.
+            eprintln!("content failed to load: {e}");
+            std::process::exit(1);
+        }
+        Err(e) => loop {
+            draw_fatal(&e);
+            next_frame().await;
+        },
+    };
+    assets::init();
+    let mut game = Game::new(content);
+    audio::init(&game.progress.settings).await;
+    let mut debug = apply_debug_env(&mut game);
+    prevent_quit();
+
+    loop {
+        game.frame();
+
+        if let Some(path) = &debug.shot {
+            debug.frames += 1;
+            let ready = if debug.wait_for_run {
+                matches!(&game.mode, Mode::Coding(c) if c.has_result()) || debug.frames > 3000
+            } else {
+                debug.frames > std::env::var("LF_FRAMES").ok().and_then(|f| f.parse().ok()).unwrap_or(45)
+            };
+            if ready {
+                get_screen_data().export_png(path);
+                break;
+            }
+        }
+
+        if is_quit_requested() {
+            if !matches!(game.mode, Mode::Title) {
+                game.progress.save();
+            }
+            break;
+        }
+        next_frame().await;
+    }
+}

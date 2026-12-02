@@ -1,0 +1,177 @@
+id = "chart_coord"
+title = "Tam's Chart Pins"
+giver = "tam"
+mode = "test"
+
+intro = [
+  { who = "Apprentice Tam", say = "Are you the Keeper? Oh good. Oh no. Don't look at the charts. Please don't look at the charts." },
+  { who = "Apprentice Tam", say = "I write every pin as two numbers. Since the Static came, half of them are backwards! Is (5, 2) five east, or five north? NOBODY KNOWS." },
+  { who = "Ferrous", say = "Two bare numbers in a tuple, and nothing to say which is which. What you need is a struct: data with named fields." },
+]
+outro = [
+  { who = "Apprentice Tam", say = "`x` is east, `y` is north, and it SAYS so, right there in the code. I'm never using a bare tuple for a pin again." },
+  { who = "Apprentice Tam", say = "Surveyor Juno is up on the compass hill. I'll lower the east bridge so you can reach her." },
+]
+
+lesson = '''
+# Structs: data with names
+If you know classes, a struct is the "fields" half of a class, without inheritance:
+
+```rust
+struct Coord {
+    x: i32,
+    y: i32,
+}
+
+let home = Coord { x: 3, y: -2 };
+println!("{}", home.x);
+```
+
+Every field must be given a value; there are no constructors and no `null` defaults. Structs are immutable like everything else: to change `home.x` you need `let mut home`.
+
+# Field init shorthand
+When a variable has the same name as the field, write it once:
+
+```rust
+fn pin(x: i32, y: i32) -> Coord {
+    // same as Coord { x: x, y: y }
+    Coord { x, y }
+}
+```
+
+# Methods live in `impl`
+Methods are written in a separate `impl` block, not inside the struct. The first parameter says how the method uses the value:
+
+```rust
+impl Coord {
+    // &self: borrows, read only
+    fn is_origin(&self) -> bool {
+        self.x == 0 && self.y == 0
+    }
+    // &mut self: may change it
+    fn flip(&mut self) {
+        self.y = -self.y;
+    }
+}
+
+let mut c = Coord { x: 1, y: 4 };
+c.flip();   // Rust adds the &mut for you
+```
+
+`self` is explicit (like Python's `self`), and the `&`/`&mut` are the same borrows the Warden taught you. Calling a `&mut self` method needs a `let mut` variable.
+
+# Tuples vs structs
+`(i32, i32)` is fine for a quick pair, but the type says nothing about **which** number is which. A struct gives each value a name, and the compiler checks it. (There are also **tuple structs**, `struct Meters(u32);`, for wrapping one value in its own type.)
+'''
+
+task = '''
+The `Coord` struct is already defined. Finish the functions and methods:
+
+- `pin(x, y)`: build a `Coord`. Use the field init shorthand.
+- `from_tam(pin)`: Tam's old charts store pins as `(y, x)` tuples -- **north first**. Turn one into a `Coord`.
+- `distance_to(&self, other)`: the number of grid steps between two coords, moving only east/west and north/south (`|dx| + |dy|`).
+- `shift(&mut self, dx, dy)`: move the coord by `dx` east and `dy` north.
+'''
+
+starter = '''
+// A point on the guild's chart grid. `x` grows east, `y` grows north.
+struct Coord {
+    x: i32,
+    y: i32,
+}
+
+impl Coord {
+    // Grid steps between two coords, no diagonals: |dx| + |dy|.
+    fn distance_to(&self, other: &Coord) -> i32 {
+        todo!()
+    }
+
+    // Move dx east and dy north.
+    fn shift(&mut self, dx: i32, dy: i32) {
+        todo!()
+    }
+}
+
+fn pin(x: i32, y: i32) -> Coord {
+    todo!()
+}
+
+// Tam's old pins are (y, x) tuples: north first!
+fn from_tam(pin: (i32, i32)) -> Coord {
+    todo!()
+}
+'''
+
+tests = '''
+    #[test]
+    fn pins_a_coord() {
+        let c = pin(3, -2);
+        assert_eq!(c.x, 3, "x of pin(3, -2)");
+        assert_eq!(c.y, -2, "y of pin(3, -2)");
+    }
+
+    #[test]
+    fn reads_tams_backwards_pins() {
+        let c = from_tam((5, 2));
+        assert_eq!(c.x, 2, "Tam's (5, 2) means 2 east");
+        assert_eq!(c.y, 5, "Tam's (5, 2) means 5 north");
+    }
+
+    #[test]
+    fn distance_on_the_grid() {
+        let home = Coord { x: 0, y: 0 };
+        let reef = Coord { x: 3, y: 4 };
+        assert_eq!(home.distance_to(&reef), 7, "(0, 0) to (3, 4)");
+        assert_eq!(reef.distance_to(&home), 7, "distance works both ways");
+    }
+
+    #[test]
+    fn distance_with_negative_coords() {
+        let a = Coord { x: -2, y: 5 };
+        let b = Coord { x: 1, y: 1 };
+        assert_eq!(a.distance_to(&b), 7, "(-2, 5) to (1, 1)");
+        assert_eq!(a.distance_to(&a), 0, "a coord is 0 steps from itself");
+    }
+
+    #[test]
+    fn shifts_in_place() {
+        let mut c = Coord { x: 1, y: 1 };
+        c.shift(2, -3);
+        assert_eq!((c.x, c.y), (3, -2), "after shift(2, -3)");
+        c.shift(-3, 0);
+        assert_eq!((c.x, c.y), (0, -2), "after another shift(-3, 0)");
+    }
+'''
+
+hints = [
+  '''`pin` is one line: `Coord { x, y }`. For `from_tam`, destructure the tuple first: `let (y, x) = pin;` and then build the `Coord` the same way.''',
+  '''Inside a method, reach the fields through `self` and `other`: `self.x - other.x`. Integers have an `.abs()` method for the absolute value.''',
+  '''`shift` changes the coord in place and returns nothing: `self.x += dx;` and the same for `y`.''',
+]
+
+solution = '''
+struct Coord {
+    x: i32,
+    y: i32,
+}
+
+impl Coord {
+    fn distance_to(&self, other: &Coord) -> i32 {
+        (self.x - other.x).abs() + (self.y - other.y).abs()
+    }
+
+    fn shift(&mut self, dx: i32, dy: i32) {
+        self.x += dx;
+        self.y += dy;
+    }
+}
+
+fn pin(x: i32, y: i32) -> Coord {
+    Coord { x, y }
+}
+
+fn from_tam(pin: (i32, i32)) -> Coord {
+    let (y, x) = pin;
+    Coord { x, y }
+}
+'''

@@ -1,0 +1,300 @@
+id = "thread_pool"
+title = "The Dock Crew"
+giver = "brine"
+mode = "test"
+
+intro = [
+  { who = "Captain Brine", say = "Keeper! Ships from every island are coming in to see the new harbor, and every one of them is full of crates." },
+  { who = "Captain Brine", say = "Back at the Lighthouse, your server hired a new hand for every visitor. Fine for a siege. Ruinous for a harbor. I'd be paying a thousand dockhands by noon." },
+  { who = "Captain Brine", say = "I want a fixed crew. Hire them once. They take crates off a queue all day. And when the harbor closes, every hand finishes the crate they're holding, then they all go home. Together." },
+  { who = "Ferrous", say = "A worker pool! And 'go home together when the harbor closes' is a job for the `Drop` trait. Rust can run your cleanup code for you." },
+]
+outro = [
+  { who = "Captain Brine", say = "Four hands, one queue, and not a crate dropped. When I closed the harbor, they finished up and filed out. Beautiful." },
+  { who = "Captain Brine", say = "I've lowered the footbridge to the village. Young Tam is up there with some contraption that won't stop saying 'ERR'." },
+  { who = "Ferrous", say = "By the way, Keeper: the official Rust book builds almost exactly this pool in its final project. You've already done it!" },
+]
+
+lesson = '''
+# Why a pool?
+In the Lighthouse you spawned a thread per connection. That's simple, but a flood of clients means a flood of threads. A **thread pool** hires a fixed number of workers up front. Jobs go into a channel; each worker takes the next job, runs it, and comes back for more. (Java's `ExecutorService` and Python's `ThreadPoolExecutor` work the same way.)
+
+# A job is a boxed closure
+```rust
+type Job = Box<dyn FnOnce() + Send + 'static>;
+```
+
+Every closure has its own anonymous type, so one channel can't carry "closures" directly. A `Box<dyn ...>` puts each one on the heap behind a single, common type. The parts:
+
+- `FnOnce()`: the job is called exactly once, so it may consume what it captured.
+- `Send`: it is allowed to travel to another thread.
+- `'static`: it doesn't borrow anything that could disappear while it waits in the queue. In practice: use `move` closures.
+
+Call a boxed `FnOnce` like any function: `job()`.
+
+# Sharing one receiver
+A `Receiver` has only one owner, but every worker needs it. You met the answer in the Hive: `Arc<Mutex<Receiver<Job>>>`. Each worker locks it, takes one job, and **lets go before running the job**.
+
+The lock guard lives as long as the *statement* that created it:
+
+```rust
+// Good: the guard is dropped at the `;`
+let message = receiver.lock().unwrap().recv();
+
+// Trap: in `while let`, the guard lives for the WHOLE loop body.
+// The worker holds the lock while the job runs, so only one job runs at a time.
+while let Ok(job) = receiver.lock().unwrap().recv() {
+    job();
+}
+```
+
+# The `Drop` trait: cleanup that always runs
+```rust
+impl Drop for ThreadPool {
+    fn drop(&mut self) {
+        // runs automatically when the pool goes out of scope
+    }
+}
+```
+
+This is Rust's destructor, like C++ RAII, or a `with` block in Python / `try-with-resources` in Java that you can't forget to write. `MutexGuard` unlocks this way, and files close this way. You never call `.drop()` yourself. To end a value early, pass it to the function `drop(value)`.
+
+# `Option::take`: moving out of `&mut self`
+`drop` only gets `&mut self`, but `JoinHandle::join(self)` needs to **own** the handle. You can't move a field out of a borrow, because that would leave a hole. Instead, store it in an `Option` and use `take()`, which swaps in `None` and gives you what was there:
+
+```rust
+if let Some(handle) = worker.handle.take() {
+    handle.join().unwrap();
+}
+```
+
+# Shutdown order matters
+1. Drop the `Sender`. Now each worker's `recv()` returns `Err` once the queue is empty, and that's their signal to go home.
+2. Then `join` every worker.
+
+The other way round is a deadlock: you'd wait for workers that are themselves waiting for more jobs.
+'''
+
+task = '''
+Finish Captain Brine's `ThreadPool`. `new` and `size` are done.
+
+- `Worker::new(id, receiver)`: spawn a thread that loops forever. Each time around, it locks the receiver, calls `recv()`, **releases the lock**, and then runs the job. When `recv()` returns `Err`, break out of the loop. Return the `Worker` with `handle: Some(...)`.
+- `execute(f)`: box the closure and send it down the channel.
+- `impl Drop for ThreadPool`: first drop the sender, then `join` every worker's thread.
+
+The hidden checks drop the pool and expect every queued job to have finished. They also check that several jobs really run **at the same time**.
+'''
+
+starter = '''
+use std::sync::{mpsc, Arc, Mutex};
+use std::thread;
+
+// Any closure that runs once, may move to another thread, and borrows nothing short-lived.
+type Job = Box<dyn FnOnce() + Send + 'static>;
+
+struct Worker {
+    id: usize,
+    handle: Option<thread::JoinHandle<()>>,
+}
+
+impl Worker {
+    fn new(id: usize, receiver: Arc<Mutex<mpsc::Receiver<Job>>>) -> Worker {
+        // TODO: spawn a thread that keeps taking jobs and running them.
+        // When recv() returns Err, the channel is closed: time to go home.
+        todo!()
+    }
+}
+
+struct ThreadPool {
+    workers: Vec<Worker>,
+    sender: Option<mpsc::Sender<Job>>,
+}
+
+impl ThreadPool {
+    fn new(size: usize) -> ThreadPool {
+        assert!(size > 0, "a crew needs at least one dockhand");
+        let (sender, receiver) = mpsc::channel();
+        let receiver = Arc::new(Mutex::new(receiver));
+        let mut workers = Vec::with_capacity(size);
+        for id in 0..size {
+            workers.push(Worker::new(id, Arc::clone(&receiver)));
+        }
+        ThreadPool { workers, sender: Some(sender) }
+    }
+
+    fn size(&self) -> usize {
+        self.workers.len()
+    }
+
+    fn execute<F>(&self, f: F)
+    where
+        F: FnOnce() + Send + 'static,
+    {
+        // TODO: box the job and send it to the workers.
+        todo!()
+    }
+}
+
+// TODO: impl Drop for ThreadPool.
+// 1. close the channel (drop the sender)
+// 2. join every worker
+'''
+
+tests = '''
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::time::Duration;
+
+    #[test]
+    fn crew_has_the_right_size() {
+        let pool = ThreadPool::new(3);
+        assert_eq!(pool.size(), 3, "ThreadPool::new(3) should hire 3 workers");
+    }
+
+    #[test]
+    #[should_panic]
+    fn empty_crew_is_refused() {
+        let _pool = ThreadPool::new(0);
+    }
+
+    #[test]
+    fn runs_every_job() {
+        let done = Arc::new(Mutex::new(Vec::new()));
+        let pool = ThreadPool::new(3);
+        for crate_no in 0..10 {
+            let done = Arc::clone(&done);
+            pool.execute(move || done.lock().unwrap().push(crate_no));
+        }
+        drop(pool);
+        let mut done = done.lock().unwrap().clone();
+        done.sort();
+        assert_eq!(done, (0..10).collect::<Vec<_>>(), "after dropping the pool, every crate should be unloaded exactly once");
+    }
+
+    #[test]
+    fn drop_waits_for_slow_jobs() {
+        let count = Arc::new(AtomicUsize::new(0));
+        let pool = ThreadPool::new(2);
+        for _ in 0..4 {
+            let count = Arc::clone(&count);
+            pool.execute(move || {
+                thread::sleep(Duration::from_millis(60));
+                count.fetch_add(1, Ordering::SeqCst);
+            });
+        }
+        drop(pool);
+        assert_eq!(count.load(Ordering::SeqCst), 4, "dropping the pool must wait until every queued job has finished");
+    }
+
+    #[test]
+    fn workers_really_work_in_parallel() {
+        let active = Arc::new(AtomicUsize::new(0));
+        let most = Arc::new(AtomicUsize::new(0));
+        let pool = ThreadPool::new(4);
+        for _ in 0..4 {
+            let active = Arc::clone(&active);
+            let most = Arc::clone(&most);
+            pool.execute(move || {
+                let now = active.fetch_add(1, Ordering::SeqCst) + 1;
+                most.fetch_max(now, Ordering::SeqCst);
+                thread::sleep(Duration::from_millis(150));
+                active.fetch_sub(1, Ordering::SeqCst);
+            });
+        }
+        drop(pool);
+        assert!(
+            most.load(Ordering::SeqCst) >= 2,
+            "only one job ever ran at a time. Is a worker still holding the lock while it runs its job?"
+        );
+    }
+
+    #[test]
+    fn results_come_back_while_the_pool_is_open() {
+        let pool = ThreadPool::new(2);
+        let (tx, rx) = mpsc::channel();
+        for n in 1..=3u32 {
+            let tx = tx.clone();
+            pool.execute(move || tx.send(n * n).unwrap());
+        }
+        let mut got: Vec<u32> = (0..3)
+            .map(|_| rx.recv_timeout(Duration::from_secs(2)).expect("a job never reported back"))
+            .collect();
+        got.sort();
+        assert_eq!(got, vec![1, 4, 9]);
+    }
+'''
+
+hints = [
+  '''`execute` is one line: `self.sender.as_ref().unwrap().send(Box::new(f)).unwrap();` (`as_ref` turns `&Option<Sender>` into `Option<&Sender>`, so you can borrow it without taking it.)''',
+  '''The worker: `let handle = thread::spawn(move || loop { let message = receiver.lock().unwrap().recv(); match message { Ok(job) => job(), Err(_) => break } });` and then `Worker { id, handle: Some(handle) }`. Keep `lock()` and `recv()` in their own `let` statement, so the lock is released before `job()` runs.''',
+  '''`impl Drop for ThreadPool { fn drop(&mut self) { drop(self.sender.take()); for worker in &mut self.workers { if let Some(handle) = worker.handle.take() { handle.join().unwrap(); } } } }`. Drop the sender **before** joining, or the workers will wait forever.''',
+]
+
+solution = '''
+use std::sync::{mpsc, Arc, Mutex};
+use std::thread;
+
+type Job = Box<dyn FnOnce() + Send + 'static>;
+
+struct Worker {
+    id: usize,
+    handle: Option<thread::JoinHandle<()>>,
+}
+
+impl Worker {
+    fn new(id: usize, receiver: Arc<Mutex<mpsc::Receiver<Job>>>) -> Worker {
+        let handle = thread::spawn(move || {
+            loop {
+                // The lock guard is dropped at the end of this statement.
+                let message = receiver.lock().unwrap().recv();
+                match message {
+                    Ok(job) => job(),
+                    Err(_) => break,
+                }
+            }
+        });
+        Worker { id, handle: Some(handle) }
+    }
+}
+
+struct ThreadPool {
+    workers: Vec<Worker>,
+    sender: Option<mpsc::Sender<Job>>,
+}
+
+impl ThreadPool {
+    fn new(size: usize) -> ThreadPool {
+        assert!(size > 0, "a crew needs at least one dockhand");
+        let (sender, receiver) = mpsc::channel();
+        let receiver = Arc::new(Mutex::new(receiver));
+        let mut workers = Vec::with_capacity(size);
+        for id in 0..size {
+            workers.push(Worker::new(id, Arc::clone(&receiver)));
+        }
+        ThreadPool { workers, sender: Some(sender) }
+    }
+
+    fn size(&self) -> usize {
+        self.workers.len()
+    }
+
+    fn execute<F>(&self, f: F)
+    where
+        F: FnOnce() + Send + 'static,
+    {
+        let job: Job = Box::new(f);
+        self.sender.as_ref().unwrap().send(job).unwrap();
+    }
+}
+
+impl Drop for ThreadPool {
+    fn drop(&mut self) {
+        // Closing the channel tells every worker to go home once the queue is empty.
+        drop(self.sender.take());
+        for worker in &mut self.workers {
+            if let Some(handle) = worker.handle.take() {
+                handle.join().unwrap();
+            }
+        }
+    }
+}
+'''

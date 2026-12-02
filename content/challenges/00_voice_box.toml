@@ -1,0 +1,82 @@
+id = "voice_box"
+title = "A Voice in the Wreckage"
+giver = "ferrous"
+mode = "stdout"
+
+intro = [
+  { who = "Ferrous", say = "My voice box runs a tiny Rust program. The Static scrambled it, and now all I can do is click." },
+  { who = "Ferrous", say = "I'll open my access panel. Every Rust program starts at `fn main()` -- let's give me my voice back." },
+]
+outro = [
+  { who = "Ferrous", say = "I am Ferrous, built in 1847! Ha! I can hear myself again!" },
+  { who = "Ferrous", say = "Next: the drawbridge to the east side is jammed. The rusted gearbox by the channel drives it. Let's take a look." },
+]
+
+lesson = '''
+Every Rust program starts in `fn main()`. To print a line, use the `println!` macro. The `!` marks a macro rather than a function. Macros can do things functions can't, like checking your format string at compile time.
+
+```rust
+fn main() {
+    let ship = "Gull";
+    let crew = 12;
+    println!("The {} has {} crew", ship, crew);
+    println!("The {ship} has {crew} crew");
+}
+```
+
+- `let` declares a variable. Rust infers the types: `ship` is a `&str` (a string slice) and `crew` is an `i32`.
+- `{}` is a placeholder, filled by the arguments after the string, in order.
+- `{name}` puts a variable straight into the string, like f-strings in Python or template literals in JavaScript.
+- Statements end with a semicolon `;`.
+'''
+
+task = '''
+Make Ferrous say exactly these two lines:
+
+```
+I am Ferrous, built in 1847.
+My boiler holds 3 gallons.
+```
+
+Use the `name`, `year` and `gallons` variables. Don't type the values into the strings yourself!
+'''
+
+starter = '''
+fn main() {
+    let name = "Ferrous";
+    let year = 1847;
+    let gallons = 3;
+
+    // Line 1: I am Ferrous, built in 1847.
+    println!("...");
+
+    // Line 2: My boiler holds 3 gallons.
+}
+'''
+
+expected_stdout = '''
+I am Ferrous, built in 1847.
+My boiler holds 3 gallons.
+'''
+
+hints = [
+  '''Put `{}` in the string wherever a value should go, then list the variable after the string: `println!("I am {}", name);`''',
+  '''You can also name the variable inside the braces: `println!("I am {name}");`''',
+  '''You need two `println!` calls, one per line. Watch the punctuation: the first line ends with a period.''',
+]
+
+forbid = [
+  { pattern = "I am Ferrous", why = "Use the `name` variable instead of typing \"Ferrous\" into the string. The point is to learn placeholders!" },
+  { pattern = "built in 1847", why = "Use the `year` variable instead of typing 1847 into the string. The point is to learn placeholders!" },
+  { pattern = "holds 3 gallons", why = "Use the `gallons` variable instead of typing 3 into the string." },
+]
+
+solution = '''
+fn main() {
+    let name = "Ferrous";
+    let year = 1847;
+    let gallons = 3;
+    println!("I am {name}, built in {year}.");
+    println!("My boiler holds {} gallons.", gallons);
+}
+'''

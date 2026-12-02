@@ -1,0 +1,62 @@
+# Ferrous's plain-language explanations of common compiler errors.
+# Keyed by rustc error code. Shown above the real compiler output.
+
+[E0384]
+say = "You're changing a variable that wasn't declared `mut`. In Rust, every binding is immutable unless you ask for it: `let mut x = 0;`"
+
+[E0308]
+say = "Mismatched types: the compiler expected one type and got another. Rust never converts between types silently -- use `as`, `.into()` or `::from` yourself. And check for a stray `;` at the end of a function: `x + 1;` is a statement that returns `()`, while `x + 1` (no semicolon) returns the value."
+
+[E0382]
+say = "That value was *moved*: its ownership went somewhere else, so the old name can't be used any more. Either borrow it with `&` instead of moving it, or make an explicit copy with `.clone()`."
+
+[E0502]
+say = "You're changing something while a shared borrow (`&`) of it is still in use. The Warden's law: many readers OR one writer, never both at once. Finish using the `&` reference before you mutate, or reorder the code."
+
+[E0499]
+say = "Two `&mut` borrows of the same value are alive at the same time. Only one writer is allowed at once. Use the first one completely before you create the second."
+
+[E0596]
+say = "You're trying to change something through a reference (or variable) that doesn't allow it. Mutating needs `&mut` in the type, and the original variable needs `let mut`."
+
+[E0597]
+say = "A reference outlives the value it points to. When the owner goes out of scope (its closing `}`), the value is dropped, so the reference would dangle. Move the value to a wider scope, or keep an owned value instead of a reference."
+
+[E0425]
+say = "The compiler can't find that name. Check the spelling, and make sure the variable is declared before you use it, in the same block or an outer one. If it's a type or function from the standard library (like `HashMap` or `Arc`), bring it into scope first: `use std::collections::HashMap;` -- the `help:` line usually shows the exact `use`."
+
+[E0599]
+say = "That method doesn't exist for this type -- or it does, but its trait isn't in scope! Methods like `write_all`, `read_line` and `lines()` on a `TcpStream` or `BufReader` come from traits: add `use std::io::{BufRead, Write};` (the compiler's `help:` names the trait). Methods like `.clone()` only exist if the type derives them (`#[derive(Clone)]`). Otherwise check the spelling and the type: maybe you have a `&str` and the method belongs to `String`, or the other way around."
+
+[E0277]
+say = "A trait requirement isn't met. The usual suspects: (1) `?` in a function that doesn't return a `Result`/`Option` -- change the return type and wrap the value in `Ok(...)`. (2) `?` couldn't convert the error -- add `impl From<TheirError> for YourError` or use `.map_err(...)`; a `?` on an `Option` inside a `Result` function needs `.ok_or(...)` first. (3) Mixed number types (a `u8` plus a `u32` -- convert one). (4) Printing with `{}` something without `Display` (use `{:?}` and `#[derive(Debug)]`), or `==`/sorting without `#[derive(PartialEq)]`/`Ord`. (5) Sending something to a thread that isn't `Send`: use `Arc` instead of `Rc`, `Mutex` instead of `RefCell`. Otherwise read the line `the trait X is not implemented for Y`: the type Y needs X."
+
+[E0061]
+say = "Wrong number of arguments: the function wants a different count than you gave it. Compare your call with the function's signature."
+
+[E0106]
+say = "The compiler needs to know where a returned reference comes from. If you return a `&str`, it must point into one of the inputs. Usually you can either return an owned `String`, or take a `&str` parameter and return a slice of it."
+
+[E0381]
+say = "A variable is used before it was ever given a value. Rust has no 'undefined' or default value: give the variable a value on every path before reading it."
+
+[E0369]
+say = "That operator can't be used with these types. Make sure both sides are the same type, for example convert with `as u32` first."
+
+[E0423]
+say = "You used a name as a value, but it's something else, like a type or a module. Check what you're referring to."
+
+[E0614]
+say = "You tried to dereference (`*x`) something that isn't a reference. Remove the `*`."
+
+[E0605]
+say = "That `as` conversion isn't allowed. `as` only works between primitive types like integers and floats. For other types, use `.parse()`, `.to_string()` or `From`/`Into`."
+
+[E0600]
+say = "That unary operator doesn't work on this type. For example, `-x` doesn't work on unsigned integers like `u32`, because they can never be negative."
+
+[E0765]
+say = "There's an unterminated string: a `\"` was opened but never closed. Check your quotes."
+
+[E0433]
+say = "The compiler can't find that path. Check the spelling of the module or type, and whether you need a `use` statement."

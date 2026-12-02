@@ -1,0 +1,392 @@
+//! Pause menu (Esc while exploring): resume, settings (audio, gameplay, editor tools),
+//! codex, and save & quit. Keyboard (arrows/WASD, Enter, Esc) and mouse both work.
+
+use crate::audio;
+use crate::content::Content;
+use crate::input::FrameInput;
+use crate::save::{Progress, Settings};
+use crate::ui::{self, UI_FONT, pal};
+use macroquad::prelude::*;
+
+pub enum PauseEvent {
+    None,
+    Resume,
+    Codex,
+    Title,
+    /// Settings changed: save them and apply them to audio.
+    SettingsChanged,
+}
+
+#[derive(PartialEq)]
+enum Page {
+    Main,
+    Settings,
+}
+
+pub struct PauseMenu {
+    page: Page,
+    sel: usize,
+    scroll: f32,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Volume {
+    Master,
+    Music,
+    Ambience,
+    Effects,
+    Voices,
+}
+
+enum Row {
+    Header(&'static str),
+    Slider(&'static str, Volume),
+    Toggle(String, String, String), // label, setting id, description
+    TextSpeed,
+    Locked,
+    Back,
+}
+
+const MAIN_ITEMS: [&str; 4] = ["Resume", "Settings", "Codex", "Save & quit to title"];
+const SPEEDS: [&str; 4] = ["Slow", "Normal", "Fast", "Instant"];
+
+fn volume_mut(s: &mut Settings, v: Volume) -> &mut f32 {
+    match v {
+        Volume::Master => &mut s.master_volume,
+        Volume::Music => &mut s.music_volume,
+        Volume::Ambience => &mut s.ambience_volume,
+        Volume::Effects => &mut s.sfx_volume,
+        Volume::Voices => &mut s.voice_volume,
+    }
+}
+
+fn toggle_on(progress: &Progress, id: &str) -> bool {
+    match id {
+        "vim" => progress.settings.vim,
+        "typing_sounds" => progress.settings.typing_sounds,
+        _ => !progress.settings.disabled.contains(id),
+    }
+}
+
+fn flip(progress: &mut Progress, id: &str) {
+    match id {
+        "vim" => progress.settings.vim = !progress.settings.vim,
+        "typing_sounds" => progress.settings.typing_sounds = !progress.settings.typing_sounds,
+        _ => {
+            if !progress.settings.disabled.remove(id) {
+                progress.settings.disabled.insert(id.to_string());
+            }
+        }
+    }
+}
+
+impl PauseMenu {
+    pub fn new() -> Self {
+        PauseMenu { page: Page::Main, sel: 0, scroll: 0.0 }
+    }
+
+    /// Open directly on the settings page.
+    pub fn settings() -> Self {
+        PauseMenu { page: Page::Settings, sel: 1, scroll: 0.0 }
+    }
+
+    fn rows(content: &Content, progress: &Progress) -> Vec<Row> {
+        let mut rows = vec![
+            Row::Header("Audio"),
+            Row::Slider("Master volume", Volume::Master),
+            Row::Slider("Music", Volume::Music),
+            Row::Slider("Ambience (sea)", Volume::Ambience),
+            Row::Slider("Effects", Volume::Effects),
+            Row::Slider("Voices", Volume::Voices),
+            Row::Toggle("Typing sounds".into(), "typing_sounds".into(), "Soft clicks while you type in the editor.".into()),
+            Row::Header("Gameplay"),
+            Row::TextSpeed,
+            Row::Header("Editor tools"),
+            Row::Toggle("Vim mode".into(), "vim".into(), "Vim keybindings in the code editor.".into()),
+        ];
+        for u in &content.upgrades {
+            if progress.is_done(&u.after) {
+                rows.push(Row::Toggle(u.name.clone(), u.id.clone(), u.summary.clone()));
+            } else {
+                rows.push(Row::Locked);
+            }
+        }
+        rows.push(Row::Back);
+        rows
+    }
+
+    pub fn frame(&mut self, input: &FrameInput, content: &Content, progress: &mut Progress) -> PauseEvent {
+        let sw = screen_width();
+        let sh = screen_height();
+        draw_rectangle(0.0, 0.0, sw, sh, Color::new(0.02, 0.03, 0.06, 0.72));
+        let pressed = |k: KeyCode| input.keys.iter().any(|(kk, _)| *kk == k);
+        let up = pressed(KeyCode::Up) || pressed(KeyCode::W);
+        let down = pressed(KeyCode::Down) || pressed(KeyCode::S);
+        let left = pressed(KeyCode::Left) || pressed(KeyCode::A);
+        let right = pressed(KeyCode::Right) || pressed(KeyCode::D);
+        let enter = pressed(KeyCode::Enter) || pressed(KeyCode::KpEnter) || pressed(KeyCode::Space) || pressed(KeyCode::E);
+        let back = pressed(KeyCode::Escape);
+        match self.page {
+            Page::Main => self.main_page(up, down, enter, back, progress, content),
+            Page::Settings => self.settings_page(up, down, left, right, enter, back, content, progress),
+        }
+    }
+
+    fn main_page(&mut self, up: bool, down: bool, enter: bool, back: bool, progress: &Progress, content: &Content) -> PauseEvent {
+        let sw = screen_width();
+        let sh = screen_height();
+        let w = 420.0;
+        let item_h = 48.0;
+        let h = 96.0 + item_h * MAIN_ITEMS.len() as f32;
+        let r = Rect::new((sw - w) / 2.0, (sh - h) / 2.0, w, h);
+        ui::panel(r, pal::PANEL, pal::ACCENT);
+        ui::text_centered("Paused", r.x + w / 2.0, r.y + 18.0, UI_FONT, pal::ACCENT);
+        let island = content.island(&progress.island).map(|i| i.name.clone()).unwrap_or_default();
+        let lit = content.islands.iter().filter(|i| i.challenges.iter().all(|c| progress.is_done(c))).count();
+        let sub = format!("{island}  -  beacons lit: {lit}/{}", content.islands.len());
+        ui::text_centered(&sub, r.x + w / 2.0, r.y + 46.0, UI_FONT, pal::DIM);
+
+        if up {
+            self.sel = (self.sel + MAIN_ITEMS.len() - 1) % MAIN_ITEMS.len();
+            audio::play("ui_move");
+        }
+        if down {
+            self.sel = (self.sel + 1) % MAIN_ITEMS.len();
+            audio::play("ui_move");
+        }
+        let mut chosen = if enter { Some(self.sel) } else { None };
+        for (i, label) in MAIN_ITEMS.iter().enumerate() {
+            let b = Rect::new(r.x + 40.0, r.y + 84.0 + i as f32 * item_h, w - 80.0, item_h - 10.0);
+            if ui::mouse_in(b) && mouse_delta_position() != Vec2::ZERO && self.sel != i {
+                self.sel = i;
+            }
+            if ui::button(b, label, true, i == self.sel) {
+                chosen = Some(i);
+            }
+        }
+        if back {
+            audio::play("ui_resume");
+            return PauseEvent::Resume;
+        }
+        match chosen {
+            Some(0) => {
+                audio::play("ui_resume");
+                PauseEvent::Resume
+            }
+            Some(1) => {
+                audio::play("ui_select");
+                self.page = Page::Settings;
+                self.sel = 1;
+                self.scroll = 0.0;
+                PauseEvent::None
+            }
+            Some(2) => {
+                audio::play("ui_select");
+                PauseEvent::Codex
+            }
+            Some(3) => {
+                audio::play("ui_back");
+                PauseEvent::Title
+            }
+            _ => PauseEvent::None,
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn settings_page(
+        &mut self,
+        up: bool,
+        down: bool,
+        left: bool,
+        right: bool,
+        enter: bool,
+        back: bool,
+        content: &Content,
+        progress: &mut Progress,
+    ) -> PauseEvent {
+        let rows = Self::rows(content, progress);
+        let selectable: Vec<usize> =
+            rows.iter().enumerate().filter(|(_, r)| !matches!(r, Row::Header(_) | Row::Locked)).map(|(i, _)| i).collect();
+        let mut pos = selectable.iter().position(|&i| i == self.sel).unwrap_or(0);
+        if up && pos > 0 {
+            pos -= 1;
+            audio::play("ui_move");
+        }
+        if down && pos + 1 < selectable.len() {
+            pos += 1;
+            audio::play("ui_move");
+        }
+        self.sel = selectable[pos];
+
+        let sw = screen_width();
+        let sh = screen_height();
+        let w = (sw - 80.0).min(860.0);
+        let r = Rect::new((sw - w) / 2.0, 30.0, w, sh - 60.0);
+        ui::panel(r, pal::PANEL, pal::ACCENT);
+        ui::text_at("Settings", r.x + 24.0, r.y + 16.0, UI_FONT, pal::ACCENT);
+        let hint = "Arrows: choose/adjust   Enter: toggle   Esc: back";
+        ui::text_at(hint, r.x + w - 24.0 - ui::char_w(UI_FONT) * hint.len() as f32, r.y + 16.0, UI_FONT, pal::FAINT);
+
+        let lh = ui::line_h(UI_FONT);
+        let list = Rect::new(r.x + 16.0, r.y + 52.0, w - 32.0, r.h - 64.0);
+        // Leave room for an item icon on upgrade rows.
+        let desc_cols = ((list.w - 90.0) / ui::char_w(UI_FONT)) as usize;
+        let descs: Vec<Vec<ui::RichLine>> = rows
+            .iter()
+            .map(|row| match row {
+                Row::Toggle(_, _, d) => ui::layout_rich(d, desc_cols, pal::DIM),
+                Row::Locked => ui::layout_rich("Locked -- keep relighting beacons.", desc_cols, pal::FAINT),
+                _ => vec![],
+            })
+            .collect();
+        let heights: Vec<f32> = rows
+            .iter()
+            .zip(&descs)
+            .map(|(row, d)| match row {
+                Row::Toggle(..) | Row::Locked => lh * (1 + d.len()) as f32 + 18.0,
+                _ => lh + 22.0,
+            })
+            .collect();
+        let total: f32 = heights.iter().sum();
+        // Keep the selected row in view.
+        let sel_top: f32 = heights.iter().take(self.sel).sum();
+        let sel_h = heights[self.sel];
+        if up || down {
+            if sel_top < self.scroll {
+                self.scroll = sel_top - 8.0;
+            } else if sel_top + sel_h > self.scroll + list.h {
+                self.scroll = sel_top + sel_h - list.h + 8.0;
+            }
+        }
+        if ui::mouse_in(list) {
+            self.scroll -= ui::wheel_notches() * 40.0;
+        }
+        self.scroll = self.scroll.clamp(0.0, (total - list.h + 8.0).max(0.0));
+
+        let mut changed = false;
+        let mut leave = back;
+        let mut y = list.y - self.scroll;
+        let (mx, my) = mouse_position();
+        let clicked = is_mouse_button_pressed(MouseButton::Left);
+        let value_x = list.x + list.w - 300.0;
+        for (i, row) in rows.iter().enumerate() {
+            let h = heights[i];
+            let rect = Rect::new(list.x, y, list.w, h - 6.0);
+            let visible = y + h > list.y && y < list.y + list.h;
+            let selected = i == self.sel;
+            let hovered = visible && rect.contains(vec2(mx, my)) && !matches!(row, Row::Header(_) | Row::Locked);
+            if hovered && mouse_delta_position() != Vec2::ZERO {
+                self.sel = i;
+            }
+            if visible {
+                if selected {
+                    draw_rectangle(rect.x, rect.y, rect.w, rect.h, pal::PANEL_LIGHT);
+                    draw_rectangle(rect.x, rect.y, 3.0, rect.h, pal::ACCENT);
+                }
+                let ty = y + 10.0;
+                match row {
+                    Row::Header(t) => {
+                        ui::text_at(t, rect.x + 8.0, ty + 6.0, UI_FONT, pal::ACCENT);
+                        draw_line(rect.x + 8.0, y + h - 6.0, rect.x + rect.w - 8.0, y + h - 6.0, 1.0, pal::BORDER);
+                    }
+                    Row::Slider(label, v) => {
+                        ui::text_at(label, rect.x + 16.0, ty, UI_FONT, pal::TEXT);
+                        let value = *volume_mut(&mut progress.settings, *v);
+                        let bar = Rect::new(value_x, ty + 4.0, 220.0, lh - 8.0);
+                        draw_rectangle(bar.x, bar.y, bar.w, bar.h, pal::CODE_BG);
+                        draw_rectangle(bar.x, bar.y, bar.w * value, bar.h, if selected { pal::ACCENT } else { pal::ACCENT_DARK });
+                        draw_rectangle_lines(bar.x, bar.y, bar.w, bar.h, 1.0, pal::BORDER);
+                        ui::text_at(&format!("{:>3}%", (value * 100.0).round()), bar.x + bar.w + 12.0, ty, UI_FONT, pal::DIM);
+                        let grab = Rect::new(bar.x - 6.0, bar.y - 6.0, bar.w + 12.0, bar.h + 12.0);
+                        if is_mouse_button_down(MouseButton::Left) && grab.contains(vec2(mx, my)) {
+                            let nv = ((mx - bar.x) / bar.w).clamp(0.0, 1.0);
+                            let nv = (nv * 20.0).round() / 20.0;
+                            if (nv - value).abs() > 0.001 {
+                                *volume_mut(&mut progress.settings, *v) = nv;
+                                changed = true;
+                                self.sel = i;
+                            }
+                        }
+                    }
+                    Row::Toggle(label, id, desc) => {
+                        let _ = desc;
+                        let mut tx = rect.x + 16.0;
+                        if let Some(u) = content.upgrades.iter().find(|u| &u.id == id) {
+                            crate::unlock::draw_icon(u, rect.x + 34.0, (rect.y + rect.h / 2.0 + 16.0).round(), 1.0);
+                            tx += 50.0;
+                        }
+                        ui::text_at(label, tx, ty, UI_FONT, pal::TEXT);
+                        ui::draw_rich(&descs[i], Rect::new(tx, ty + lh + 2.0, list.w - 32.0, h), 0.0, UI_FONT);
+                        let on = toggle_on(progress, id);
+                        let pill = Rect::new(value_x, ty, 110.0, lh + 4.0);
+                        ui::panel(pill, if on { pal::ACCENT_DARK } else { pal::CODE_BG }, if on { pal::ACCENT } else { pal::BORDER });
+                        ui::text_centered(if on { "ON" } else { "OFF" }, pill.x + pill.w / 2.0, ty + 2.0, UI_FONT, if on { pal::TEXT } else { pal::DIM });
+                    }
+                    Row::TextSpeed => {
+                        ui::text_at("Dialogue text speed", rect.x + 16.0, ty, UI_FONT, pal::TEXT);
+                        let cur = progress.settings.text_speed.min(3) as usize;
+                        ui::text_at(&format!("<  {:^8}  >", SPEEDS[cur]), value_x, ty, UI_FONT, if selected { pal::ACCENT } else { pal::DIM });
+                    }
+                    Row::Locked => {
+                        ui::text_at("???", rect.x + 16.0, ty, UI_FONT, pal::FAINT);
+                        ui::draw_rich(&descs[i], Rect::new(rect.x + 16.0, ty + lh + 2.0, list.w - 32.0, h), 0.0, UI_FONT);
+                    }
+                    Row::Back => {
+                        ui::text_at("Back", rect.x + 16.0, ty, UI_FONT, if selected { pal::ACCENT } else { pal::TEXT });
+                    }
+                }
+            }
+            // Activation: keyboard on the selected row, or a click on a row.
+            let click_here = clicked && hovered && !matches!(row, Row::Slider(..));
+            let act = (selected && enter) || click_here;
+            let delta = if selected { (right as i32) - (left as i32) } else { 0 };
+            match row {
+                Row::Slider(_, v) if delta != 0 => {
+                    let val = volume_mut(&mut progress.settings, *v);
+                    *val = ((*val + delta as f32 * 0.05) * 20.0).round().clamp(0.0, 20.0) / 20.0;
+                    changed = true;
+                }
+                Row::Toggle(_, id, _) if act || delta != 0 => {
+                    flip(progress, id);
+                    changed = true;
+                    audio::play("ui_toggle");
+                }
+                Row::TextSpeed if act || delta != 0 => {
+                    let d = if delta == 0 { 1 } else { delta };
+                    progress.settings.text_speed = ((progress.settings.text_speed as i32 + d).rem_euclid(4)) as u8;
+                    changed = true;
+                    audio::play("ui_toggle");
+                }
+                Row::Back if act => leave = true,
+                _ => {}
+            }
+            if changed {
+                if let Row::Slider(_, v) = row {
+                    if selected || hovered {
+                        audio::set_settings(&progress.settings);
+                        // Let the player hear the new level.
+                        match v {
+                            Volume::Voices => audio::play("voice_keeper"),
+                            Volume::Music | Volume::Ambience => {}
+                            _ => audio::play("ui_slider"),
+                        }
+                    }
+                }
+            }
+            y += h;
+        }
+        // Mask rows scrolled past the list edges, then redraw the frame and title on top.
+        draw_rectangle(r.x, r.y, r.w, list.y - r.y, pal::PANEL);
+        draw_rectangle(r.x, list.y + list.h, r.w, r.y + r.h - list.y - list.h, pal::PANEL);
+        draw_rectangle_lines(r.x, r.y, r.w, r.h, 2.0, pal::ACCENT);
+        ui::text_at("Settings", r.x + 24.0, r.y + 16.0, UI_FONT, pal::ACCENT);
+        ui::text_at(hint, r.x + w - 24.0 - ui::char_w(UI_FONT) * hint.len() as f32, r.y + 16.0, UI_FONT, pal::FAINT);
+        ui::draw_scrollbar(Rect::new(r.x, list.y, r.w - 6.0, list.h), self.scroll, total);
+        if leave {
+            audio::play("ui_back");
+            self.page = Page::Main;
+            self.sel = 1;
+        }
+        if changed { PauseEvent::SettingsChanged } else { PauseEvent::None }
+    }
+}

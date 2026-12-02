@@ -1,0 +1,209 @@
+id = "guild_ledger"
+title = "The Guild Ledger"
+giver = "orla"
+mode = "test"
+
+intro = [
+  { who = "Guildmaster Orla", say = "So you're the Keeper who untangled Tam's pins and calmed Juno's glass. Welcome to the Guild Hall." },
+  { who = "Guildmaster Orla", say = "Every chart we draw is entered in the ledger: its name, its surveyor, its revision. Apprentices get copies. Old copies are checked against new ones." },
+  { who = "Guildmaster Orla", say = "But the ledger program can't copy a chart, compare two charts, or even print one. Since the Static, it's forgotten everything except how to complain." },
+  { who = "Ferrous", say = "Copying, comparing, printing... Rust won't do any of those for a struct unless you ask. Luckily, asking takes one line." },
+]
+outro = [
+  { who = "Guildmaster Orla", say = "Copied, compared, and printed so even I can read it. The ledger is honest again." },
+  { who = "Guildmaster Orla", say = "Now. There is one more chart this guild must draw, and it is the most important one. Speak to me when you're ready." },
+]
+
+lesson = '''
+# Associated functions: Rust's "constructors"
+Rust has no `constructor` keyword. By convention, a type gets an **associated function** called `new`. It's a function in the `impl` block without a `self` parameter, like a `static` method in Java or C#:
+
+```rust
+impl Chart {
+    // Self means Chart here
+    fn new(name: &str) -> Self {
+        Self {
+            name: name.to_string(),
+            revision: 1,
+        }
+    }
+}
+
+// called with ::, not .
+let c = Chart::new("Coral Reef");
+```
+
+`new` is just a name; you can have several associated functions, like `Chart::blank()` or `Chart::from_tam(...)`.
+
+# Nothing for free
+In Python or JavaScript, any object can be compared, copied and printed. In Rust, a new struct can do **none** of these until you say so. Each one is a **trait** (we'll write our own at the Foundry), and the common ones can be generated with `derive`:
+
+```rust
+#[derive(Debug, Clone, PartialEq)]
+struct Chart {
+    name: String,
+    revision: u32,
+}
+```
+
+- `Debug`: print with `{:?}` (or `{:#?}` for a pretty, multi-line version).
+- `Clone`: `.clone()` makes a deep copy, including the `String` inside.
+- `PartialEq`: `==` and `!=`, comparing field by field.
+
+Why opt in? Because these aren't free or always meaningful: cloning a big struct copies its heap data, and some types shouldn't be compared at all. Rust makes you choose.
+
+# `Clone` vs `Copy`
+`Copy` types are duplicated silently on assignment, like the integers in the Warden's court. A struct can derive `Copy` only if **all** its fields are `Copy`, so anything holding a `String` can't. Then you copy it explicitly with `.clone()`.
+
+# Struct update syntax
+Build a struct from another one, changing just a few fields:
+
+```rust
+let draft = Chart {
+    revision: 0,
+    ..original.clone()
+};
+```
+
+The `..` part must come last, and it **moves** the remaining fields out of that value. That's why we clone it first.
+'''
+
+task = '''
+- Make the ledger compile: add the derives `Chart` needs, so charts can be printed with `{:?}`, cloned and compared with `==`.
+- `Chart::new(name, surveyor)`: a new chart starts at revision `1`.
+- `revise(&mut self)`: add 1 to the revision.
+- `copy_for(&self, apprentice)`: a copy of the chart with `apprentice` as the surveyor. Everything else stays the same, and the original is untouched.
+- `is_newer_than(&self, other)`: `true` if both charts have the **same name** and this one's revision is higher.
+'''
+
+starter = '''
+struct Chart {
+    name: String,
+    surveyor: String,
+    revision: u32,
+}
+
+impl Chart {
+    // A brand-new chart starts at revision 1.
+    fn new(name: &str, surveyor: &str) -> Self {
+        todo!()
+    }
+
+    fn revise(&mut self) {
+        todo!()
+    }
+
+    // Same chart, but with the apprentice as the surveyor.
+    fn copy_for(&self, apprentice: &str) -> Chart {
+        todo!()
+    }
+
+    // Same name and a higher revision.
+    fn is_newer_than(&self, other: &Chart) -> bool {
+        todo!()
+    }
+}
+
+fn main() {
+    let mut reef = Chart::new("Coral Reef", "Juno");
+    let backup = reef.clone();
+    reef.revise();
+    println!("{:?}", reef);
+    println!("changed since the backup? {}", reef != backup);
+}
+'''
+
+tests = '''
+    #[test]
+    fn new_charts_start_at_one() {
+        let c = Chart::new("Coral Reef", "Juno");
+        assert_eq!(c.name, "Coral Reef");
+        assert_eq!(c.surveyor, "Juno");
+        assert_eq!(c.revision, 1);
+    }
+
+    #[test]
+    fn prints_for_the_ledger() {
+        let c = Chart::new("Reef", "Juno");
+        assert_eq!(format!("{:?}", c), r#"Chart { name: "Reef", surveyor: "Juno", revision: 1 }"#);
+    }
+
+    #[test]
+    fn clones_and_compares() {
+        let a = Chart::new("Reef", "Juno");
+        let b = a.clone();
+        assert_eq!(a, b, "a clone equals the original");
+        assert_ne!(a, Chart::new("Reef", "Tam"), "different surveyors are different charts");
+    }
+
+    #[test]
+    fn revising() {
+        let mut c = Chart::new("Reef", "Juno");
+        c.revise();
+        c.revise();
+        assert_eq!(c.revision, 3, "two revisions after the first");
+    }
+
+    #[test]
+    fn copies_for_apprentices() {
+        let mut original = Chart::new("Kelp Beds", "Orla");
+        original.revise();
+        let copy = original.copy_for("Tam");
+        assert_eq!(copy, Chart { name: "Kelp Beds".to_string(), surveyor: "Tam".to_string(), revision: 2 });
+        assert_eq!(original.surveyor, "Orla", "the original must be untouched");
+    }
+
+    #[test]
+    fn newer_charts() {
+        let old = Chart::new("Reef", "Juno");
+        let mut new = old.clone();
+        new.revise();
+        assert!(new.is_newer_than(&old));
+        assert!(!old.is_newer_than(&new), "the old one is not newer");
+        assert!(!old.is_newer_than(&old), "a chart is not newer than itself");
+        let mut other = Chart::new("Kelp Beds", "Juno");
+        other.revise();
+        assert!(!other.is_newer_than(&old), "charts with different names can't be compared");
+    }
+'''
+
+hints = [
+  '''The compiler is unhappy about `.clone()`, `!=` and `{:?}`. One line above `struct Chart` fixes all three: `#[derive(Debug, Clone, PartialEq)]`.''',
+  '''`new`: `Self { name: name.to_string(), surveyor: surveyor.to_string(), revision: 1 }`. `revise`: `self.revision += 1;`.''',
+  '''`copy_for`: `Chart { surveyor: apprentice.to_string(), ..self.clone() }`. `is_newer_than`: `self.name == other.name && self.revision > other.revision`.''',
+]
+
+solution = '''
+#[derive(Debug, Clone, PartialEq)]
+struct Chart {
+    name: String,
+    surveyor: String,
+    revision: u32,
+}
+
+impl Chart {
+    fn new(name: &str, surveyor: &str) -> Self {
+        Self { name: name.to_string(), surveyor: surveyor.to_string(), revision: 1 }
+    }
+
+    fn revise(&mut self) {
+        self.revision += 1;
+    }
+
+    fn copy_for(&self, apprentice: &str) -> Chart {
+        Chart { surveyor: apprentice.to_string(), ..self.clone() }
+    }
+
+    fn is_newer_than(&self, other: &Chart) -> bool {
+        self.name == other.name && self.revision > other.revision
+    }
+}
+
+fn main() {
+    let mut reef = Chart::new("Coral Reef", "Juno");
+    let backup = reef.clone();
+    reef.revise();
+    println!("{:?}", reef);
+    println!("changed since the backup? {}", reef != backup);
+}
+'''

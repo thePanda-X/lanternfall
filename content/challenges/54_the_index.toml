@@ -1,0 +1,339 @@
+id = "the_index"
+title = "The Index"
+giver = "moth"
+mode = "test"
+
+intro = [
+  { who = "Archivist Moth", say = "The last task, Keeper, and the one that matters. The beacon logs." },
+  { who = "Archivist Moth", say = "Every message any beacon ever sent ended up here, on a strip of paper. The Static shuffled every strip. Reports, pings, acknowledgements, all in one heap." },
+  { who = "Archivist Moth", say = "I want the Index: for each island, how many reports, the strongest wind, how many high tides. The windiest islands. And the words the Keepers wrote most often in their margin notes." },
+  { who = "Ferrous", say = "Those strips are Lantern Protocol messages -- the very `Message` enum you built at the Cartographers' Guild! I brought it along. Everything you've learned here, all at once." },
+]
+outro = [
+  { who = "Archivist Moth", say = "The Index. Complete, sorted, and the same every time it's read. Do you know how rare that is?" },
+  { who = "Archivist Moth", say = "...And the word the Keepers wrote most, in their last notes. 'Lighthouse'. Over and over again." },
+  { who = "Ferrous", say = "Then the Lighthouse is where the answers are. Let's light this beacon first -- one island at a time." },
+]
+
+lesson = '''
+# Putting it together
+This one combines the chapter: `match` inside a loop, `entry`, sorting with tie-breakers, and choosing the right collection. A few new tools help.
+
+# `BTreeMap`: a map that stays sorted
+```rust
+use std::collections::BTreeMap;
+
+let mut m = BTreeMap::new();
+m.insert("Wreckyard", 7);
+m.insert("Archive", 3);
+// always Archive, then Wreckyard:
+for (k, v) in &m { }
+```
+
+`BTreeMap` has (almost) the same methods as `HashMap`, including `entry`, but it keeps its keys **sorted**. A `HashMap` is usually faster, but its order is random. When output has to be stable (reports, tests, anything a human reads), either use a `BTreeMap` or sort before you print.
+
+# Picking variants out of an enum
+```rust
+for msg in log {
+    if let Message::Report { island, .. } = msg {
+        // msg is a &Message,
+        // so island is a &String
+    }
+}
+```
+
+Or as a chain: `filter_map` maps and filters in one step. Return `Some(x)` to keep `x`, or `None` to skip the item:
+
+```rust
+let winds: Vec<u32> = log
+    .iter()
+    .filter_map(|m| match m {
+        Message::Report { wind, .. } => {
+            Some(*wind)
+        }
+        _ => None,
+    })
+    .collect();
+```
+
+# Sorting with tie-breakers
+```rust
+// v is a Vec<(String, usize)>
+use std::cmp::Reverse;
+v.sort_by_key(|(name, count)| {
+    (Reverse(*count), name.clone())
+});
+v.sort_by(|a, b| {
+    b.1.cmp(&a.1).then(a.0.cmp(&b.0))
+});
+```
+
+Both mean "highest count first; equal counts alphabetically". `cmp` returns an `Ordering`, and `then` only consults the second comparison when the first says `Equal`. Swapping `a` and `b` reverses the order.
+
+Remember that `sort_by_key` is stable: if the items are **already** alphabetical (say, they came out of a `BTreeMap`), sorting by count alone keeps ties alphabetical.
+
+# Taking the first n
+`.take(n)` stops an iterator after `n` items. On a `Vec`, `v.truncate(n)` drops everything after the first `n`.
+
+# Cleaning up words
+```rust
+let w = "Fog,"
+    .trim_matches(|c: char| !c.is_alphanumeric())
+    .to_lowercase();   // "fog"
+```
+'''
+
+task = '''
+Build Archivist Moth's Index. The `Tide` and `Message` types come from the Guild, unchanged.
+
+- `summarize(log)`: one `IslandSummary` per island that sent at least one report: the number of reports, the highest wind, and how many reports had a high tide. Ignore every other kind of message. The result is a `BTreeMap`, so it's sorted by island name.
+- `windiest(summaries, n)`: the names of the `n` islands with the highest `max_wind`, highest first. Equal winds: alphabetical order. Fewer than `n` islands: all of them.
+- `top_words(notes, n)`: the `n` most common words across all the notes, with their counts, most common first, and ties alphabetical. Words are split on whitespace, lowercased, with punctuation trimmed off both ends (`"Fog,"` is `"fog"`). Skip anything that ends up empty.
+'''
+
+starter = '''
+use std::collections::{BTreeMap, HashMap};
+
+// ---- From the Cartographers' Guild ----
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Tide {
+    High,
+    Low,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+enum Message {
+    Report { island: String, wind: u32, tide: Tide },
+    Ping,
+    Ack(u32),
+    Quit,
+}
+// ----------------------------------------
+
+#[derive(Debug, Clone, PartialEq)]
+struct IslandSummary {
+    reports: usize,
+    max_wind: u32,
+    high_tides: usize,
+}
+
+// One summary per island that sent a report. Other messages are ignored.
+fn summarize(log: &[Message]) -> BTreeMap<String, IslandSummary> {
+    todo!()
+}
+
+// The n windiest islands (by max_wind), highest first. Ties: alphabetical.
+fn windiest(summaries: &BTreeMap<String, IslandSummary>, n: usize) -> Vec<&str> {
+    todo!()
+}
+
+// The n most common words in the notes, most common first. Ties: alphabetical.
+// Lowercase, punctuation trimmed from both ends, empty words skipped.
+fn top_words(notes: &[&str], n: usize) -> Vec<(String, usize)> {
+    todo!()
+}
+
+fn main() {
+    let log = vec![
+        Message::Report { island: "Tidewater".to_string(), wind: 12, tide: Tide::High },
+        Message::Ping,
+        Message::Report { island: "Archive".to_string(), wind: 20, tide: Tide::Low },
+        Message::Ack(2),
+        Message::Report { island: "Tidewater".to_string(), wind: 31, tide: Tide::Low },
+        Message::Quit,
+    ];
+    let index = summarize(&log);
+    for (island, s) in &index {
+        println!("{island}: {} reports, max wind {}, {} high tides", s.reports, s.max_wind, s.high_tides);
+    }
+    println!("windiest: {:?}", windiest(&index, 2));
+    let notes = ["Fog again.", "The Lighthouse calls.", "Lighthouse, then. We go at dawn."];
+    println!("top words: {:?}", top_words(&notes, 3));
+}
+'''
+
+tests = '''
+    use std::collections::BTreeMap;
+
+    fn report(island: &str, wind: u32, tide: Tide) -> Message {
+        Message::Report { island: island.to_string(), wind, tide }
+    }
+
+    fn summary(reports: usize, max_wind: u32, high_tides: usize) -> IslandSummary {
+        IslandSummary { reports, max_wind, high_tides }
+    }
+
+    #[test]
+    fn summarizes_each_island() {
+        let log = vec![
+            report("Wreckyard", 7, Tide::High),
+            Message::Ping,
+            report("Tidewater", 12, Tide::High),
+            Message::Ack(3),
+            report("Tidewater", 30, Tide::Low),
+            report("Tidewater", 18, Tide::High),
+            Message::Quit,
+        ];
+        let index = summarize(&log);
+        assert_eq!(index.len(), 2, "two islands sent reports");
+        assert_eq!(index["Tidewater"], summary(3, 30, 2));
+        assert_eq!(index["Wreckyard"], summary(1, 7, 1));
+        let names: Vec<&String> = index.keys().collect();
+        assert_eq!(names, vec!["Tidewater", "Wreckyard"]);
+    }
+
+    #[test]
+    fn low_tides_only() {
+        let index = summarize(&[report("Hive", 3, Tide::Low), report("Hive", 0, Tide::Low)]);
+        assert_eq!(index["Hive"], summary(2, 3, 0));
+    }
+
+    #[test]
+    fn ignores_everything_but_reports() {
+        assert!(summarize(&[Message::Ping, Message::Ack(1), Message::Quit]).is_empty());
+        assert!(summarize(&[]).is_empty());
+    }
+
+    fn sample() -> BTreeMap<String, IslandSummary> {
+        let mut m = BTreeMap::new();
+        m.insert("Tidewater".to_string(), summary(4, 12, 1));
+        m.insert("Hive".to_string(), summary(1, 20, 0));
+        m.insert("Foundry".to_string(), summary(2, 35, 2));
+        m.insert("Archive".to_string(), summary(3, 20, 3));
+        m
+    }
+
+    #[test]
+    fn finds_the_windiest_islands() {
+        assert_eq!(windiest(&sample(), 1), vec!["Foundry"]);
+        assert_eq!(windiest(&sample(), 3), vec!["Foundry", "Archive", "Hive"], "Archive and Hive tie at 20: alphabetical");
+    }
+
+    #[test]
+    fn windiest_with_few_islands() {
+        assert_eq!(windiest(&sample(), 10), vec!["Foundry", "Archive", "Hive", "Tidewater"]);
+        assert!(windiest(&sample(), 0).is_empty());
+        assert!(windiest(&BTreeMap::new(), 3).is_empty());
+    }
+
+    fn w(word: &str, n: usize) -> (String, usize) {
+        (word.to_string(), n)
+    }
+
+    #[test]
+    fn counts_the_top_words() {
+        let notes = ["The fog is back.", "Fog again -- the lamps are low.", "Lighthouse! The LIGHTHOUSE calls."];
+        assert_eq!(top_words(&notes, 3), vec![w("the", 3), w("fog", 2), w("lighthouse", 2)]);
+    }
+
+    #[test]
+    fn ties_are_alphabetical() {
+        let notes = ["wind tide wind", "tide anchor wind", "zebra anchor"];
+        assert_eq!(top_words(&notes, 4), vec![w("wind", 3), w("anchor", 2), w("tide", 2), w("zebra", 1)]);
+        let notes = ["e d c b a", "a b c d e"];
+        assert_eq!(top_words(&notes, 5), vec![w("a", 2), w("b", 2), w("c", 2), w("d", 2), w("e", 2)]);
+    }
+
+    #[test]
+    fn skips_bare_punctuation() {
+        let notes = ["-- ... !", "storm -- storm"];
+        assert_eq!(top_words(&notes, 5), vec![w("storm", 2)]);
+    }
+
+    #[test]
+    fn no_notes_no_words() {
+        assert!(top_words(&[], 3).is_empty());
+        assert!(top_words(&["fog"], 0).is_empty());
+    }
+'''
+
+hints = [
+  '''`summarize`: loop `for msg in log`, then `if let Message::Report { island, wind, tide } = msg`. Get the island's summary with `index.entry(island.clone()).or_insert(IslandSummary { reports: 0, max_wind: 0, high_tides: 0 })`, then update its fields: `s.max_wind = s.max_wind.max(*wind);` and `if *tide == Tide::High { ... }`.''',
+  '''`windiest`: `let mut v: Vec<(&String, &IslandSummary)> = summaries.iter().collect();` is already alphabetical. `v.sort_by_key(|(_, s)| std::cmp::Reverse(s.max_wind));` keeps ties alphabetical (stable!). Then `v.into_iter().take(n).map(|(name, _)| name.as_str()).collect()`.''',
+  '''`top_words`: count into a `HashMap<String, usize>` with `entry(word).or_insert(0)`, where `word` is `raw.trim_matches(|c: char| !c.is_alphanumeric()).to_lowercase()` (skip it if empty). Then `let mut v: Vec<(String, usize)> = counts.into_iter().collect();`, `v.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));` and `v.truncate(n);`.''',
+]
+
+solution = '''
+use std::cmp::Reverse;
+use std::collections::{BTreeMap, HashMap};
+
+// ---- From the Cartographers' Guild ----
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Tide {
+    High,
+    Low,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+enum Message {
+    Report { island: String, wind: u32, tide: Tide },
+    Ping,
+    Ack(u32),
+    Quit,
+}
+// ----------------------------------------
+
+#[derive(Debug, Clone, PartialEq)]
+struct IslandSummary {
+    reports: usize,
+    max_wind: u32,
+    high_tides: usize,
+}
+
+fn summarize(log: &[Message]) -> BTreeMap<String, IslandSummary> {
+    let mut index = BTreeMap::new();
+    for msg in log {
+        if let Message::Report { island, wind, tide } = msg {
+            let s = index
+                .entry(island.clone())
+                .or_insert(IslandSummary { reports: 0, max_wind: 0, high_tides: 0 });
+            s.reports += 1;
+            s.max_wind = s.max_wind.max(*wind);
+            if *tide == Tide::High {
+                s.high_tides += 1;
+            }
+        }
+    }
+    index
+}
+
+fn windiest(summaries: &BTreeMap<String, IslandSummary>, n: usize) -> Vec<&str> {
+    let mut v: Vec<(&String, &IslandSummary)> = summaries.iter().collect();
+    v.sort_by_key(|(_, s)| Reverse(s.max_wind));
+    v.into_iter().take(n).map(|(name, _)| name.as_str()).collect()
+}
+
+fn top_words(notes: &[&str], n: usize) -> Vec<(String, usize)> {
+    let mut counts: HashMap<String, usize> = HashMap::new();
+    for note in notes {
+        for raw in note.split_whitespace() {
+            let word = raw.trim_matches(|c: char| !c.is_alphanumeric()).to_lowercase();
+            if !word.is_empty() {
+                *counts.entry(word).or_insert(0) += 1;
+            }
+        }
+    }
+    let mut v: Vec<(String, usize)> = counts.into_iter().collect();
+    v.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+    v.truncate(n);
+    v
+}
+
+fn main() {
+    let log = vec![
+        Message::Report { island: "Tidewater".to_string(), wind: 12, tide: Tide::High },
+        Message::Ping,
+        Message::Report { island: "Archive".to_string(), wind: 20, tide: Tide::Low },
+        Message::Ack(2),
+        Message::Report { island: "Tidewater".to_string(), wind: 31, tide: Tide::Low },
+        Message::Quit,
+    ];
+    let index = summarize(&log);
+    for (island, s) in &index {
+        println!("{island}: {} reports, max wind {}, {} high tides", s.reports, s.max_wind, s.high_tides);
+    }
+    println!("windiest: {:?}", windiest(&index, 2));
+    let notes = ["Fog again.", "The Lighthouse calls.", "Lighthouse, then. We go at dawn."];
+    println!("top words: {:?}", top_words(&notes, 3));
+}
+'''

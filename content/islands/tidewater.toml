@@ -1,0 +1,106 @@
+id = "tidewater"
+name = "Tidewater"
+chapter = "Chapter 1: Data & Control Flow"
+next = "wardens_isle"
+challenges = ["tide_shadow", "net_mender", "launch_counter"]
+spawn = [19, 19]
+
+intro = [
+  { who = "Ferrous", say = "Tidewater! The biggest fishing village in the archipelago. It used to be noisy, cheerful, smelly..." },
+  { who = "Ferrous", say = "Now it's so quiet. Nobody has sailed since the Static scrambled the harbor machines." },
+  { who = "Harbormaster Nell", say = "A boat! An actual boat came in! Over here, quickly!" },
+]
+
+complete = [
+  { who = "Ferrous", say = "The beacon of Tidewater is lit! Two islands talking again!" },
+  { who = "Captain Brine", say = "My fleet is sailing again. Take your boat south when you're ready, Keeper." },
+  { who = "Ferrous", say = "South is Warden's Isle. The Borrow Warden runs things there... strictly. Be on your best behavior." },
+]
+
+map = '''
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~=~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~=~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~...=....,,,,,,,,,,,,,,,,,,,,~~~~~~~~~
+~~~~~~..,,:,,,,,,T,,,,,,,,,,,L,,,,,,~~~~~~~~
+~~~~~..,,,::::::::::,,,,,,,,,:,,,T,,,~~~~~~~
+~~~~~..,T,,,,,,,,,,:,,,*,,,,,:,,,,,,,~~~~~~~
+~~~~~~..,,,,,,,,,,,:::::::::::,,,,,,..~~~~~~
+~~~~~~~~~~~~~~~~~~~1~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~1~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~..,,,,,,,,,,,:,,,,,,,,,,,,,,..~~~~~~~~
+~~~~~..,,^^^,,,,,,,:,,,,,^^^,,,,,,,..~~~~~~~
+~~~~...,,HHH,,T,,,,:,,,,,HHH,,,,o,,,..~~~~~~
+~~~~...,,,:,,,,,,,,:,,,,,,:,,,,,,,,,,..~~~~~
+~~~...,*,,::::::::::::::::::::::::,,,,..~~~~
+~~~...,,,,,,,,,,,,,:,,,,^^^,,,,,,:,,,..~~~~~
+~~~~..,,T,,,,,,,,,,:,,,,HHH,,,,T,:,,,..~~~~~
+~~~~~...,,,,,,,,,,,:,,,,,,,,,,,,,:,,...~~~~~
+~~~~~~.......~~~~..:...~~~~~~....:...~~~~~~~
+~~~~~~~~~~~~~~~~~~~=~~~~~~~~~~~~~=~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~=~~~~~~~~~~~~~=~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~=~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+'''
+
+# The footbridge north opens once Pike's nets are mended.
+[gates]
+"1" = "net_mender"
+
+[[npc]]
+id = "nell"
+name = "Harbormaster Nell"
+sprite = "villager"
+tint = "#c0533a"
+pos = [21, 18]
+idle = [
+  { who = "Harbormaster Nell", say = "Tides in, tides out. At least now I know how deep they are!" },
+]
+done = [
+  { who = "Harbormaster Nell", say = "The gauge hasn't been this accurate in years. Pike is on the east pier if you're looking for more work." },
+]
+
+[[npc]]
+id = "pike"
+name = "Old Pike"
+sprite = "fisher"
+tint = "#4c8a9e"
+pos = [34, 19]
+idle = [
+  { who = "Old Pike", say = "Nets don't mend themselves. Well... these ones might, with the right program." },
+]
+done = [
+  { who = "Old Pike", say = "I lowered the footbridge north for you. Captain Brine is up at the north pier, grumbling as usual." },
+]
+
+[[npc]]
+id = "brine"
+name = "Captain Brine"
+sprite = "captain"
+pos = [10, 3]
+idle = [
+  { who = "Captain Brine", say = "The sea is never calm enough, Keeper. Never." },
+]
+done = [
+  { who = "Captain Brine", say = "My counter works, my fleet sails. You have my thanks." },
+]
+
+[[npc]]
+id = "kit"
+name = "Kit"
+voice = "kid"
+sprite = "villager"
+tint = "#e0b84a"
+pos = [14, 14]
+idle = [
+  { who = "Kit", say = "Is that crab yours? Does it bite? Can I pet it?" },
+  { who = "Ferrous", say = "I do not bite. I *clank*. Gently." },
+]
+
+[[npc]]
+id = "boat"
+name = "Marrow's Boat"
+sprite = "boat"
+pos = [19, 23]
+action = "sail"

@@ -1,0 +1,122 @@
+id = "cartographers"
+name = "Cartographers' Guild"
+chapter = "Chapter 3: Structs & Enums"
+next = "wreckyard"
+challenges = ["chart_coord", "compass_rose", "weather_glass", "guild_ledger", "lantern_message"]
+spawn = [12, 20]
+
+intro = [
+  { who = "Ferrous", say = "The Cartographers' Guild! Every chart in the archipelago was drawn here. Coastlines, currents, the routes between beacons..." },
+  { who = "Ferrous", say = "Hmm. That signpost says the dock is in the sea. And that one points at the sky. The Static has been here." },
+  { who = "Ferrous", say = "So far our programs juggled loose numbers and strings. This island is about giving data a *shape*: structs and enums." },
+  { who = "Apprentice Tam", say = "A boat?! Wait, wait, don't go anywhere! Up here, by the cottage!" },
+]
+
+complete = [
+  { who = "Guildmaster Orla", say = "The beacon of the Guild is lit. Listen: it's sending its first report in a year." },
+  { who = "Guildmaster Orla", say = "I've lowered the old bridge to the west lookout. On a clear day you can see the Wreckyard from there. Clear days are rare now." },
+  { who = "Ferrous", say = "Four beacons! And we carry the Guild's chart with us. Next stop: the Wreckyard, where nothing is guaranteed to be where it should be." },
+]
+
+# 1: east bridge to Juno's compass hill.  2: north bridge to the Guild Hall.
+# 3: the old bridge to the west lookout, lowered when the beacon is relit.
+map = '''
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~,,,,,,,,,,,,,,,,,,,~~~~~~~
+~~~~~~~~~~~~~~~~,,T,^^^^^^^^^^,,,,L,,,~~~~~~
+~~~~~..~~~~~~~~,,,,,^^^^^^^^^^,,,,:,,,,~~~~~
+~~~..,T,.~~~~~,*,,,,HHHHHHHHHH,,,,:,T,~~~~~~
+~~..,*,,,33333,,,,,,HHHHHHHHHH,,,,:,,,,~~~~~
+~~..,,o,.~~~~~,:::::__________:::::,,,,~~~~~
+~~~..,,.~~~~~~,,T,,,,,,,__,,,,,,,,:,*,~~~~~~
+~~~~...~~~~~~~~,,,,o,,,**,*,,,T,,,:,,~~~~~~~
+~~~~~~~~~~~~~~~~..,,,,,,,,,,,,,,,,:..~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~2~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~2~~~~~~~~~
+~~~~~..,,,,,,,,,,,..~~~~~~~~..,,,,:,,,..~~~~
+~~~~.,^^^^,,,,^^^^,,.~~~~~~.^^^,,,*,,T,,.~~~
+~~~.,,HHHH,T,,HHHH,*,.~~~~.,HHH,,,:,,,,o,.~~
+~~~.,,,:,,,,,,,:,,,,,.~~~~.,,_,,,o:o,,,,,.~~
+~~.,::::::::::::::::::1111:::::*::_::*,,,.~~
+~~.,,*,,,,,,:,,,,o,,,.~~~~.,,,,,,o:o,,,T,.~~
+~~~.,,T,,,,,:,,,T,,,.~~~~~~.,,T,,,:,,,,,,.~~
+~~~~..,,o,,,:,,*,,..~~~~~~~..,,,,,*,,,#,..~~
+~~~~~.....,.:.,....~~~~~~~~~...,,,,,,,,..~~~
+~~~~~~~~~~~~=~~~~~~~~~~~~~~~~~~..........~~~
+~~~~~~~~~~~~=~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+'''
+
+[gates]
+"1" = "chart_coord"
+"2" = "weather_glass"
+"3" = "lantern_message"
+
+[[npc]]
+id = "dock_sign"
+name = "Sign"
+sprite = "sign"
+pos = [13, 19]
+idle = [
+  { who = "Sign", say = "CARTOGRAPHERS' GUILD. You are here: (12, 20). ...Someone has scratched it out and written: (20, 12)?" },
+  { who = "Ferrous", say = "Two numbers and no names. You can see why they need our help." },
+]
+
+[[npc]]
+id = "tam"
+name = "Apprentice Tam"
+voice = "kid"
+sprite = "villager"
+tint = "#e07a3a"
+pos = [10, 15]
+idle = [
+  { who = "Apprentice Tam", say = "Is it (x, y) or (y, x)? I wrote it on my hand so I'd remember, and then I washed my hand." },
+]
+done = [
+  { who = "Apprentice Tam", say = "I relabeled every pin in the cottage. Field names! On everything! Even my lunch box." },
+  { who = "Apprentice Tam", say = "Juno's up on the compass hill, across the east bridge. She knows every direction there is. All four of them." },
+]
+
+[[npc]]
+id = "juno"
+name = "Surveyor Juno"
+sprite = "villager"
+tint = "#3f8f6b"
+pos = [36, 14]
+idle = [
+  { who = "Surveyor Juno", say = "North, east, south, west. Four directions. I've checked. Many times. There are no others, whatever the Static says." },
+]
+done = [
+  { who = "Surveyor Juno", say = "The glass says: clear, then fog, 600 m visibility. Survey: yes. My kind of day." },
+  { who = "Surveyor Juno", say = "The Guild Hall is across the north bridge. Orla doesn't bite. Mostly she sighs at maps." },
+]
+
+[[npc]]
+id = "orla"
+name = "Guildmaster Orla"
+sprite = "elder"
+tint = "#7a4fa3"
+pos = [22, 7]
+idle = [
+  { who = "Guildmaster Orla", say = "A chart is a promise about the world: this is the shape of things. Make the promise carefully." },
+]
+done = [
+  { who = "Guildmaster Orla", say = "Every beacon spoke the Guild's language once. Thanks to you, ours does again." },
+  { who = "Guildmaster Orla", say = "Take good care of Tam's notes on the way. That child will run this guild one day. Heaven help us all." },
+]
+
+[[npc]]
+id = "lookout_sign"
+name = "Sign"
+sprite = "sign"
+pos = [4, 5]
+idle = [
+  { who = "Sign", say = "WEST LOOKOUT. Due north-east: the Wreckyard. Due south: the sea. Due west: more sea. Cartographers are very thorough." },
+]
+
+[[npc]]
+id = "boat"
+name = "Marrow's Boat"
+sprite = "boat"
+pos = [12, 23]
+action = "sail"

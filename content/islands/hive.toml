@@ -1,0 +1,153 @@
+id = "hive"
+name = "The Hive"
+chapter = "Chapter 8: Concurrency"
+next = "lighthouse"
+challenges = ["spawn_workers", "message_tubes", "shared_honey", "scoped_swarm", "coordinate_hive"]
+spawn = [22, 20]
+
+intro = [
+  { who = "Ferrous", say = "The Hive. Hundreds of worker automatons used to run the whole Lantern Network from here -- all of them at once, in parallel." },
+  { who = "Ferrous", say = "Listen... that's not a hum. That's a stutter. They're bumping into each other, dropping messages, freezing mid-step." },
+  { who = "The Static", say = "kkkrrsshhh... a... KEEPER... sss... how... cozy..." },
+  { who = "Ferrous", say = "Did you hear that? That wasn't noise on the line. That WAS the Static. It's here. In person." },
+  { who = "Worker Nine", say = "BZZT. Worker Nine reporting. Rest of hive: not reporting. Request: assistance. Request: assistance." },
+]
+
+complete = [
+  { who = "The Static", say = "KRRRSSSHHH! ...too many... too FAST... every line answered... sss..." },
+  { who = "The Static", say = "...the LIGHTHOUSE... kkzzt... come, Keeper... ALL SIGNALS... will be MINE..." },
+  { who = "Queen Cogsworth", say = "It's fleeing north. The beacon of the Hive burns, and my workers hum in tune again." },
+  { who = "Queen Cogsworth", say = "Many hands, one purpose, and not a single collision. Thank you, Keeper." },
+  { who = "Ferrous", say = "Toward the Lighthouse... That's where this ends, then. The Static, the network... and maybe the Keepers, too." },
+  { who = "Ferrous", say = "Everything you've learned comes together there: messages, errors, parsing, threads. Let's find the boat." },
+]
+
+map = '''
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~,,*,,,,,,,,,*,,~~~~~~~~~~~~~
+~~~~~~~~~~~~~~,*,,,,__L__,,,,*,~~~~~~~~~~~~~
+~~~~~~~~~~~~~,T,**,_______,**,T,~~~~~~~~~~~~
+~~~~~~~~~~~~~,,****_______****,,~~~~~~~~~~~~
+~~~~~~~~~~~~~~,,**,,_____,,**,,~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~4~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~4~~~~~~~~~~~~~~~~~~~~~
+~~...,,,,,,,~~,,*,,,,,_,,,,,*,,~~,,*,,*,,..~
+~..,^^^^^,,,~~,,,,^^^^^^^^,,,,,~~,*o*,,*o*.~
+~.,,HHHHH,T,~~,T,,HHHHHHHH,,T,,~~,***,,***.~
+~.,,__:__,,,33,_______:_______,22,,*,o,,*,.~
+~.,_**:**_,,33,__**___:___**__,22*,,***,,*.~
+~.,__*:*__o,~~,_****__:__****_,~~o*,,*,*o,.~
+~..,,,:,,,,.~~.__**___:___**__.~~.,***,,**.~
+~~~...:...~~~~~~~~~~~~1~~~~~~~~~~~~.,*,,*,~~
+~~~~~~~~~~~~~~~~~~~~~~1~~~~~~~~~~~~~~~~~~~~~
+~~~~..,,,^^^,,,,*,,,,_:_,,,,*,,,,^^^,,,..~~~
+~~~..,,,,HHH,,T__**___:___**__T,,HHH,,,,..~~
+~~~..,*,,,:::::_****__:__****_:::::,,*,..~~~
+~~~~~~.....,,,,__**___:___**__,,,.....~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~=~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~=~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+'''
+
+# 1: the bridge to the Queen's court (Worker Nine's workers run again)
+# 2: the east bridge to the apiary (the message tubes carry reports)
+# 3: the west bridge to the Comb Loom workshop (the shared honey jar works)
+# 4: the north bridge to the beacon platform, where the Static waits
+[gates]
+"1" = "spawn_workers"
+"2" = "message_tubes"
+"3" = "shared_honey"
+"4" = "scoped_swarm"
+
+[[npc]]
+id = "hive_sign"
+name = "Sign"
+sprite = "sign"
+pos = [20, 17]
+idle = [
+  { who = "Sign", say = "THE HIVE. Many workers, one purpose. Mind the tubes. Do not touch the honey without the lid. -- Queen Cogsworth" },
+]
+
+[[npc]]
+id = "nine"
+name = "Worker Nine"
+sprite = "automaton"
+pos = [24, 17]
+idle = [
+  { who = "Worker Nine", say = "BZZT. Worker Nine: operational. Worker Nine: lonely. All other workers: waiting for orders." },
+]
+done = [
+  { who = "Worker Nine", say = "All workers spawned, all workers joined. No worker left behind. BZZT! The bridge to the Queen's court is down." },
+  { who = "Worker Nine", say = "Worker Nine has a new favorite word. It is 'move'. Worker Nine moves everywhere now." },
+]
+
+[[npc]]
+id = "four"
+name = "Worker Four"
+sprite = "automaton"
+tint = "#3f78ab"
+pos = [6, 18]
+idle = [
+  { who = "Worker Four", say = "BZZ-kkt. Worker Four: deliver message. Worker Four: deliver message. Worker Four: forgot message. kssh." },
+  { who = "Ferrous", say = "The poor thing is still scrambled. Once the whole hive runs in tune again, it'll come back to itself." },
+]
+
+[[npc]]
+id = "queen"
+name = "Queen Cogsworth"
+sprite = "automaton"
+tint = "#a8453c"
+pos = [22, 11]
+idle = [
+  { who = "Queen Cogsworth", say = "A hive is not one machine. It is a thousand small ones that must never trip over each other." },
+]
+done = [
+  { who = "Queen Cogsworth", say = "Every report reaches me now, from every worker, and nothing is lost in the tubes." },
+  { who = "Queen Cogsworth", say = "Hazel tends the apiary across the east bridge. Her honey jar has been... contested." },
+]
+
+[[npc]]
+id = "hazel"
+name = "Beekeeper Hazel"
+sprite = "villager"
+tint = "#d9922e"
+pos = [36, 11]
+idle = [
+  { who = "Beekeeper Hazel", say = "Real bees and clockwork bees, side by side. The real ones are better at sharing, I'm sorry to say." },
+]
+done = [
+  { who = "Beekeeper Hazel", say = "One jar, one lid, many workers, and not a drop spilled. I've lowered the west bridge to the Comb Loom." },
+]
+
+[[npc]]
+id = "loom"
+name = "The Comb Loom"
+sprite = "gears"
+pos = [8, 11]
+idle = [
+  { who = "The Comb Loom", say = "CLACK. CLACK. Weaving comb. Weaving comb. Many shuttles. One comb. CLACK." },
+]
+done = [
+  { who = "The Comb Loom", say = "CLACK-CLACK-CLACK! All shuttles in one scope! The north bridge is open... CLACK... something cold waits there." },
+]
+
+[[npc]]
+id = "static"
+name = "The Static"
+sprite = "static"
+# The Static flees toward the Lighthouse once the hive is coordinated.
+leaves_after = "coordinate_hive"
+pos = [25, 3]
+idle = [
+  { who = "The Static", say = "kkkrrsshh... a beacon... is just... one more SIGNAL... sss... mine..." },
+]
+done = [
+  { who = "The Static", say = "...kssh... (Only a faint flicker remains here. The rest of the Static streams north, toward the Lighthouse.)" },
+]
+
+[[npc]]
+id = "boat"
+name = "Marrow's Boat"
+sprite = "boat"
+pos = [22, 23]
+action = "sail"

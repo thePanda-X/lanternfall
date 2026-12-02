@@ -1,0 +1,251 @@
+id = "standard_fittings"
+title = "Standard Fittings"
+giver = "gauge"
+mode = "test"
+
+intro = [
+  { who = "Inspector Gauge", say = "Hold still. ...Keeper, one point six meters. Crab, nought point three. Noted." },
+  { who = "Inspector Gauge", say = "This is the Standards Hall. Every bolt in the archipelago is made to a standard, labelled to a standard, racked to a standard." },
+  { who = "Inspector Gauge", say = "But my bolt rack can't compare bolts, can't print them, can't even copy them. And my fitting rules are written out again for every part. Unacceptable." },
+  { who = "Ferrous", say = "Most of that, Rust can write for us! Derives, default methods, and the standard `Display` trait." },
+]
+outro = [
+  { who = "Inspector Gauge", say = "M5x40, M6x10, M6x20. Sorted, labelled, and every washer measured by the same rule. Beautiful." },
+  { who = "Inspector Gauge", say = "I've lowered the east bridge, straight back to Brann's forge. He's been muttering about tongs." },
+  { who = "Ferrous", say = "She measured me again on the way out. Still nought point three." },
+]
+
+lesson = '''
+# Default methods
+A trait can give a method a **default body**. Every type that implements the trait gets it for free, and can still override it:
+
+```rust
+trait Fitting {
+    fn size_mm(&self) -> u32;               // required
+    fn fits(&self, hole_mm: u32) -> bool {  // default
+        self.size_mm() <= hole_mm
+    }
+}
+
+impl Fitting for Bolt {
+    fn size_mm(&self) -> u32 { self.size_mm }
+    // fits() comes from the default
+}
+```
+
+The default body can call the trait's other methods, even the required ones.
+
+# Derives
+`#[derive(...)]` asks the compiler to write standard trait impls for you:
+
+- `Debug` lets you print with `{:?}`, `Clone` gives `.clone()`, and `Copy` lets the value be copied instead of moved (only for small, plain data).
+- `PartialEq`/`Eq` give `==`. `PartialOrd`/`Ord` give `<`, `>`, `max` and `.sort()`.
+
+Derived ordering compares the fields **in the order they are declared**, like comparing words letter by letter. So with `struct Bolt { size_mm, length_mm }`, a smaller size always comes first, and the length only breaks ties.
+
+Why "Partial"? Floats have `NaN`, which isn't equal to anything, not even itself. So `f64` is only `PartialEq` and `PartialOrd`. `.sort()` needs a **total** order, so it requires `Ord` (and `Ord` requires `Eq`).
+
+# `Display`: how a type prints
+`{:?}` uses `Debug`, which is meant for programmers. `{}` uses `Display`, meant for people, and you always write it yourself:
+
+```rust
+use std::fmt;
+
+impl fmt::Display for Bolt {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        write!(f, "M{}x{}", self.size_mm, self.length_mm)
+    }
+}
+```
+
+`write!` works like `format!`, but writes into the formatter. Once a type has `Display`, it also gets `.to_string()` for free: the standard library implements `ToString` for every type that implements `Display`.
+
+# The orphan rule
+You may implement a trait for a type only if **your crate defines the trait or the type**. `impl Display for Bolt` is fine, because `Bolt` is yours. `impl Display for Vec<u32>` is not, because neither is yours. This rule (called **coherence**) means two libraries can never provide clashing impls.
+'''
+
+task = '''
+- Make `Bolt` comparable, sortable and copyable: derive `Clone, Copy, PartialEq, Eq, PartialOrd, Ord` (next to `Debug`).
+- `impl Display for Bolt`: a bolt prints as `M<size>x<length>`, for example `M6x20`.
+- `Washer` overrides `fits`: washers flex, so a washer fits any hole up to **1 mm smaller** than itself. A 7 mm washer fits a 6 mm hole, but not a 5 mm one.
+- `sorted_rack(bolts)`: sort the bolts (smallest size first, then shortest), and return their labels.
+
+Bolts use the default `fits` and `standard`.
+'''
+
+starter = '''
+use std::fmt;
+
+trait Fitting {
+    fn size_mm(&self) -> u32;
+
+    // A fitting fits a hole at least as wide as itself.
+    fn fits(&self, hole_mm: u32) -> bool {
+        self.size_mm() <= hole_mm
+    }
+
+    // The standard code stamped on every fitting.
+    fn standard(&self) -> String {
+        format!("STD-{}", self.size_mm())
+    }
+}
+
+#[derive(Debug)]
+struct Bolt {
+    size_mm: u32,
+    length_mm: u32,
+}
+
+struct Washer {
+    size_mm: u32,
+}
+
+impl Fitting for Bolt {
+    fn size_mm(&self) -> u32 {
+        self.size_mm
+    }
+}
+
+impl Fitting for Washer {
+    fn size_mm(&self) -> u32 {
+        self.size_mm
+    }
+    // TODO: override fits(): a washer fits a hole up to 1 mm smaller than itself.
+}
+
+// "M6x20"
+impl fmt::Display for Bolt {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        todo!()
+    }
+}
+
+// Smallest size first, then shortest. Returns labels like "M6x20".
+fn sorted_rack(mut bolts: Vec<Bolt>) -> Vec<String> {
+    bolts.sort();
+    todo!()
+}
+'''
+
+tests = '''
+    fn bolt(size_mm: u32, length_mm: u32) -> Bolt {
+        Bolt { size_mm, length_mm }
+    }
+
+    #[test]
+    fn bolts_print_to_standard() {
+        assert_eq!(format!("{}", bolt(6, 20)), "M6x20");
+        assert_eq!(bolt(12, 100).to_string(), "M12x100");
+    }
+
+    #[test]
+    fn bolts_compare() {
+        assert_eq!(bolt(6, 20), bolt(6, 20));
+        assert_ne!(bolt(6, 20), bolt(6, 30));
+        assert!(bolt(5, 40) < bolt(6, 10), "size is compared first");
+        assert!(bolt(6, 10) < bolt(6, 20), "then length");
+        assert_eq!(bolt(3, 1).max(bolt(2, 99)), bolt(3, 1));
+    }
+
+    #[test]
+    fn bolts_copy() {
+        let a = bolt(8, 16);
+        let b = a; // a copy, not a move
+        assert_eq!(a, b);
+        let c = a.clone();
+        assert_eq!(c, a);
+    }
+
+    #[test]
+    fn bolts_use_the_default_rules() {
+        assert!(bolt(6, 20).fits(6));
+        assert!(bolt(6, 20).fits(8));
+        assert!(!bolt(6, 20).fits(5));
+        assert_eq!(bolt(6, 20).standard(), "STD-6");
+    }
+
+    #[test]
+    fn washers_flex() {
+        let w = Washer { size_mm: 7 };
+        assert!(w.fits(9));
+        assert!(w.fits(7));
+        assert!(w.fits(6), "a 7mm washer squeezes into a 6mm hole");
+        assert!(!w.fits(5), "but not a 5mm hole");
+        assert_eq!(w.standard(), "STD-7", "washers keep the default standard");
+    }
+
+    #[test]
+    fn washer_of_zero() {
+        assert!(Washer { size_mm: 0 }.fits(0));
+        assert!(Washer { size_mm: 1 }.fits(0));
+    }
+
+    #[test]
+    fn racks_in_order() {
+        let rack = sorted_rack(vec![bolt(6, 20), bolt(8, 16), bolt(5, 40), bolt(6, 10)]);
+        assert_eq!(rack, vec!["M5x40", "M6x10", "M6x20", "M8x16"]);
+    }
+
+    #[test]
+    fn empty_rack() {
+        assert!(sorted_rack(vec![]).is_empty());
+    }
+'''
+
+hints = [
+  '''The error on `bolts.sort()` says `Bolt` doesn't implement `Ord`. Extend the derive: `#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]`.''',
+  '''Display: `write!(f, "M{}x{}", self.size_mm, self.length_mm)`. The washer: write your own `fn fits(&self, hole_mm: u32) -> bool` inside its impl. Careful: `hole_mm - 1` on a `u32` can underflow, so compare `self.size_mm <= hole_mm + 1` instead.''',
+  '''After sorting: `bolts.iter().map(|b| b.to_string()).collect()`.''',
+]
+
+solution = '''
+use std::fmt;
+
+trait Fitting {
+    fn size_mm(&self) -> u32;
+
+    fn fits(&self, hole_mm: u32) -> bool {
+        self.size_mm() <= hole_mm
+    }
+
+    fn standard(&self) -> String {
+        format!("STD-{}", self.size_mm())
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct Bolt {
+    size_mm: u32,
+    length_mm: u32,
+}
+
+struct Washer {
+    size_mm: u32,
+}
+
+impl Fitting for Bolt {
+    fn size_mm(&self) -> u32 {
+        self.size_mm
+    }
+}
+
+impl Fitting for Washer {
+    fn size_mm(&self) -> u32 {
+        self.size_mm
+    }
+    fn fits(&self, hole_mm: u32) -> bool {
+        self.size_mm <= hole_mm + 1
+    }
+}
+
+impl fmt::Display for Bolt {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        write!(f, "M{}x{}", self.size_mm, self.length_mm)
+    }
+}
+
+fn sorted_rack(mut bolts: Vec<Bolt>) -> Vec<String> {
+    bolts.sort();
+    bolts.iter().map(|b| b.to_string()).collect()
+}
+'''

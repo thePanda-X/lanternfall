@@ -1,0 +1,123 @@
+id = "the_trial"
+title = "The Trial"
+giver = "warden"
+mode = "stdout"
+
+intro = [
+  { who = "The Borrow Warden", say = "So. The castaway who relit two beacons. Who borrows, lends and slices." },
+  { who = "The Borrow Warden", say = "Before I light this isle's beacon, you will stand trial. This program stands accused of THREE crimes against ownership." },
+  { who = "The Borrow Warden", say = "Correct them all, and the court will find in your favor." },
+  { who = "Ferrous", say = "Deep breath. You know all the laws now. Read each error and think about who owns what, and for how long." },
+]
+outro = [
+  { who = "The Borrow Warden", say = "The compiler finds no fault. Neither do I." },
+  { who = "The Borrow Warden", say = "You understand now: my laws aren't there to stop you. They stop *bugs* -- dangling pointers, data races, double frees -- before they're born." },
+]
+
+lesson = '''
+# The Warden's three laws
+**1. Many readers OR one writer.** While a shared `&` reference is still going to be used, the value can't be changed.
+
+**2. One writer at a time.** Two `&mut` references to the same value can't both be alive.
+
+**3. References can't outlive their owner.** When the owner's scope ends at its `}`, the value is dropped, and any reference to it would dangle.
+
+# A borrow lasts until its last use
+A borrow doesn't last until the end of the block. It ends after the last line that **uses** it (this is called **non-lexical lifetimes**). So reordering code often fixes borrow errors:
+
+```rust
+let mut s = String::from("a");
+let r = &s;
+println!("{r}");     // last use of r: the borrow ends here
+s.push('b');         // fine now
+```
+
+# Fixing "does not live long enough"
+If a value dies too soon, you have two options: move its declaration to an outer scope, or store the **owned** value (move it out) instead of a reference to it.
+'''
+
+task = '''
+Fix all three charges so the program prints:
+
+```
+first entry was: rope
+manifest: rope, tar
+log: dawn dusk
+keepsake: spiral shell
+```
+
+Keep the variables (`first`, `a`, `b`, `keepsake` and friends) -- fix **how** they own or borrow, rather than deleting them.
+'''
+
+starter = '''
+fn main() {
+    // Charge 1: reading while writing.
+    let mut manifest = String::from("rope");
+    let first = &manifest;
+    manifest.push_str(", tar");
+    println!("first entry was: {first}");
+    println!("manifest: {manifest}");
+
+    // Charge 2: two writers at once.
+    let mut log = String::new();
+    let a = &mut log;
+    let b = &mut log;
+    a.push_str("dawn ");
+    b.push_str("dusk");
+    println!("log: {log}");
+
+    // Charge 3: a reference that outlives its owner.
+    let keepsake: &String;
+    {
+        let shell = String::from("spiral shell");
+        keepsake = &shell;
+    }
+    println!("keepsake: {keepsake}");
+}
+'''
+
+expected_stdout = '''
+first entry was: rope
+manifest: rope, tar
+log: dawn dusk
+keepsake: spiral shell
+'''
+
+hints = [
+  '''Charge 1: `first` is still in use when `push_str` runs. Either print `first` before the push, or make `first` an owned copy with `.clone()`.''',
+  '''Charge 2: finish using `a` before creating `b`. Move `a.push_str("dawn ");` up to right after `let a`.''',
+  '''Charge 3: `shell` is dropped at the inner `}`. Make `keepsake` own the String: `let keepsake: String;` and `keepsake = shell;` (a move, not a borrow).''',
+]
+
+forbid = [
+  { pattern = "was: rope\"", why = "The court demands you fix the borrowing, not hard-code the answer!" },
+  { pattern = "log: dawn", why = "The court demands you fix the borrowing, not hard-code the answer!" },
+  { pattern = "keepsake: spiral", why = "The court demands you fix the borrowing, not hard-code the answer!" },
+]
+
+solution = '''
+fn main() {
+    // Charge 1
+    let mut manifest = String::from("rope");
+    let first = manifest.clone();
+    manifest.push_str(", tar");
+    println!("first entry was: {first}");
+    println!("manifest: {manifest}");
+
+    // Charge 2
+    let mut log = String::new();
+    let a = &mut log;
+    a.push_str("dawn ");
+    let b = &mut log;
+    b.push_str("dusk");
+    println!("log: {log}");
+
+    // Charge 3
+    let keepsake: String;
+    {
+        let shell = String::from("spiral shell");
+        keepsake = shell;
+    }
+    println!("keepsake: {keepsake}");
+}
+'''

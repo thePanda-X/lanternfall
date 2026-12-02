@@ -1,0 +1,165 @@
+id = "empty_crates"
+title = "The Empty Crates"
+giver = "rusk"
+mode = "test"
+
+intro = [
+  { who = "Salvager Rusk", say = "Welcome to the Wreckyard. Everything here washed up broken, half-full, or not at all." },
+  { who = "Salvager Rusk", say = "Take these crates. Some have rope in them, some have nails... and some have nothing. Nothing but sea air." },
+  { who = "Salvager Rusk", say = "My old sorting program assumed every crate was full. The first empty one, BANG. Machine fell over. Hasn't stood up since." },
+  { who = "Ferrous", say = "In most languages an empty crate would be `null`, and you'd find out the hard way. Rust has a better idea: `Option`." },
+]
+outro = [
+  { who = "Salvager Rusk", say = "Labeled, weighed, and not one crash. Even the empty ones get a label now. Respect for the empty crate!" },
+  { who = "Salvager Rusk", say = "Tallykeeper Pell keeps the gauge shed on the west heap. I've run the gangway out for you. Mind the loose planks." },
+]
+
+lesson = '''
+# No null in Rust
+Java has `null`, Python has `None`, JavaScript has two of them. Any variable might secretly be "nothing", and you find out at runtime with a crash. Tony Hoare, who invented null, called it his "billion-dollar mistake".
+
+Rust has no null. A value that **might be missing** has a different type:
+
+```rust
+enum Option<T> {
+    Some(T),   // there is a value
+    None,      // there isn't
+}
+```
+
+An `Option<&str>` is **not** a `&str`. You can't call string methods on it until you've dealt with the `None` case. The compiler simply won't let you forget.
+
+# Unpacking an Option
+```rust
+let contents: Option<&str> = Some("rope");
+
+match contents {
+    Some(item) => println!("found {item}"),
+    None => println!("empty"),
+}
+
+if let Some(item) = contents {
+    println!("found {item}"); // Some only
+}
+```
+
+`match` must cover **both** cases. `if let` is the shortcut when you only care about one of them.
+
+# Handy methods
+```rust
+let w: Option<u32> = None;
+w.unwrap_or(0)       // value, or fallback: 0
+w.is_some()          // false
+w.is_none()          // true
+w.map(|kg| kg + 5)   // None stays None
+Some(7).map(|kg| kg + 5)   // Some(12)
+```
+
+`|kg| kg + 5` is a **closure**: a small inline function (like a lambda or an arrow function). `map` runs it only when there's a value, and keeps a `None` as `None`. We'll meet closures properly in the Archive.
+
+You'll also see `.unwrap()`: it takes the value out, or **panics** on `None`. That's the same crash null gives you, just written down where you can see it. Avoid it in real code.
+'''
+
+task = '''
+Finish Rusk's crate sorter:
+
+- `crate_label(contents)`: `Some("rope")` gives `"crate of rope"`, `None` gives `"empty crate"`.
+- `weight_or_zero(weight)`: the weight, or `0` for an unweighed crate.
+- `with_crate(weight)`: every crate itself weighs 5 kg, so add 5 to a known weight. An unknown weight stays unknown (`None`).
+- `first_full(crates)`: the index of the first crate that has something in it, or `None` if they're all empty.
+'''
+
+starter = '''
+// Some("rope") -> "crate of rope", None -> "empty crate"
+fn crate_label(contents: Option<&str>) -> String {
+    todo!()
+}
+
+// The weight, or 0 when the crate was never weighed.
+fn weight_or_zero(weight: Option<u32>) -> u32 {
+    todo!()
+}
+
+// Add the 5 kg of the crate itself. Unknown stays unknown.
+fn with_crate(weight: Option<u32>) -> Option<u32> {
+    todo!()
+}
+
+// Index of the first crate with something in it.
+fn first_full(crates: [Option<&str>; 4]) -> Option<usize> {
+    todo!()
+}
+'''
+
+tests = '''
+    #[test]
+    fn labels_a_full_crate() {
+        assert_eq!(crate_label(Some("rope")), "crate of rope");
+        assert_eq!(crate_label(Some("brass nails")), "crate of brass nails");
+    }
+
+    #[test]
+    fn labels_an_empty_crate() {
+        assert_eq!(crate_label(None), "empty crate");
+    }
+
+    #[test]
+    fn weighs_with_a_fallback() {
+        assert_eq!(weight_or_zero(Some(12)), 12);
+        assert_eq!(weight_or_zero(None), 0);
+    }
+
+    #[test]
+    fn adds_the_crate_weight() {
+        assert_eq!(with_crate(Some(12)), Some(17));
+        assert_eq!(with_crate(Some(0)), Some(5));
+    }
+
+    #[test]
+    fn unknown_weight_stays_unknown() {
+        assert_eq!(with_crate(None), None, "an unweighed crate must stay None, not become 5");
+    }
+
+    #[test]
+    fn finds_the_first_full_crate() {
+        assert_eq!(first_full([None, None, Some("tar"), Some("rope")]), Some(2));
+        assert_eq!(first_full([Some("sail"), None, None, None]), Some(0));
+    }
+
+    #[test]
+    fn all_crates_empty() {
+        assert_eq!(first_full([None, None, None, None]), None);
+    }
+'''
+
+hints = [
+  '''`crate_label` is a `match contents { Some(item) => ..., None => ... }`. Build the text with `format!("crate of {item}")`, and turn `"empty crate"` into a `String` with `.to_string()`.''',
+  '''`weight_or_zero` is one call: `weight.unwrap_or(0)`. And `with_crate` is `weight.map(|kg| kg + 5)`.''',
+  '''For `first_full`, loop with `for (i, c) in crates.iter().enumerate()` and `if c.is_some() { return Some(i); }`. After the loop, return `None`.''',
+]
+
+solution = '''
+fn crate_label(contents: Option<&str>) -> String {
+    match contents {
+        Some(item) => format!("crate of {item}"),
+        None => "empty crate".to_string(),
+    }
+}
+
+fn weight_or_zero(weight: Option<u32>) -> u32 {
+    weight.unwrap_or(0)
+}
+
+fn with_crate(weight: Option<u32>) -> Option<u32> {
+    weight.map(|kg| kg + 5)
+}
+
+fn first_full(crates: [Option<&str>; 4]) -> Option<usize> {
+    for (i, c) in crates.iter().enumerate() {
+        if c.is_some() {
+            return Some(i);
+        }
+    }
+    None
+}
+'''

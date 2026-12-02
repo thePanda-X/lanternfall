@@ -1,0 +1,10 @@
+# Ferrous's advice for errors that collections, iterators and closures make likely.
+
+[E0283]
+say = "The compiler needs a type annotation to pick the right implementation, often for `sum()`, `collect()` or `into()`. Add a type to the variable (`let total: u32 = ...`) or use the turbofish: `.sum::<u32>()`."
+
+[E0368]
+say = "That operator doesn't work on a reference. `or_insert(0)` and `get_mut` give you a `&mut` to the value inside the map, so dereference it first: `*map.entry(k).or_insert(0) += 1;`."
+
+[E0594]
+say = "You're assigning through something that isn't mutable, often a `&` reference you got from `.iter()` or `.get()`. To change items in place use `.iter_mut()` or `get_mut`, and make sure the collection itself is `let mut`."

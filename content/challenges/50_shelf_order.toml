@@ -1,0 +1,212 @@
+id = "shelf_order"
+title = "Shelf Order"
+giver = "lio"
+mode = "test"
+
+intro = [
+  { who = "Page Lio", say = "Hi! I'm Lio, the page. I carry things. Mostly books. Today, mostly books off the floor." },
+  { who = "Page Lio", say = "The Static blew through the stacks last night. Every volume is numbered, but now the shelves are a jumble: duplicates, wrong order, and the shelving machine crashes if you ask it for a spot that isn't there." },
+  { who = "Ferrous", say = "A list that grows and shrinks? In Rust, that's a `Vec`. Like a Python list or a Java ArrayList -- except, this being Rust, it *owns* everything you put in it." },
+]
+outro = [
+  { who = "Page Lio", say = "Three, five, seven, nine. In order! No doubles! Archivist Moth will think I did it myself." },
+  { who = "Page Lio", say = "...I'll tell her you helped. I'm lowering the footbridge over the moat -- she's in the main courtyard, in front of the Great Hall." },
+]
+
+lesson = '''
+# `Vec<T>`: the growable list
+```rust
+let mut shelf: Vec<u32> = Vec::new();
+shelf.push(12);          // needs `mut`
+let other = vec![3, 1, 2];  // vec! macro
+let n = other.len();     // 3
+```
+
+A `Vec` stores its items on the heap and **owns** them. Push a `String` into a `Vec<String>` and the String is moved in; when the Vec is dropped, so is everything inside.
+
+# Indexing vs `get`
+```rust
+let v = vec![10, 20, 30];
+let a = v[1];       // 20
+let b = v[7];       // PANIC: out of bounds
+let c = v.get(7);   // None -- no crash
+let d = v.get(1);   // Some(&20)
+```
+
+`v[i]` is for when a wrong index is a bug. `v.get(i)` is for when it's a normal possibility: it returns an `Option<&T>`, a reference **into** the Vec. For small `Copy` values like `u32`, `.copied()` turns `Option<&u32>` into `Option<u32>`.
+
+# Sorting and friends
+```rust
+v.sort();        // in place, smallest first
+v.dedup();       // drops repeats next to
+                 // each other
+v.contains(&20)  // true (takes a reference)
+```
+
+`dedup` only removes repeats that sit next to each other, so sort first.
+
+# Slices: `&[T]`
+A slice is a borrowed view of part of a list, just like `&str` is a view of part of a string:
+
+```rust
+let middle: &[u32] = &v[1..3];  // 1 and 2
+```
+
+Prefer `&[u32]` over `&Vec<u32>` for parameters that only read (a `&Vec` converts automatically). Take `&mut Vec<u32>` when the function must push or remove items.
+'''
+
+task = '''
+Fix Lio's shelving machine:
+
+- `shelve(shelf, volume)`: put `volume` at the end of the shelf, unless it's already on it.
+- `tidy(shelf)`: sort the shelf, smallest first, and remove duplicates.
+- `volume_at(shelf, pos)`: the volume at position `pos`, or `None` if the shelf isn't that long. It currently crashes.
+- `middle(shelf)`: every volume except the first and the last, as a slice. Empty if there are fewer than 3 volumes.
+'''
+
+starter = '''
+// Put `volume` at the end of the shelf -- unless it's already there.
+fn shelve(shelf: &mut Vec<u32>, volume: u32) {
+    todo!()
+}
+
+// Sort the shelf (smallest first) and remove duplicate volumes.
+fn tidy(shelf: &mut Vec<u32>) {
+    todo!()
+}
+
+// The volume at position `pos`, or None if the shelf isn't that long.
+// This is the line that keeps crashing the machine!
+fn volume_at(shelf: &[u32], pos: usize) -> Option<u32> {
+    Some(shelf[pos])
+}
+
+// Everything except the first and the last volume.
+// Empty if there are fewer than 3 volumes.
+fn middle(shelf: &[u32]) -> &[u32] {
+    todo!()
+}
+
+fn main() {
+    let mut shelf = vec![7, 3, 9];
+    shelve(&mut shelf, 3);
+    shelve(&mut shelf, 5);
+    tidy(&mut shelf);
+    println!("shelf: {:?}", shelf);
+    println!("position 10: {:?}", volume_at(&shelf, 10));
+    println!("middle: {:?}", middle(&shelf));
+}
+'''
+
+tests = '''
+    #[test]
+    fn shelves_new_volumes_at_the_end() {
+        let mut shelf = vec![7, 3];
+        shelve(&mut shelf, 9);
+        assert_eq!(shelf, vec![7, 3, 9]);
+    }
+
+    #[test]
+    fn does_not_shelve_twice() {
+        let mut shelf = vec![7, 3, 9];
+        shelve(&mut shelf, 3);
+        assert_eq!(shelf, vec![7, 3, 9], "volume 3 was already on the shelf");
+    }
+
+    #[test]
+    fn shelves_onto_an_empty_shelf() {
+        let mut shelf = Vec::new();
+        shelve(&mut shelf, 1);
+        assert_eq!(shelf, vec![1]);
+    }
+
+    #[test]
+    fn tidies_the_shelf() {
+        let mut shelf = vec![5, 3, 5, 1, 3, 9, 1];
+        tidy(&mut shelf);
+        assert_eq!(shelf, vec![1, 3, 5, 9], "sorted, without duplicates");
+    }
+
+    #[test]
+    fn tidies_an_empty_shelf() {
+        let mut shelf: Vec<u32> = vec![];
+        tidy(&mut shelf);
+        assert!(shelf.is_empty());
+    }
+
+    #[test]
+    fn finds_volumes_by_position() {
+        let shelf = [1, 3, 5];
+        assert_eq!(volume_at(&shelf, 0), Some(1));
+        assert_eq!(volume_at(&shelf, 2), Some(5));
+    }
+
+    #[test]
+    fn no_crash_past_the_end() {
+        let shelf = [1, 3, 5];
+        assert_eq!(volume_at(&shelf, 3), None, "position 3 doesn't exist");
+        assert_eq!(volume_at(&[], 0), None, "an empty shelf has no position 0");
+    }
+
+    #[test]
+    fn takes_the_middle() {
+        assert_eq!(middle(&[1, 3, 5, 7]), &[3, 5]);
+        assert_eq!(middle(&[1, 3, 5]), &[3]);
+    }
+
+    #[test]
+    fn short_shelves_have_no_middle() {
+        assert!(middle(&[1, 3]).is_empty(), "two volumes: nothing in between");
+        assert!(middle(&[4]).is_empty(), "one volume");
+        assert!(middle(&[]).is_empty(), "no volumes");
+    }
+
+    #[test]
+    fn middle_borrows_from_the_shelf() {
+        let shelf = vec![2, 4, 6, 8];
+        let m = middle(&shelf);
+        assert_eq!(m.len(), 2);
+        assert_eq!(shelf.len(), 4, "the shelf itself is untouched");
+    }
+'''
+
+hints = [
+  '''`shelve`: `if !shelf.contains(&volume) { shelf.push(volume); }`. `contains` wants a reference, hence the `&`.''',
+  '''`tidy`: `shelf.sort();` then `shelf.dedup();` -- in that order, since `dedup` only removes neighbors. `volume_at`: `shelf.get(pos)` returns `Option<&u32>`; add `.copied()`.''',
+  '''`middle`: `if shelf.len() < 3 { &[] } else { &shelf[1..shelf.len() - 1] }`. The range end is exclusive, so `len() - 1` leaves out the last volume.''',
+]
+
+solution = '''
+fn shelve(shelf: &mut Vec<u32>, volume: u32) {
+    if !shelf.contains(&volume) {
+        shelf.push(volume);
+    }
+}
+
+fn tidy(shelf: &mut Vec<u32>) {
+    shelf.sort();
+    shelf.dedup();
+}
+
+fn volume_at(shelf: &[u32], pos: usize) -> Option<u32> {
+    shelf.get(pos).copied()
+}
+
+fn middle(shelf: &[u32]) -> &[u32] {
+    if shelf.len() < 3 {
+        &[]
+    } else {
+        &shelf[1..shelf.len() - 1]
+    }
+}
+
+fn main() {
+    let mut shelf = vec![7, 3, 9];
+    shelve(&mut shelf, 3);
+    shelve(&mut shelf, 5);
+    tidy(&mut shelf);
+    println!("shelf: {:?}", shelf);
+    println!("position 10: {:?}", volume_at(&shelf, 10));
+    println!("middle: {:?}", middle(&shelf));
+}
+'''

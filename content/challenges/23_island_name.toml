@@ -1,0 +1,113 @@
+id = "island_name"
+title = "Slicing the Address"
+giver = "vela"
+mode = "test"
+
+intro = [
+  { who = "Cartographer Vela", say = "Addresses in the archipelago look like `Tidewater:Dock 3`. The island, a colon, then the berth." },
+  { who = "Cartographer Vela", say = "My sorter copies each part into new strings. Thousands of copies! The archive is overflowing." },
+  { who = "Ferrous", say = "We don't need copies. A slice can point straight into the original text." },
+]
+outro = [
+  { who = "Cartographer Vela", say = "No copies at all. Just pointers into the original. Elegant!" },
+  { who = "Cartographer Vela", say = "The courthouse bridge is lowering now. The Warden will see you. Good luck, Keeper." },
+]
+
+lesson = '''
+# String slices
+A `&str` can point at **part** of another string, without copying anything:
+
+```rust
+let s = String::from("Tidewater:Dock 3");
+let island: &str = &s[0..9];    // "Tidewater"
+let rest: &str = &s[10..];      // "Dock 3"
+```
+
+Range shorthand: `[..i]` is "from the start up to i", `[i..]` is "from i to the end", and `[..]` is the whole thing.
+
+Indexes are **byte** positions. Slicing in the middle of a multi-byte character (like `e` with an accent) panics. ASCII text is always safe.
+
+# Finding things: `Option`
+`s.find(':')` returns an `Option<usize>`: either `Some(index)` or `None` if there's no match. We'll study `Option` properly later. For now, two ways to unpack it:
+
+```rust
+match s.find(':') {
+    Some(i) => println!("colon at {i}"),
+    None => println!("no colon"),
+}
+
+if let Some(i) = s.find(':') {
+    // only runs when there is a colon
+}
+```
+
+# Returning a borrow
+`fn island_name(address: &str) -> &str` returns a slice of its input. The compiler knows the result borrows from `address`, so the result can't outlive it. This is called **lifetime elision**: with one reference in and one reference out, Rust connects them automatically.
+'''
+
+task = '''
+- `island_name(address)`: the part before the `:`. If there's no colon, the whole address.
+- `berth(address)`: the part after the `:`. If there's no colon, an empty string `""`.
+
+Return slices of the input: don't allocate new `String`s.
+'''
+
+starter = '''
+// "Tidewater:Dock 3" -> "Tidewater"
+fn island_name(address: &str) -> &str {
+    todo!()
+}
+
+// "Tidewater:Dock 3" -> "Dock 3"
+fn berth(address: &str) -> &str {
+    todo!()
+}
+'''
+
+tests = '''
+    #[test]
+    fn island_part() {
+        assert_eq!(island_name("Tidewater:Dock 3"), "Tidewater");
+    }
+
+    #[test]
+    fn berth_part() {
+        assert_eq!(berth("Tidewater:Dock 3"), "Dock 3");
+    }
+
+    #[test]
+    fn address_without_a_berth() {
+        assert_eq!(island_name("Wreck Shore"), "Wreck Shore");
+        assert_eq!(berth("Wreck Shore"), "");
+    }
+
+    #[test]
+    fn result_points_into_the_original() {
+        let address = String::from("Warden's Isle:Pier 1");
+        let name = island_name(&address);
+        assert_eq!(name.as_ptr(), address.as_ptr(), "island_name should return a slice of the input, not a copy");
+    }
+'''
+
+hints = [
+  '''Start with `match address.find(':') { Some(i) => ..., None => ... }`.''',
+  '''Before the colon: `&address[..i]`. After the colon: `&address[i + 1..]` (skip the colon itself).''',
+  '''With no colon, `island_name` returns `address` itself, and `berth` returns `""`.''',
+]
+
+solution = '''
+fn island_name(address: &str) -> &str {
+    match address.find(':') {
+        Some(i) => &address[..i],
+        None => address,
+    }
+}
+
+fn berth(address: &str) -> &str {
+    if let Some(i) = address.find(':') {
+        &address[i + 1..]
+    } else {
+        ""
+    }
+}
+'''

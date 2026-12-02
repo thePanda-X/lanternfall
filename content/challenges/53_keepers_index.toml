@@ -1,0 +1,246 @@
+id = "keepers_index"
+title = "The Keepers' Index"
+giver = "moth"
+mode = "test"
+
+intro = [
+  { who = "Archivist Moth", say = "You've earned the restricted stacks. These are the Keepers' own logs: every Keeper, every island, every year they kept watch." },
+  { who = "Archivist Moth", say = "My index-engine sorts and sifts them, but it takes its instructions as little rules: 'sort by this', 'keep only that'. The Static scrambled the rules." },
+  { who = "Ferrous", say = "Little rules you pass around as values -- closures! Rust's lambdas. The Rust-specific part is how they *capture* the variables around them: by borrowing, or by taking ownership with `move`." },
+]
+outro = [
+  { who = "Archivist Moth", say = "Sorted by year. Grouped by island. And the longest log of all... Keeper Ilse's, from the Lighthouse. Two hundred pages about one storm." },
+  { who = "Archivist Moth", say = "I've had the causeway to the beacon rock repaired. One task remains, Keeper: the Index itself." },
+  { who = "Ferrous", say = "Ilse... That name rings a bell. A small, rusty bell, somewhere in my gearbox. Hmm." },
+]
+
+lesson = '''
+# Closures
+```rust
+let min = 10;
+// uses `min` from outside:
+let long_enough = |pages: u32| pages >= min;
+long_enough(12);   // true
+```
+
+Like JS arrow functions or Python lambdas. Parameter and return types are usually inferred, and the body can be a block: `|x| { ... }`.
+
+# How closures capture
+A closure that uses an outer variable captures it in the lightest way that works:
+
+- it only reads the variable -> it **borrows** it (`&`)
+- it changes the variable -> it borrows it **mutably** (`&mut`), and the closure itself must be `let mut`
+- `move |...| ...` -> it **takes ownership** (a copy, for `Copy` types like `u32`)
+
+Captured borrows follow the Warden's laws: while a closure holds `&mut count`, nobody else may touch `count`.
+
+`move` matters when the closure **outlives** the function that made it: returning it, or handing it to a thread (you'll see that in the Hive). Without `move`, it would hold a reference to a local that's about to be dropped:
+
+```rust
+fn at_least(min: u32)
+    -> impl Fn(u32) -> bool
+{
+    move |pages| pages >= min
+}
+```
+
+Every closure has its own unnamed type, so we write `impl Fn(u32) -> bool`: "some type you can call with a `u32` that returns a `bool`". The same syntax works for parameters: `fn apply(rule: impl Fn(u32) -> bool)`.
+
+# Sorting and picking by key
+```rust
+use std::cmp::Reverse;
+
+// oldest first:
+logs.sort_by_key(|e| e.year);
+// newest first:
+logs.sort_by_key(|e| Reverse(e.year));
+// compare two items yourself:
+logs.sort_by(|a, b| a.keeper.cmp(&b.keeper));
+// Option<&LogEntry>:
+let big = logs.iter().max_by_key(|e| e.pages);
+```
+
+- `sort_by_key` is **stable**: items with equal keys keep their order.
+- The key can't be a reference into the item (`|e| &e.keeper` won't compile). Clone it, or use `sort_by` with `cmp`.
+- Tuples compare field by field, so `|e| (e.pages, e.year)` means "most pages, then latest year".
+- On ties, `max_by_key` returns the **last** maximum and `min_by_key` the **first** minimum.
+
+# Grouping into a `HashMap<K, Vec<V>>`
+```rust
+let mut groups: HashMap<String, Vec<String>>
+    = HashMap::new();
+for e in &logs {
+    groups
+        .entry(e.island.clone())
+        .or_default()
+        .push(e.keeper.clone());
+}
+```
+
+`or_default()` inserts an empty `Vec` the first time a key shows up. We loop over `&logs`, so we only **borrow** the entries, and we clone the strings the map should own.
+'''
+
+task = '''
+Repair the index-engine's rules:
+
+- `at_least(min_pages)`: return a rule that is `true` for logs with at least `min_pages` pages. It doesn't compile yet: read the error.
+- `count_where(logs, rule)`: how many logs the rule keeps.
+- `sort_by_year(logs)`: oldest first. Logs from the same year keep their order.
+- `longest_log(logs)`: the log with the most pages. On a tie, the more recent one. `None` if there are no logs.
+- `keepers_by_island(logs)`: island -> the keepers who wrote logs there, in the order their logs appear.
+'''
+
+starter = '''
+use std::collections::HashMap;
+
+#[derive(Debug, Clone, PartialEq)]
+struct LogEntry {
+    keeper: String,
+    island: String,
+    year: u32,
+    pages: u32,
+}
+
+// A rule that keeps logs with at least `min_pages` pages.
+fn at_least(min_pages: u32) -> impl Fn(&LogEntry) -> bool {
+    |log| log.pages >= min_pages
+}
+
+// How many logs does the rule keep?
+fn count_where(logs: &[LogEntry], rule: impl Fn(&LogEntry) -> bool) -> usize {
+    todo!()
+}
+
+// Oldest first. Logs from the same year keep their order.
+fn sort_by_year(logs: &mut [LogEntry]) {
+    todo!()
+}
+
+// The log with the most pages. On a tie, the more recent one.
+fn longest_log(logs: &[LogEntry]) -> Option<&LogEntry> {
+    todo!()
+}
+
+// island -> keepers who wrote logs there, in the order the logs appear.
+fn keepers_by_island(logs: &[LogEntry]) -> HashMap<String, Vec<String>> {
+    todo!()
+}
+'''
+
+tests = '''
+    fn log(keeper: &str, island: &str, year: u32, pages: u32) -> LogEntry {
+        LogEntry { keeper: keeper.to_string(), island: island.to_string(), year, pages }
+    }
+
+    fn logs() -> Vec<LogEntry> {
+        vec![
+            log("Ilse", "Lighthouse", 480, 200),
+            log("Bram", "Tidewater", 455, 12),
+            log("Odo", "Archive", 471, 40),
+            log("Bram", "Archive", 455, 30),
+            log("Ilse", "Tidewater", 466, 8),
+        ]
+    }
+
+    #[test]
+    fn rules_keep_long_logs() {
+        let rule = at_least(30);
+        assert!(rule(&log("Odo", "Archive", 471, 40)));
+        assert!(rule(&log("Odo", "Archive", 471, 30)), "exactly 30 pages counts");
+        assert!(!rule(&log("Odo", "Archive", 471, 29)));
+    }
+
+    #[test]
+    fn counts_with_a_rule() {
+        assert_eq!(count_where(&logs(), at_least(30)), 3);
+        assert_eq!(count_where(&logs(), at_least(1000)), 0);
+    }
+
+    #[test]
+    fn counts_with_any_closure() {
+        let island = String::from("Tidewater");
+        assert_eq!(count_where(&logs(), |l| l.island == island), 2);
+        assert_eq!(count_where(&[], |_| true), 0);
+    }
+
+    #[test]
+    fn sorts_oldest_first() {
+        let mut v = logs();
+        sort_by_year(&mut v);
+        let years: Vec<u32> = v.iter().map(|l| l.year).collect();
+        assert_eq!(years, vec![455, 455, 466, 471, 480]);
+    }
+
+    #[test]
+    fn sort_is_stable() {
+        let mut v = logs();
+        sort_by_year(&mut v);
+        assert_eq!(v[0].island, "Tidewater", "Bram's Tidewater log came first in the list, so it stays first");
+        assert_eq!(v[1].island, "Archive");
+    }
+
+    #[test]
+    fn finds_the_longest_log() {
+        let v = logs();
+        assert_eq!(longest_log(&v), Some(&v[0]));
+        assert_eq!(longest_log(&[]), None);
+    }
+
+    #[test]
+    fn ties_go_to_the_most_recent() {
+        let v = vec![log("Odo", "Archive", 471, 50), log("Ilse", "Hive", 490, 50), log("Bram", "Foundry", 460, 50)];
+        assert_eq!(longest_log(&v).map(|l| l.year), Some(490));
+    }
+
+    #[test]
+    fn groups_keepers_by_island() {
+        let g = keepers_by_island(&logs());
+        assert_eq!(g.len(), 3);
+        assert_eq!(g["Archive"], vec!["Odo", "Bram"]);
+        assert_eq!(g["Tidewater"], vec!["Bram", "Ilse"]);
+        assert_eq!(g["Lighthouse"], vec!["Ilse"]);
+        assert!(keepers_by_island(&[]).is_empty());
+    }
+'''
+
+hints = [
+  '''The compiler's `help:` says it: the closure borrows `min_pages`, but `min_pages` dies when `at_least` returns. Write `move |log| log.pages >= min_pages` so the closure keeps its own copy.''',
+  '''`count_where`: `logs.iter().filter(|l| rule(l)).count()`. `sort_by_year`: `logs.sort_by_key(|l| l.year);` (it's stable). `longest_log`: `logs.iter().max_by_key(|l| (l.pages, l.year))`.''',
+  '''Grouping: `let mut map = HashMap::new(); for l in logs { map.entry(l.island.clone()).or_default().push(l.keeper.clone()); } map`. The function signature tells `or_default` that the values are `Vec<String>`.''',
+]
+
+solution = '''
+use std::collections::HashMap;
+
+#[derive(Debug, Clone, PartialEq)]
+struct LogEntry {
+    keeper: String,
+    island: String,
+    year: u32,
+    pages: u32,
+}
+
+fn at_least(min_pages: u32) -> impl Fn(&LogEntry) -> bool {
+    move |log| log.pages >= min_pages
+}
+
+fn count_where(logs: &[LogEntry], rule: impl Fn(&LogEntry) -> bool) -> usize {
+    logs.iter().filter(|l| rule(l)).count()
+}
+
+fn sort_by_year(logs: &mut [LogEntry]) {
+    logs.sort_by_key(|l| l.year);
+}
+
+fn longest_log(logs: &[LogEntry]) -> Option<&LogEntry> {
+    logs.iter().max_by_key(|l| (l.pages, l.year))
+}
+
+fn keepers_by_island(logs: &[LogEntry]) -> HashMap<String, Vec<String>> {
+    let mut map: HashMap<String, Vec<String>> = HashMap::new();
+    for l in logs {
+        map.entry(l.island.clone()).or_default().push(l.keeper.clone());
+    }
+    map
+}
+'''

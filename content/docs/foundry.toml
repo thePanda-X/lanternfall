@@ -1,0 +1,57 @@
+# Hover docs for Chapter 6 (Clockwork Foundry): traits, generics, lifetimes, modules.
+
+# ---------------------------------------------------------------- keywords
+["trait"]
+doc = "Declares a set of methods types can implement, like an interface: `trait Part { fn weight(&self) -> u32; }`. Methods may have default bodies. Implement it with `impl Part for Cog { ... }`."
+["dyn"]
+doc = "Marks a **trait object**: `dyn Part` is \"some type that implements Part\", chosen at runtime. Its size is unknown, so it lives behind a pointer: `Box<dyn Part>`, `&dyn Part`. Calls go through a vtable (dynamic dispatch)."
+["where"]
+doc = "Lists trait bounds after a signature, when they're too long to read inline: `fn f<A, B>(a: &A, b: &B) where A: Part, B: Part + Clone { }`."
+["mod"]
+doc = "Declares a module, a namespace for items: `mod parts { pub struct Cog; }`. Refer to items by path: `parts::Cog`. Everything inside is private unless marked `pub`."
+["pub"]
+doc = "Makes an item visible outside its module. Each item opts in separately: `pub struct` doesn't make the fields public, and each method needs its own `pub fn`. `pub(crate)` means visible within this crate only."
+["crate"]
+doc = "In a path, the root of the current crate: `crate::parts::Cog`. In `pub(crate)`, limits visibility to this crate."
+["super"]
+doc = "In a path, the parent module: inside `mod line`, `super::parts::Part` means \"the `parts` module next to me\"."
+["Self"]
+doc = "The type being implemented. Inside `impl Cog`, `Self` means `Cog`: `fn new() -> Self { Self { teeth: 8 } }`. Inside a trait, it's whatever type implements the trait."
+
+# ---------------------------------------------------------------- types & traits
+["Box"]
+doc = "An owned pointer to a value on the heap: `Box::new(value)`. The value is freed when the box is dropped. Most often used for trait objects, `Box<dyn Part>`, and for recursive types."
+["Box::new"]
+doc = "Moves a value onto the heap and returns the owning `Box`: `let b: Box<dyn Part> = Box::new(Cog { teeth: 8 });`."
+["Display"]
+doc = "`std::fmt::Display`: how a type prints with `{}`, for people. Never derived, you write it: `impl fmt::Display for Bolt { fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result { write!(f, \"M{}\", self.size) } }`. You get `.to_string()` for free."
+["Debug"]
+doc = "`std::fmt::Debug`: how a type prints with `{:?}` (and `{:#?}` for pretty output), for programmers. Usually derived: `#[derive(Debug)]`."
+["fmt"]
+doc = "The `std::fmt` module: formatting traits (`Display`, `Debug`) and their helpers `Formatter` and `Result`. `use std::fmt;` then write `fmt::Display`."
+["Formatter"]
+doc = "`fmt::Formatter`: where `Display`/`Debug` impls write their output. Use `write!(f, ...)`; it also carries the width and precision options from `{:>8}` and friends."
+["PartialEq"]
+doc = "The trait behind `==` and `!=`. Derive it to compare all fields: `#[derive(PartialEq)]`. \"Partial\" because some values (float `NaN`) aren't equal to themselves."
+["Eq"]
+doc = "A marker trait: `==` is a full equivalence (every value equals itself). Derive alongside `PartialEq` for types without floats. Needed for `Ord` and `HashMap` keys."
+["PartialOrd"]
+doc = "The trait behind `<`, `>`, `<=`, `>=`. Derived ordering compares fields in **declaration order**, and enum variants in the order they're written."
+["Ord"]
+doc = "A total order: any two values can be compared. Required by `.sort()`, `.max()`, `.min()` and `BTreeMap` keys. Derive with `#[derive(PartialEq, Eq, PartialOrd, Ord)]`."
+["Clone"]
+doc = "The trait behind `.clone()`: an explicit, possibly expensive copy. Derive it with `#[derive(Clone)]` when every field is `Clone`."
+["Copy"]
+doc = "Marker trait: values are copied bit-for-bit instead of moved, so the old variable stays usable. Only for small plain data (numbers, `bool`, `char`, structs of those). Requires `Clone`."
+["ToString"]
+doc = "Provides `.to_string()`. You never implement it directly: every type with `Display` gets it automatically."
+
+# ---------------------------------------------------------------- methods & macros
+["write!"]
+doc = "Like `format!`, but writes into a target (a `Formatter` or a `String`) and returns a `Result`: `write!(f, \"{}x{}\", w, h)`. The usual body of a `Display` impl."
+["split_once"]
+doc = "Splits a string at the first match, returning both sides: `\"cog x3\".split_once(' ')` is `Some((\"cog\", \"x3\"))`, or `None` if there's no match."
+["strip_prefix"]
+doc = "Removes a prefix if it's there: `\"x3\".strip_prefix('x')` is `Some(\"3\")`; without the prefix you get `None`."
+["max_by_key"]
+doc = "Iterator method: the item with the largest key: `parts.iter().max_by_key(|p| p.weight())`. On a tie it returns the **last** maximum."

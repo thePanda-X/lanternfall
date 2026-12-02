@@ -1,0 +1,211 @@
+id = "scoped_swarm"
+title = "The Comb Loom"
+giver = "loom"
+mode = "test"
+
+intro = [
+  { who = "The Comb Loom", say = "CLACK. Weaving comb. Many shuttles, one comb. Each shuttle takes a stretch of cells. CLACK." },
+  { who = "The Comb Loom", say = "Shuttles may not leave with the comb. Comb must stay. Compiler says NO. And the ledger... CLACK... the ledger FREEZES. Loom stuck. CLACK." },
+  { who = "Ferrous", say = "Workers that only *borrow* the comb, and a machine that freezes... That sounds like scoped threads, and a deadlock. Let's take it one shuttle at a time." },
+]
+outro = [
+  { who = "The Comb Loom", say = "CLACK-CLACK-CLACK-CLACK! All shuttles weaving! The comb stays home! The ledger flows!" },
+  { who = "The Comb Loom", say = "North bridge: open. Beacon platform: ahead. Something cold stands there. CLACK. Loom does not like it." },
+  { who = "Ferrous", say = "Rust stopped every data race at compile time. But deadlocks are logic bugs: no language can rule those out for you. Keep guards short-lived, and you rarely meet one." },
+]
+
+lesson = '''
+# Borrowing from threads: `thread::scope`
+`thread::spawn` needs `move` and owned data because the thread might outlive the function (it requires `'static` data). But often you just want a few workers to chew on a slice **you already have**, and you'll wait for them right here.
+
+```rust
+let comb: Vec<u32> = vec![1, 2, 3, 4];
+let (l, r) = comb.split_at(2);
+let total = thread::scope(|s| {
+    let a = s.spawn(|| l.iter().sum::<u32>());
+    let b = s.spawn(|| r.iter().sum::<u32>());
+    a.join().unwrap() + b.join().unwrap()
+}); // all scoped threads are joined here
+```
+
+The scope promises that all its threads finish before `thread::scope` returns. So they may **borrow** local data: no `Arc`, no clones, no `move` needed. (Use `move` when the closure needs its own copy of a small value, like a loop counter.)
+
+# Splitting work: `chunks` and `chunks_mut`
+`slice.chunks(n)` yields pieces of up to `n` items. `chunks_mut(n)` yields **non-overlapping** `&mut` pieces. Give each thread one, and the borrow checker can prove that no two threads write the same cell. No lock required!
+
+# Deadlocks
+Rust prevents data races, but not **deadlocks**: two parties each waiting for the other, forever. The most common one in Rust: holding a `MutexGuard` while you wait for something that needs the same lock.
+
+```rust
+let guard = ledger.lock().unwrap();
+thread::scope(|s| {
+    s.spawn(|| {
+        // waits for `guard` to be dropped...
+        ledger.lock().unwrap().push(1);
+    });
+}); // ...while the scope waits for the
+    // thread. `guard` never drops. Stuck.
+```
+
+A guard lives until the end of its scope. Keep guards short: put them in a small `{ }` block, call `drop(guard)` as soon as you're done, or use the lock inside one expression, like `*m.lock().unwrap() += 1;`.
+'''
+
+task = '''
+- Fix `comb_total(cells, shuttles)`: split the cells into `shuttles` chunks, total each chunk on its own scoped thread, and add the totals up.
+- Implement `cap_cells(cells, shuttles)`: the Static overfilled some cells. Using scoped threads and `chunks_mut`, each shuttle trims every cell in its chunk to at most `100`.
+- Fix `ledger_total(cells, shuttles)`: it freezes. Find the deadlock and fix it without removing the log line.
+
+`chunk_size` is given. It never returns 0, even for an empty comb.
+
+If Ferrous pulls the plug after 5 seconds, that's the freeze: look at the last check that started and never finished.
+'''
+
+starter = '''
+use std::sync::Mutex;
+use std::thread;
+
+// How many cells each shuttle gets (never 0).
+fn chunk_size(len: usize, shuttles: usize) -> usize {
+    len.div_ceil(shuttles.max(1)).max(1)
+}
+
+// Each shuttle totals its stretch of the comb; add up all the shuttles' totals.
+fn comb_total(cells: &[u32], shuttles: usize) -> u32 {
+    let mut handles = Vec::new();
+    for chunk in cells.chunks(chunk_size(cells.len(), shuttles)) {
+        handles.push(thread::spawn(move || chunk.iter().sum::<u32>()));
+    }
+    handles.into_iter().map(|h| h.join().unwrap()).sum()
+}
+
+// Each shuttle trims every cell in its own chunk to at most 100.
+fn cap_cells(cells: &mut [u32], shuttles: usize) {
+    todo!()
+}
+
+// Each shuttle writes its chunk's total into the shared ledger.
+// The loom FREEZES here. Why?
+fn ledger_total(cells: &[u32], shuttles: usize) -> u32 {
+    let ledger = Mutex::new(Vec::new());
+    let entries = ledger.lock().unwrap();
+    println!("loom: ledger opened with {} entries", entries.len());
+    thread::scope(|s| {
+        for chunk in cells.chunks(chunk_size(cells.len(), shuttles)) {
+            s.spawn(|| {
+                let sum: u32 = chunk.iter().sum();
+                ledger.lock().unwrap().push(sum);
+            });
+        }
+    });
+    let total = ledger.lock().unwrap().iter().sum();
+    total
+}
+'''
+
+tests = '''
+    #[test]
+    fn totals_the_comb() {
+        let cells: Vec<u32> = (1..=10).collect();
+        assert_eq!(comb_total(&cells, 3), 55);
+        assert_eq!(cells.len(), 10, "the comb must still be here afterwards");
+    }
+
+    #[test]
+    fn one_shuttle_or_many() {
+        let cells: Vec<u32> = (1..=100).collect();
+        assert_eq!(comb_total(&cells, 1), 5050);
+        assert_eq!(comb_total(&cells, 7), 5050);
+        assert_eq!(comb_total(&cells, 200), 5050, "more shuttles than cells is fine");
+    }
+
+    #[test]
+    fn an_empty_comb() {
+        assert_eq!(comb_total(&[], 4), 0);
+    }
+
+    #[test]
+    fn caps_overfilled_cells() {
+        let mut cells = vec![50, 150, 100, 101, 0, 999, 7];
+        cap_cells(&mut cells, 3);
+        assert_eq!(cells, vec![50, 100, 100, 100, 0, 100, 7]);
+    }
+
+    #[test]
+    fn caps_a_big_comb() {
+        let mut cells: Vec<u32> = (0..1000).collect();
+        cap_cells(&mut cells, 8);
+        let expected: Vec<u32> = (0..1000).map(|c| c.min(100)).collect();
+        assert_eq!(cells, expected);
+        let mut empty: Vec<u32> = vec![];
+        cap_cells(&mut empty, 4);
+        assert!(empty.is_empty());
+    }
+
+    #[test]
+    fn the_ledger_flows() {
+        let cells: Vec<u32> = (1..=10).collect();
+        assert_eq!(ledger_total(&cells, 4), 55);
+    }
+
+    #[test]
+    fn the_ledger_with_many_shuttles() {
+        let cells: Vec<u32> = (1..=500).collect();
+        assert_eq!(ledger_total(&cells, 16), 125250);
+        assert_eq!(ledger_total(&[], 3), 0);
+    }
+'''
+
+hints = [
+  '''`comb_total` borrows `cells`, but `thread::spawn` demands data that can live forever. Wrap the loop in `thread::scope(|s| { ... })` and use `s.spawn(...)` instead of `thread::spawn(...)`. Keep the `move` (it moves the `chunk` reference into the thread) and return the sum from the scope's closure.''',
+  '''For `cap_cells`: `let size = chunk_size(cells.len(), shuttles); thread::scope(|s| { for chunk in cells.chunks_mut(size) { s.spawn(move || { for c in chunk.iter_mut() { *c = (*c).min(100); } }); } });`''',
+  '''The ledger: `entries` is a lock guard, and it stays locked until the end of the function. The shuttles wait for the lock, and the scope waits for the shuttles. Add `drop(entries);` right after the `println!`.''',
+]
+
+solution = '''
+use std::sync::Mutex;
+use std::thread;
+
+fn chunk_size(len: usize, shuttles: usize) -> usize {
+    len.div_ceil(shuttles.max(1)).max(1)
+}
+
+fn comb_total(cells: &[u32], shuttles: usize) -> u32 {
+    thread::scope(|s| {
+        let mut handles = Vec::new();
+        for chunk in cells.chunks(chunk_size(cells.len(), shuttles)) {
+            handles.push(s.spawn(move || chunk.iter().sum::<u32>()));
+        }
+        handles.into_iter().map(|h| h.join().unwrap()).sum()
+    })
+}
+
+fn cap_cells(cells: &mut [u32], shuttles: usize) {
+    let size = chunk_size(cells.len(), shuttles);
+    thread::scope(|s| {
+        for chunk in cells.chunks_mut(size) {
+            s.spawn(move || {
+                for c in chunk.iter_mut() {
+                    *c = (*c).min(100);
+                }
+            });
+        }
+    });
+}
+
+fn ledger_total(cells: &[u32], shuttles: usize) -> u32 {
+    let ledger = Mutex::new(Vec::new());
+    let entries = ledger.lock().unwrap();
+    println!("loom: ledger opened with {} entries", entries.len());
+    drop(entries);
+    thread::scope(|s| {
+        for chunk in cells.chunks(chunk_size(cells.len(), shuttles)) {
+            s.spawn(|| {
+                let sum: u32 = chunk.iter().sum();
+                ledger.lock().unwrap().push(sum);
+            });
+        }
+    });
+    let total = ledger.lock().unwrap().iter().sum();
+    total
+}
+'''

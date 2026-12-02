@@ -1,0 +1,109 @@
+id = "archive"
+name = "The Archive"
+chapter = "Chapter 5: Collections & Iterators"
+next = "foundry"
+challenges = ["shelf_order", "card_catalog", "reading_lamps", "keepers_index", "the_index"]
+spawn = [22, 20]
+
+intro = [
+  { who = "Ferrous", say = "The Archive. Every log every Keeper ever wrote ends up here: wind, tides, ships, the lot. Centuries of it." },
+  { who = "Ferrous", say = "Hm. There's paper floating in the harbor. That is not where paper goes." },
+  { who = "Page Lio", say = "Visitors! Real ones! Sorry -- careful where you step, that pile is the year 312. Over here, please!" },
+]
+
+complete = [
+  { who = "Archivist Moth", say = "The beacon of the Archive is lit. Every log on its shelf, every card in its drawer. As it should be." },
+  { who = "Archivist Moth", say = "I read the Index you built, Keeper. The last notes of every Keeper point the same way. To the Lighthouse." },
+  { who = "Ferrous", say = "Then that's where they went. And that's where we're going... eventually. First, the Clockwork Foundry, east of here." },
+  { who = "Page Lio", say = "Come back and visit! I'll have the whole year 312 shelved by then. Probably. Maybe." },
+]
+
+map = '''
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~.,.~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~.*L*.~~~
+~~~~~~~~~~~~~~...T..........T...~~~~#,_,#~~~
+~~~~.....~~~~.,,,^^^^^^^^^^^^,,,..~~~._.~~~~
+~~..,T,,,.~~.,T,,^^^^^^^^^^^^,,T,,.~~~3~~~~~
+~.,*,^^^,.~~.,,,,HHHHHHHHHHHHo,,,,,.~~3~~~~~
+~.,,,HHH,.~~.,o,,HHHHHHHHHHHH,::::::::::.~~~
+~.T*,___*.~~.,,,_____________,:^^^^^,,,,.~~~
+~.,,,,:,,.~~.,T*_____________,:HHHHH,,T,.~~~
+~.*o,,::::22::::_____________:::___,,,,,.~~~
+~.,,T,,,*.~~.,*,_**_______**_,,,,,,,,o,,.~~~
+~~.,,*,,,.~~.,,,,,,,,,__,,,,,,,,,T,,,,..~~~~
+~~~......~~~~.,,T,,,,,__,,,,T,,,,,,,..~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~11~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~11~~~~~~~~~~~~~~~~~~~~
+~~~~~~~...............::.............~~~~~~~
+~~~~~~.,,T,^^^^,,,,,,,::,,,,*,o,,T,,.~~~~~~~
+~~~~~~.,o,,HHHH,,*,,,,::,,,,,,,,,,,,.~~~~~~~
+~~~~~~~..,,____:::::::::,,,o,,,,,,..~~~~~~~~
+~~~~~~~~~.............::.........~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~==~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~==~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+'''
+
+# The footbridge over the moat opens once Lio's shelves are in order.
+# The reading garden bridge opens once the lamps are fixed.
+# The causeway to the beacon rock opens once the Keepers' logs are indexed.
+[gates]
+"1" = "shelf_order"
+"2" = "reading_lamps"
+"3" = "keepers_index"
+
+[[npc]]
+id = "lio"
+name = "Page Lio"
+sprite = "villager"
+voice = "kid"
+tint = "#7a9a4a"
+pos = [19, 18]
+idle = [
+  { who = "Page Lio", say = "Archivist Moth says a page should be seen and not heard. I say a page should be seen AND heard. We're still discussing it." },
+]
+done = [
+  { who = "Page Lio", say = "Shelves in order, lamps all lit. I might even get to READ something today instead of carrying it!" },
+  { who = "Page Lio", say = "Did you know a Vec can hold a Vec? I put a whole shelf on a shelf once. Moth was not amused." },
+]
+
+[[npc]]
+id = "dock_sign"
+name = "Sign"
+sprite = "sign"
+pos = [25, 18]
+idle = [
+  { who = "Sign", say = "THE ARCHIVE. Every log in its place. Please do not feed the bookworms. -- The Archivist" },
+]
+
+[[npc]]
+id = "moth"
+name = "Archivist Moth"
+sprite = "elder"
+tint = "#6a5a8e"
+pos = [21, 9]
+idle = [
+  { who = "Archivist Moth", say = "A library without an index is just a very large pile. I do not keep piles." },
+]
+done = [
+  { who = "Archivist Moth", say = "The Index is complete. I have read it three times. I may read it a fourth." },
+  { who = "Archivist Moth", say = "Should you need anything found, Keeper -- anything at all -- you know where the Archive is." },
+]
+
+[[npc]]
+id = "garden_sign"
+name = "Lectern"
+sprite = "sign"
+pos = [8, 9]
+idle = [
+  { who = "Lectern", say = "An open log, weighed down by a stone. 'Year 498. Fog. Wind 12. Tide high. The Lighthouse called again tonight. We answer at dawn.'" },
+  { who = "Ferrous", say = "Signed by the Keepers. All of them. ...That's the last page in the book." },
+]
+
+[[npc]]
+id = "boat"
+name = "Marrow's Boat"
+sprite = "boat"
+pos = [22, 23]
+action = "sail"

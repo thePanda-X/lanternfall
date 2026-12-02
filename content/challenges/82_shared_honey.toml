@@ -1,0 +1,186 @@
+id = "shared_honey"
+title = "One Jar, Many Workers"
+giver = "hazel"
+mode = "test"
+
+intro = [
+  { who = "Beekeeper Hazel", say = "Oh, thank goodness, a Keeper. Look at this jar. Every worker pours its haul into it, and every evening the total is WRONG." },
+  { who = "Beekeeper Hazel", say = "Two workers lift the lid at once, both read 40, both write back 45... and five drops of honey simply vanish. And my flower tally is worse." },
+  { who = "Ferrous", say = "A data race! In most languages that bug compiles happily and bites you at 3 a.m. Let's see what Rust thinks of Hazel's program." },
+]
+outro = [
+  { who = "Beekeeper Hazel", say = "Five thousand and fifty drops. Exactly five thousand and fifty. I could cry." },
+  { who = "Beekeeper Hazel", say = "I've lowered the west bridge. The Comb Loom is over there, clacking away. It talks a bit funny." },
+  { who = "Ferrous", say = "Rc to Arc, and every access through the lock. The compiler wouldn't even let the racy version start. That's what Rust folks mean by 'fearless concurrency'." },
+]
+
+lesson = '''
+# Sharing data between threads
+Channels move data around. Sometimes many threads really do need the **same** data: one honey jar, one tally. You need two things: shared ownership, and a lock.
+
+# `Arc`: shared ownership across threads
+You may know `Rc` (reference counted): several owners, freed when the last one goes. Its counter isn't thread-safe, so the compiler refuses to send an `Rc` to another thread (error E0277: "`Rc<...>` cannot be sent between threads safely").
+
+`Arc` is the **atomic** reference count: same idea, thread-safe counter, slightly slower. That's why Rust has both: you only pay for atomics when you need them.
+
+```rust
+let jar = Arc::new(Mutex::new(0));
+// a new owner of the same jar:
+let jar2 = Arc::clone(&jar);
+thread::spawn(move || { /* use jar2 */ });
+```
+
+# `Mutex<T>`: the lock owns the data
+In Java or C#, a lock is separate from the data it protects, and nothing stops you from forgetting it. In Rust, the data lives **inside** the `Mutex`. The only way to reach it is `lock()`:
+
+```rust
+{
+    let mut level = jar.lock().unwrap();
+    *level += 5;
+}   // guard dropped here: unlocked
+```
+
+`lock()` returns a **guard**. While it exists, you have the data; when it's dropped (at the end of its scope, or with `drop(guard)`), the lock opens again. There's no `unlock()` to forget. It returns a `Result` because a lock is "poisoned" if a thread panicked while holding it. `.unwrap()` is the usual answer.
+
+# `Send` and `Sync`
+These are marker traits the compiler tracks for you:
+- `Send`: safe to **move** to another thread. `Rc` is not.
+- `Sync`: safe to **share** (`&T`) between threads. `Mutex<T>` is, which is why `Arc<Mutex<T>>` is the classic combo.
+
+You almost never implement them yourself. They're why data races are compile errors in Rust.
+'''
+
+task = '''
+- Fix `fill_jar(hauls)`: one worker per haul pours it into the shared jar. Return the jar's total after all workers are done.
+- Implement `tally_flowers(visits)`: one worker per list of visits. Every worker counts its flowers into one shared `HashMap<String, u32>`. Return the tally as `(flower, count)` pairs, **sorted** by flower name.
+'''
+
+starter = '''
+use std::collections::HashMap;
+use std::rc::Rc;
+use std::sync::{Arc, Mutex};
+use std::thread;
+
+// Every worker pours its haul into the one shared honey jar.
+fn fill_jar(hauls: Vec<u32>) -> u32 {
+    let jar = Rc::new(Mutex::new(0));
+    let mut workers = Vec::new();
+    for haul in hauls {
+        let jar = Rc::clone(&jar);
+        workers.push(thread::spawn(move || {
+            *jar.lock().unwrap() += haul;
+        }));
+    }
+    for w in workers {
+        w.join().unwrap();
+    }
+    let total = *jar.lock().unwrap();
+    total
+}
+
+// One worker per list of visits; all of them count into ONE shared map.
+// Return (flower, count) pairs sorted by flower name.
+fn tally_flowers(visits: Vec<Vec<String>>) -> Vec<(String, u32)> {
+    todo!()
+}
+'''
+
+tests = '''
+    fn strs(v: &[&str]) -> Vec<String> {
+        v.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn fills_the_jar() {
+        assert_eq!(fill_jar(vec![5, 10, 20]), 35);
+    }
+
+    #[test]
+    fn a_hundred_workers() {
+        assert_eq!(fill_jar((1..=100).collect()), 5050, "not a drop may vanish");
+    }
+
+    #[test]
+    fn an_empty_day() {
+        assert_eq!(fill_jar(vec![]), 0);
+    }
+
+    #[test]
+    fn tallies_flowers_from_every_worker() {
+        let visits = vec![
+            strs(&["clover", "heather"]),
+            strs(&["clover"]),
+            strs(&["thyme", "clover", "heather"]),
+        ];
+        let expected = vec![
+            ("clover".to_string(), 3),
+            ("heather".to_string(), 2),
+            ("thyme".to_string(), 1),
+        ];
+        assert_eq!(tally_flowers(visits), expected);
+    }
+
+    #[test]
+    fn no_visits() {
+        assert_eq!(tally_flowers(vec![]), vec![]);
+        assert_eq!(tally_flowers(vec![vec![], vec![]]), vec![]);
+    }
+
+    #[test]
+    fn a_whole_meadow() {
+        let names = ["aster", "borage", "clover", "daisy"];
+        let visits: Vec<Vec<String>> =
+            (0..20).map(|w| (0..40).map(|i| names[(w + i) % 4].to_string()).collect()).collect();
+        let expected: Vec<(String, u32)> = names.iter().map(|n| (n.to_string(), 200)).collect();
+        assert_eq!(tally_flowers(visits), expected);
+    }
+'''
+
+hints = [
+  '''The compiler says `Rc<Mutex<u32>>` cannot be sent between threads safely. Swap `Rc::new` for `Arc::new` and `Rc::clone` for `Arc::clone`. Nothing else in `fill_jar` needs to change.''',
+  '''For `tally_flowers`: `let tally = Arc::new(Mutex::new(HashMap::new()));`. In the loop, clone the `Arc` for each worker, then inside the thread: `let mut map = tally.lock().unwrap();` and `*map.entry(flower).or_insert(0) += 1;` for every flower.''',
+  '''After joining all workers, read the result: `let map = tally.lock().unwrap(); let mut pairs: Vec<(String, u32)> = map.iter().map(|(k, v)| (k.clone(), *v)).collect(); pairs.sort(); pairs`.''',
+]
+
+solution = '''
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+use std::thread;
+
+fn fill_jar(hauls: Vec<u32>) -> u32 {
+    let jar = Arc::new(Mutex::new(0));
+    let mut workers = Vec::new();
+    for haul in hauls {
+        let jar = Arc::clone(&jar);
+        workers.push(thread::spawn(move || {
+            *jar.lock().unwrap() += haul;
+        }));
+    }
+    for w in workers {
+        w.join().unwrap();
+    }
+    let total = *jar.lock().unwrap();
+    total
+}
+
+fn tally_flowers(visits: Vec<Vec<String>>) -> Vec<(String, u32)> {
+    let tally = Arc::new(Mutex::new(HashMap::new()));
+    let mut workers = Vec::new();
+    for flowers in visits {
+        let tally = Arc::clone(&tally);
+        workers.push(thread::spawn(move || {
+            let mut map = tally.lock().unwrap();
+            for flower in flowers {
+                *map.entry(flower).or_insert(0) += 1;
+            }
+        }));
+    }
+    for w in workers {
+        w.join().unwrap();
+    }
+    let map = tally.lock().unwrap();
+    let mut pairs: Vec<(String, u32)> = map.iter().map(|(k, v)| (k.clone(), *v)).collect();
+    pairs.sort();
+    pairs
+}
+'''

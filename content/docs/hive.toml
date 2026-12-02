@@ -1,0 +1,71 @@
+# Hover docs for Chapter 8: The Hive (concurrency).
+
+# ---------------------------------------------------------------- threads
+["thread"]
+doc = "`std::thread`: OS threads. `thread::spawn` starts one that may outlive its caller; `thread::scope` starts threads that may borrow local data because they're all joined before the scope ends."
+["thread::spawn"]
+doc = "Starts a new OS thread running a closure and returns a `JoinHandle<T>`. The closure must own its data (`'static`), so you usually write `thread::spawn(move || ...)`."
+["thread::scope"]
+doc = "`thread::scope(|s| { s.spawn(|| ...); })`. Every thread spawned with `s.spawn` is joined before `scope` returns, so those threads may **borrow** local variables. The scope's closure can return a value."
+["thread::current"]
+doc = "A handle to the thread that's running right now. `thread::current().id()` gives its `ThreadId`."
+["spawn"]
+doc = "Starts a thread. `thread::spawn(f)` needs owned (`'static`) data; `s.spawn(f)` inside `thread::scope` may borrow. Both return a handle you can `join`."
+["join"]
+doc = "On a thread handle: waits for the thread to finish and returns `Result<T, _>`: `Ok(value)` with the closure's return value, or `Err` if the thread panicked."
+["JoinHandle"]
+doc = "`JoinHandle<T>`: an owned handle to a spawned thread whose closure returns `T`. Call `.join()` to wait for it. Dropping the handle detaches the thread (it keeps running)."
+["Send"]
+doc = "Marker trait: values of this type can be **moved** to another thread. The compiler implements it automatically. `Rc` is not `Send`; `Arc` is (if its contents are)."
+["Sync"]
+doc = "Marker trait: `&T` can be **shared** between threads. `Mutex<T>` is `Sync`, which is why `Arc<Mutex<T>>` works. `RefCell` and `Receiver` are not."
+
+# ---------------------------------------------------------------- channels
+["mpsc"]
+doc = "`std::sync::mpsc`: channels. **M**ultiple **p**roducer, **s**ingle **c**onsumer. `let (tx, rx) = mpsc::channel();`"
+["mpsc::channel"]
+doc = "Creates an unbounded channel: `let (tx, rx) = mpsc::channel::<T>();` Returns a `Sender<T>` and a `Receiver<T>`."
+["channel"]
+doc = "Creates a channel: `let (tx, rx) = mpsc::channel();` Values sent on `tx` arrive at `rx` in the order they were sent."
+["Sender"]
+doc = "`Sender<T>`: the sending end of a channel. Clone it to get more producers. The channel closes when **every** `Sender` has been dropped."
+["Receiver"]
+doc = "`Receiver<T>`: the receiving end of a channel. `recv()` waits for one value; `for v in rx` loops until the channel is closed. It is `Send` but not `Sync`: to share it between workers, wrap it in `Arc<Mutex<...>>`."
+["send"]
+doc = "`tx.send(value)` moves `value` into the channel. Returns `Err` if the receiver is gone. After sending, the value belongs to the receiver."
+["recv"]
+doc = "`rx.recv()` blocks until a value arrives: `Ok(value)`. Returns `Err` once the channel is empty and every `Sender` has been dropped."
+["try_recv"]
+doc = "Like `recv`, but never waits: returns `Err` right away if no value is ready yet."
+
+# ---------------------------------------------------------------- shared state
+["Arc"]
+doc = "`Arc<T>`: **atomically** reference-counted shared ownership. Like `Rc`, but safe to send between threads. Cloning an `Arc` copies the pointer, not the data."
+["Arc::new"]
+doc = "Puts a value in a new `Arc`: `let jar = Arc::new(Mutex::new(0));`"
+["Arc::clone"]
+doc = "`Arc::clone(&a)` makes another owner of the same data and bumps the counter. Cheap: nothing inside is copied."
+["Rc"]
+doc = "`Rc<T>`: reference-counted shared ownership for **one** thread. Its counter isn't atomic, so it is not `Send`. Use `Arc` across threads."
+["Rc::new"]
+doc = "Puts a value in a new `Rc`. For data shared across threads, use `Arc::new` instead."
+["Rc::clone"]
+doc = "`Rc::clone(&r)` makes another owner of the same data. Single-threaded only; the thread-safe version is `Arc::clone`."
+["Mutex"]
+doc = "`Mutex<T>`: a lock that **owns** the data it protects. The only way in is `lock()`, which returns a guard; the lock opens again when the guard is dropped."
+["Mutex::new"]
+doc = "Wraps a value in a mutex: `Mutex::new(0)`. Share it between threads with `Arc<Mutex<T>>` or by reference inside `thread::scope`."
+["lock"]
+doc = "`m.lock()` waits for the mutex and returns `Result<MutexGuard<T>, _>` (`Err` if a thread panicked while holding it, so usually `.unwrap()`). The guard derefs to the data and unlocks when dropped."
+["MutexGuard"]
+doc = "Proof that you hold a mutex. Use it like a `&mut T`. It unlocks when it goes out of scope or when you call `drop(guard)`. Holding one too long is the classic deadlock."
+["into_inner"]
+doc = "`mutex.into_inner()` consumes a `Mutex` and gives back the data inside (as a `Result`). No locking needed, because nobody else can have it any more."
+
+# ---------------------------------------------------------------- splitting work
+["chunks"]
+doc = "`slice.chunks(n)` yields pieces of up to `n` items (the last may be shorter). `n` must not be 0."
+["chunks_mut"]
+doc = "`slice.chunks_mut(n)` yields non-overlapping `&mut` pieces. Hand one to each scoped thread: they can all write in parallel, no lock needed."
+["div_ceil"]
+doc = "Division that rounds up: `10usize.div_ceil(3)` is `4`. Handy for chunk sizes."

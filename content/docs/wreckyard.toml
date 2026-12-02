@@ -1,0 +1,31 @@
+# Hover docs for Chapter 4 (The Wreckyard): Option, Result & errors.
+
+# ---------------------------------------------------------------- Option / Result methods
+["is_some"]
+doc = "`true` if an `Option` holds a value: `Some(3).is_some()` is `true`, `None.is_some()` is `false`."
+["is_none"]
+doc = "`true` if an `Option` is `None`. The opposite of `is_some`."
+["is_ok"]
+doc = "`true` if a `Result` is `Ok`: `\"42\".parse::<u32>().is_ok()` is `true`."
+["is_err"]
+doc = "`true` if a `Result` is `Err`: `\"4x2\".parse::<u32>().is_err()` is `true`."
+["map"]
+doc = "Transforms the value inside, leaving the shape alone. On `Option`/`Result`: `Some(2).map(|x| x + 1)` is `Some(3)`, and `None` stays `None` (an `Err` stays the same `Err`). On an iterator: applies the closure to every item, lazily."
+["map_err"]
+doc = "Transforms the **error** inside a `Result` and leaves `Ok` alone: `text.parse::<u32>().map_err(|e| format!(\"bad weight: {e}\"))`. Handy right before `?`."
+["ok_or"]
+doc = "Turns an `Option` into a `Result`: `Some(v)` becomes `Ok(v)`, `None` becomes `Err(err)`. `name.ok_or(ParseError::MissingField(\"name\"))?`"
+["ok_or_else"]
+doc = "Like `ok_or`, but builds the error with a closure only when it's needed: `.ok_or_else(|| format!(\"missing {key}\"))`. Use it when making the error is expensive."
+["unwrap_or_else"]
+doc = "Takes the value out of an `Option`/`Result`, or computes a fallback with a closure: `x.unwrap_or_else(|| default_weight())`."
+["unwrap_err"]
+doc = "Takes the error out of a `Result`, or **panics** if it's `Ok`. Mostly useful in tests."
+
+# ---------------------------------------------------------------- errors and traits
+["ParseIntError"]
+doc = "The error `parse` returns when text isn't a valid integer, e.g. `\"4x2\"` or `\"\"`. Lives at `std::num::ParseIntError`. Printing it with `{}` gives a reason like `invalid digit found in string`."
+["From"]
+doc = "Conversion trait: `impl From<A> for B` says how to build a `B` from an `A`. The `?` operator uses it to convert errors automatically: with `impl From<ParseIntError> for MyError`, a `?` on a parse works inside a function returning `Result<_, MyError>`."
+["from"]
+doc = "The conversion function of the `From` trait: `String::from(\"hi\")`, `MyError::from(parse_error)`."

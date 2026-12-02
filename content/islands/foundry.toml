@@ -1,0 +1,209 @@
+id = "foundry"
+name = "Clockwork Foundry"
+chapter = "Chapter 6: Traits, Generics & Modules"
+next = "signal_tower"
+challenges = ["part_trait", "generic_crate", "standard_fittings", "lifetime_tongs", "assembly_line"]
+spawn = [24, 19]
+
+intro = [
+  { who = "Ferrous", say = "Smell that? Hot iron and machine oil. The Clockwork Foundry! My own claws were cast here, a long time ago." },
+  { who = "Ferrous", say = "Every gear, spring and lens in the Lantern Network came off these benches. Any part fit any machine. That was the whole idea." },
+  { who = "Ferrous", say = "Listen... the machines are still turning, but nothing they make fits together. The Static has been at the stamps." },
+  { who = "Smith Brann", say = "You there! With the crab! Are you any good with machine-tongue? Up here, by the forge!" },
+]
+
+complete = [
+  { who = "Ferrous", say = "The beacon of the Clockwork Foundry is lit! Seven beacons burning! The network is starting to sound like itself again." },
+  { who = "Smith Brann", say = "And the Assembly Line is building lanterns again. Interchangeable parts, as it should be." },
+  { who = "Apprentice Ivy", say = "Keeper! Take this, a brand new lantern from the line. The Signal Tower's lamp has been dark for ages." },
+  { who = "Ferrous", say = "North of here stands the Signal Tower. It used to relay every message in the network. Time to teach the beacons to talk again." },
+]
+
+map = '''
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~..................~~~
+~~~~.............~~~~~.,^^^^^^^^^^^^,____.~~
+~~~.T,^^^^^^^,,T,.~~~~.,^^^^^^^^^^^^,_L__.~~
+~~~.,,HHHHHHH,,,,.~~~~.,HHHHHHHHHHHH,____.~~
+~~~.,_________,,,.~~~~.,_________________.~~
+~~~.,_________,,o.~~~~.o_____________,,,,.~~
+~~~.*_________,,,.~~~~.,_____________,,,T.~~
+~~~.,,,,:,,,,:::::~~~~.,_____________,,*,.~~
+~~~~....:........:~~~~~......._..........~~~
+~~~~~~~~2~~~~~~~~3~~~~~~~~~~~~4~~~~~~~~~~~~~
+~~~~~~~~2~~~~~~~~3~~~~~~~~~~~~4~~~~~~~~~~~~~
+~~~.....:.....~~~:............:..........~~~
+~~.,T,o,:,^^^^.~~:,#,^^^^^,#,,:,________T.~~
+~~.,,,,,:,HHHH.~~:,,,HHHHH,#,#:,________,.~~
+~~.,*________,.~~:___________,:,,,,,,,,,,.~~
+~~.,_________::11::::::::::::::::::::::::.~~
+~~.T_________,.~~.#,,___:___,,,,________,.~~
+~~.,,,,,,,,,,,.~~.*,T___:___o,,,________,.~~
+~~~...........~~~~......:................~~~
+~~~~~~~~~~~~~~~~~~~~....:...~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~=~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~=~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+'''
+
+# Each bridge swings down when its challenge is solved.
+[gates]
+"1" = "part_trait"          # forge yard -> Ivy's crate yard
+"2" = "generic_crate"       # crate yard -> Standards Hall
+"3" = "standard_fittings"   # Standards Hall -> back to the forge (shortcut)
+"4" = "lifetime_tongs"      # forge yard -> the Assembly Hall and the beacon
+
+[[npc]]
+id = "foundry_sign"
+name = "Sign"
+sprite = "sign"
+pos = [22, 19]
+idle = [
+  { who = "Sign", say = "CLOCKWORK FOUNDRY. Any part, any bench, any machine. -- The Foundry Guild" },
+  { who = "Sign", say = "(Someone has scratched underneath: 'not lately'.)" },
+]
+
+[[npc]]
+id = "brann"
+name = "Smith Brann"
+sprite = "smith"
+pos = [23, 15]
+idle = [
+  { who = "Smith Brann", say = "A smith doesn't care WHAT a part is. Only what it can DO. Can it turn? Can it bear weight? Then it goes in." },
+]
+done = [
+  { who = "Smith Brann", say = "Forge is hot, tongs are sharp, line is running. Best week this foundry has had in years." },
+]
+
+[[npc]]
+id = "ivy"
+name = "Apprentice Ivy"
+sprite = "villager"
+tint = "#6aa84f"
+pos = [11, 15]
+idle = [
+  { who = "Apprentice Ivy", say = "CogCrate, SpringCrate, LensCrate, BoltCrate... I copied it so many times I dream about it." },
+]
+done = [
+  { who = "Apprentice Ivy", say = "Crate<T>! One crate for everything. Brann says I'm not allowed to write 'Crate' on every box any more." },
+]
+
+[[npc]]
+id = "gauge"
+name = "Inspector Gauge"
+sprite = "clerk"
+pos = [9, 5]
+idle = [
+  { who = "Inspector Gauge", say = "A part that can't be compared can't be sorted. A part that can't be printed can't be labelled. A part that can't be labelled... I won't have it." },
+]
+done = [
+  { who = "Inspector Gauge", say = "Everything to standard. You may go. I have measured you twice, you know. You're consistent. I like that." },
+]
+
+[[npc]]
+id = "dorrit"
+name = "Stoker Dorrit"
+sprite = "villager"
+tint = "#b5651d"
+pos = [29, 18]
+idle = [
+  { who = "Stoker Dorrit", say = "The machines kept running all through the Static. Clank, clank, clank. Making parts nobody could use." },
+  { who = "Stoker Dorrit", say = "Turns out a machine doesn't need to know what a part IS. Just that it fits. Brann's been saying that for thirty years." },
+]
+done = [
+  { who = "Stoker Dorrit", say = "Hear that rhythm? That's the line. First real lantern in months. Makes a stoker proud." },
+]
+
+[[npc]]
+id = "assembly_line"
+name = "Assembly Line"
+sprite = "gears"
+pos = [30, 5]
+idle = [
+  { who = "Assembly Line", say = "*KA-CHUNK* ... ERROR: EXPECTED Cog, FOUND Spring. *fzzt*" },
+  { who = "Ferrous", say = "Poor thing. One kind of part per run. A lantern needs all kinds." },
+]
+done = [
+  { who = "Assembly Line", say = "*whirr-ka-chunk* LANTERN 1 OF 1. ALL PARTS ACCEPTED. HAVE A NICE DAY." },
+  { who = "Ferrous", say = "It never used to say that last part. I think it's happy." },
+]
+
+[[npc]]
+id = "stamping_press"
+name = "Stamping Press"
+sprite = "gears"
+pos = [33,13]
+idle = [
+  { who = "Stamping Press", say = "*clank-clank-clank*" },
+]
+
+[[npc]]
+id = "cog_cutter"
+name = "Cog Cutter"
+sprite = "gears"
+pos = [35,13]
+idle = [
+  { who = "Cog Cutter", say = "*clank-clank-clank*" },
+]
+
+[[npc]]
+id = "spring_winder"
+name = "Spring Winder"
+sprite = "gears"
+pos = [37,13]
+idle = [
+  { who = "Spring Winder", say = "*clank-clank-clank*" },
+]
+
+[[npc]]
+id = "lens_grinder"
+name = "Lens Grinder"
+sprite = "gears"
+pos = [33,17]
+idle = [
+  { who = "Lens Grinder", say = "*clank-clank-clank*" },
+]
+
+[[npc]]
+id = "bolt_header"
+name = "Bolt Header"
+sprite = "gears"
+pos = [35,17]
+idle = [
+  { who = "Bolt Header", say = "*clank-clank-clank*" },
+]
+
+[[npc]]
+id = "washer_punch"
+name = "Washer Punch"
+sprite = "gears"
+pos = [37,17]
+idle = [
+  { who = "Washer Punch", say = "*clank-clank-clank*" },
+]
+
+[[npc]]
+id = "belt_a"
+name = "Conveyor Belt"
+sprite = "gears"
+pos = [26, 7]
+idle = [
+  { who = "Conveyor Belt", say = "*rattle* ... *rattle*" },
+  { who = "Ferrous", say = "One belt feeds the next. Everything here is built from smaller pieces that agree on how to fit." },
+]
+
+[[npc]]
+id = "belt_b"
+name = "Conveyor Belt"
+sprite = "gears"
+pos = [34, 7]
+idle = [
+  { who = "Conveyor Belt", say = "*rattle* ... *rattle*" },
+]
+
+[[npc]]
+id = "boat"
+name = "Marrow's Boat"
+sprite = "boat"
+pos = [24, 23]
+action = "sail"
