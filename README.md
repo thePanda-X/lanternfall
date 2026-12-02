@@ -8,7 +8,7 @@ See [DESIGN.md](DESIGN.md) for the story, curriculum and architecture.
 
 ## Running
 
-Requires a Rust toolchain (the game compiles your code with `rustc`).
+Requires a Rust toolchain, 1.85 or newer (the game compiles your code with `rustc`). If it's missing, the title screen offers setup help (H).
 
 ```
 cargo run --release

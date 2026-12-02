@@ -131,7 +131,9 @@ struct Game {
     rt: RenderTarget,
     transition: Option<Transition>,
     toast: Option<(String, f64)>,
-    toolchain: Arc<Mutex<Option<Result<String, String>>>>,
+    toolchain: Arc<Mutex<Option<runner::Toolchain>>>,
+    /// The "install Rust" help screen is open over the title.
+    setup: bool,
     /// Whether the challenge currently open was already solved when opened.
     opened_done: bool,
     /// Distance walked since the last footstep sound.
@@ -144,11 +146,7 @@ impl Game {
         let rt = render_target(VW as u32, VH as u32);
         rt.texture.set_filter(FilterMode::Nearest);
         let toolchain = Arc::new(Mutex::new(None));
-        let tc = toolchain.clone();
-        std::thread::spawn(move || {
-            let v = runner::toolchain_version();
-            *tc.lock().unwrap() = Some(v);
-        });
+        spawn_toolchain_check(&toolchain, false);
         let first = content.first_island().clone();
         let island = IslandState::new(&first);
         let spawn = tile_center(first.spawn[0], first.spawn[1]);
@@ -168,6 +166,7 @@ impl Game {
             transition: None,
             toast: None,
             toolchain,
+            setup: false,
             opened_done: false,
             step_dist: 0.0,
             time: 0.0,
@@ -568,8 +567,39 @@ impl Game {
 
         let mode = std::mem::replace(&mut self.mode, Mode::Explore);
         self.mode = match mode {
+            Mode::Title if self.setup => {
+                self.draw_title();
+                self.draw_setup();
+                if is_key_pressed(KeyCode::R) {
+                    *self.toolchain.lock().unwrap() = None;
+                    spawn_toolchain_check(&self.toolchain, true);
+                    audio::play("ui_select");
+                }
+                if is_key_pressed(KeyCode::O) {
+                    open_url("https://rustup.rs");
+                }
+                if is_key_pressed(KeyCode::Escape) {
+                    self.setup = false;
+                    audio::play("ui_back");
+                }
+                if is_key_pressed(KeyCode::Enter) {
+                    // Play anyway (or Rust is ready now).
+                    self.setup = false;
+                    if Progress::exists() { self.continue_game() } else { self.new_game() }
+                    return;
+                }
+                Mode::Title
+            }
             Mode::Title => {
                 self.draw_title();
+                let ready = matches!(*self.toolchain.lock().unwrap(), Some(runner::Toolchain::Ready { .. }));
+                let known = self.toolchain.lock().unwrap().is_some();
+                if is_key_pressed(KeyCode::H) || (known && !ready && (is_key_pressed(KeyCode::Enter) || is_key_pressed(KeyCode::Space))) {
+                    // Rust isn't usable: explain how to fix it before playing.
+                    self.setup = true;
+                    audio::play("ui_select");
+                    return;
+                }
                 // continue_game/new_game set self.mode themselves.
                 if is_key_pressed(KeyCode::Enter) || is_key_pressed(KeyCode::Space) {
                     if Progress::exists() { self.continue_game() } else { self.new_game() }
@@ -1012,12 +1042,114 @@ impl Game {
         let tc = self.toolchain.lock().unwrap().clone();
         let (msg, color) = match tc {
             None => ("Checking for the Rust forge...".to_string(), pal::DIM),
-            Some(Ok(v)) => (format!("Forge ready: {v}"), pal::OK),
-            Some(Err(_)) => ("Rust not found! Install it from rustup.rs to write code in the game.".to_string(), pal::ERR),
+            Some(runner::Toolchain::Ready { version, rustfmt: true }) => (format!("Forge ready: {version}"), pal::OK),
+            Some(runner::Toolchain::Ready { version, rustfmt: false }) => {
+                (format!("Forge ready: {version}  (rustfmt missing: `rustup component add rustfmt`)"), pal::WARN)
+            }
+            Some(_) => ("The Rust forge needs attention - press Enter for help.".to_string(), pal::ERR),
         };
         ui::text_centered(&msg, sw / 2.0, sh - 40.0, UI_FONT, color);
+        ui::text_centered("H: Rust setup help", sw / 2.0, sh - 18.0, 16, pal::FAINT);
     }
 
+    /// Help for installing or fixing Rust, shown over the title screen.
+    fn draw_setup(&self) {
+        let sw = screen_width();
+        let sh = screen_height();
+        draw_rectangle(0.0, 0.0, sw, sh, Color::new(0.02, 0.03, 0.06, 0.8));
+        let w = (sw - 80.0).min(860.0);
+        let h = (sh - 80.0).min(560.0);
+        let r = Rect::new(((sw - w) / 2.0).round(), ((sh - h) / 2.0).round(), w, h);
+        ui::panel(r, pal::PANEL, pal::ACCENT);
+        let tc = self.toolchain.lock().unwrap().clone();
+        let (title, body) = setup_text(tc.as_ref());
+        ui::text_at(title, r.x + 24.0, r.y + 18.0, 28, pal::ACCENT);
+        let cols = ((w - 48.0) / ui::char_w(UI_FONT)) as usize;
+        let lines = ui::layout_rich(&body, cols, pal::TEXT);
+        ui::draw_rich(&lines, Rect::new(r.x + 24.0, r.y + 64.0, w - 48.0, h - 120.0), 0.0, UI_FONT);
+        let keys = "[O] open rustup.rs   [R] check again   [Enter] play anyway   [Esc] back";
+        ui::text_centered(keys, r.x + w / 2.0, r.y + h - 40.0, UI_FONT, pal::DIM);
+    }
+}
+
+fn spawn_toolchain_check(slot: &Arc<Mutex<Option<runner::Toolchain>>>, recheck: bool) {
+    let slot = slot.clone();
+    std::thread::spawn(move || {
+        // Debug hook (LF_TOOLCHAIN=missing|old|nolinker) to see the setup help screen.
+        let t = match std::env::var("LF_TOOLCHAIN").as_deref() {
+            Ok("missing") => runner::Toolchain::Missing,
+            Ok("old") => runner::Toolchain::TooOld { version: "rustc 1.70.0 (90c541806 2023-05-31)".into() },
+            Ok("nolinker") => runner::Toolchain::NoLinker {
+                version: "rustc 1.99.1".into(),
+                detail: "error: linker `link.exe` not found
+  |
+  = note: program not found".into(),
+            },
+            _ => runner::check_toolchain(recheck),
+        };
+        log::info(&format!("toolchain: {t:?}"));
+        *slot.lock().unwrap() = Some(t);
+    });
+}
+
+/// Title and body (rich text) of the Rust setup help screen.
+fn setup_text(tc: Option<&runner::Toolchain>) -> (&'static str, String) {
+    let (maj, min) = runner::MIN_RUST;
+    let linker_help = if cfg!(windows) {
+        "On Windows, Rust uses Microsoft's C++ build tools to link programs. Run the rustup installer again and let it install them, or install **Visual Studio Build Tools** with the **Desktop development with C++** workload."
+    } else if cfg!(target_os = "macos") {
+        "On macOS, install Apple's command line tools: run `xcode-select --install` in Terminal."
+    } else {
+        "On Linux, install a C compiler and linker, e.g. `sudo apt install build-essential` (Debian/Ubuntu) or `sudo dnf install gcc` (Fedora)."
+    };
+    match tc {
+        None => ("Checking the Rust forge...", "Looking for `rustc` on this computer. One moment.".into()),
+        Some(runner::Toolchain::Ready { version, rustfmt }) => (
+            "The Rust forge is ready",
+            format!(
+                "Found **{version}**. Everything you need to play is installed.{}\n\nPress Enter to play.",
+                if *rustfmt { "" } else { "\n\nOptional: the **Format** tool needs rustfmt. Run `rustup component add rustfmt` to add it." }
+            ),
+        ),
+        Some(runner::Toolchain::Missing) => (
+            "Lanternfall needs Rust installed",
+            format!(
+                "Every puzzle in Lanternfall is real Rust: the game compiles your code with the real Rust compiler, so it has to be installed on this computer. It's free and takes a few minutes.\n\n\
+                 **1.** Open **https://rustup.rs** (press O) and follow its steps. The defaults are fine.\n\
+                 **2.** Come back here and press R to check again. If it still isn't found, restart Lanternfall.\n\n\
+                 Lanternfall needs Rust {maj}.{min} or newer. {linker_help}\n\n\
+                 You can explore without Rust, but you won't be able to run your code."
+            ),
+        ),
+        Some(runner::Toolchain::TooOld { version }) => (
+            "Your Rust is too old",
+            format!(
+                "Found **{version}**, but the puzzles need Rust **{maj}.{min}** or newer (edition 2024).\n\n\
+                 Run `rustup update` in a terminal, then press R to check again."
+            ),
+        ),
+        Some(runner::Toolchain::NoLinker { version, detail }) => (
+            "Rust can't build programs yet",
+            format!(
+                "Found **{version}**, but it couldn't link a test program - a C linker is missing.\n\n{linker_help}\n\n\
+                 Then press R to check again. What the compiler said:\n\n```\n{detail}\n```"
+            ),
+        ),
+    }
+}
+
+/// Open a web page in the player's browser.
+fn open_url(url: &str) {
+    let r = if cfg!(windows) {
+        std::process::Command::new("cmd").args(["/C", "start", "", url]).spawn()
+    } else if cfg!(target_os = "macos") {
+        std::process::Command::new("open").arg(url).spawn()
+    } else {
+        std::process::Command::new("xdg-open").arg(url).spawn()
+    };
+    if let Err(e) = r {
+        log::warn(&format!("couldn't open {url}: {e}"));
+    }
 }
 
 fn draw_fatal(msg: &str) {
@@ -1049,7 +1181,7 @@ fn apply_debug_env(game: &mut Game) -> Debug {
     let island = env("LF_ISLAND");
     let scene = env("LF_SCENE").unwrap_or_default();
     let mut wait_for_run = false;
-    if scene != "title" && (island.is_some() || !scene.is_empty()) {
+    if scene != "title" && scene != "setup" && (island.is_some() || !scene.is_empty()) {
         let id = island.unwrap_or_else(|| game.content.first_island().id.clone());
         // Skip intros unless explicitly testing dialogue.
         if scene != "dialogue" {
@@ -1075,6 +1207,8 @@ fn apply_debug_env(game: &mut Game) -> Debug {
         game.handle_after(After::Credits);
     } else if scene == "pause" {
         game.mode = Mode::Pause(PauseMenu::new());
+    } else if scene == "setup" {
+        game.setup = true;
     } else if scene == "settings" {
         game.mode = Mode::Pause(PauseMenu::settings());
     }

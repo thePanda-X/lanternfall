@@ -105,13 +105,95 @@ pub fn spawn(job: Job) -> Receiver<Outcome> {
     rx
 }
 
-/// Check whether rustc is available. Returns the version string.
-pub fn toolchain_version() -> Result<String, String> {
-    match Command::new("rustc").arg("--version").output() {
-        Ok(out) if out.status.success() => Ok(String::from_utf8_lossy(&out.stdout).trim().to_string()),
-        Ok(out) => Err(String::from_utf8_lossy(&out.stderr).trim().to_string()),
-        Err(e) => Err(e.to_string()),
+/// Oldest rustc that compiles the challenges (they use edition 2024).
+pub const MIN_RUST: (u32, u32) = (1, 85);
+
+/// What we found when checking the player's Rust install.
+#[derive(Clone, Debug)]
+pub enum Toolchain {
+    /// rustc works and can link programs. `rustfmt` is false if the formatter is missing.
+    Ready { version: String, rustfmt: bool },
+    /// rustc isn't installed (or isn't on PATH / in ~/.cargo/bin).
+    Missing,
+    /// rustc is older than MIN_RUST.
+    TooOld { version: String },
+    /// rustc runs but can't link a program (no C linker / build tools).
+    NoLinker { version: String, detail: String },
+}
+
+static TOOLS: std::sync::Mutex<Vec<(&'static str, PathBuf)>> = std::sync::Mutex::new(Vec::new());
+
+/// The command for a Rust tool: found on PATH, or in the cargo bin folder (rustup puts it there,
+/// and a freshly installed rustup isn't on this process's PATH until the game restarts).
+pub fn tool(name: &'static str) -> PathBuf {
+    if let Some((_, p)) = TOOLS.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|(n, _)| *n == name) {
+        return p.clone();
     }
+    let p = find_tool(name).unwrap_or_else(|| PathBuf::from(name));
+    TOOLS.lock().unwrap_or_else(|e| e.into_inner()).push((name, p.clone()));
+    p
+}
+
+fn find_tool(name: &str) -> Option<PathBuf> {
+    let works = |p: &Path| Command::new(p).arg("--version").stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success());
+    let mut candidates = vec![PathBuf::from(name)];
+    let exe = format!("{name}{}", std::env::consts::EXE_SUFFIX);
+    if let Some(home) = std::env::var_os("CARGO_HOME") {
+        candidates.push(PathBuf::from(home).join("bin").join(&exe));
+    }
+    let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" });
+    if let Some(home) = home {
+        candidates.push(PathBuf::from(home).join(".cargo").join("bin").join(&exe));
+    }
+    candidates.into_iter().find(|c| works(c))
+}
+
+fn parse_version(v: &str) -> Option<(u32, u32)> {
+    let num = v.split_whitespace().nth(1)?;
+    let mut parts = num.split('.');
+    Some((parts.next()?.parse().ok()?, parts.next()?.parse().ok()?))
+}
+
+/// Check the player's Rust install: rustc present, new enough, able to link; rustfmt present.
+/// Runs a tiny compile, so call it off the main thread. `recheck` forgets earlier lookups.
+pub fn check_toolchain(recheck: bool) -> Toolchain {
+    if recheck {
+        TOOLS.lock().unwrap_or_else(|e| e.into_inner()).clear();
+    }
+    let rustc = tool("rustc");
+    let version = match Command::new(&rustc).arg("--version").output() {
+        Ok(out) if out.status.success() => String::from_utf8_lossy(&out.stdout).trim().to_string(),
+        _ => return Toolchain::Missing,
+    };
+    if parse_version(&version).is_some_and(|v| v < MIN_RUST) {
+        return Toolchain::TooOld { version };
+    }
+    // Compile and link a hello world: catches a missing linker (e.g. no MSVC build tools).
+    let dir = std::env::temp_dir().join(format!("lanternfall-check-{}", std::process::id()));
+    let _ = std::fs::create_dir_all(&dir);
+    let _ = std::fs::write(dir.join("main.rs"), "fn main() { println!(\"ok\"); }
+");
+    let exe = format!("hello{}", std::env::consts::EXE_SUFFIX);
+    let mut cmd = Command::new(&rustc);
+    cmd.current_dir(&dir).args(["--edition", "2024", "-C", "debuginfo=0", "-o", &exe, "main.rs"]);
+    let linked = run_with_timeout(&mut cmd, COMPILE_TIMEOUT);
+    let _ = std::fs::remove_dir_all(&dir);
+    match linked {
+        Ok(r) if r.success => {}
+        Ok(r) => {
+            let detail: String = r.stderr.lines().filter(|l| !l.trim().is_empty()).take(6).collect::<Vec<_>>().join("
+");
+            crate::log::error(&format!("toolchain check: rustc can't build a program:
+{}", r.stderr));
+            return Toolchain::NoLinker { version, detail };
+        }
+        Err(e) => {
+            crate::log::error(&format!("toolchain check: couldn't run rustc: {e}"));
+            return Toolchain::Missing;
+        }
+    }
+    let rustfmt = Command::new(tool("rustfmt")).arg("--version").output().is_ok_and(|o| o.status.success());
+    Toolchain::Ready { version, rustfmt }
 }
 
 /// Build the full source file: player code, then hidden tests (test mode).
@@ -150,7 +232,7 @@ pub fn run(job: &Job) -> Outcome {
     let _ = std::fs::remove_file(&exe_path);
 
     // --- compile ---
-    let mut cmd = Command::new("rustc");
+    let mut cmd = Command::new(tool("rustc"));
     cmd.current_dir(&job.build_dir)
         .args(["--edition", "2024", "--crate-name", "challenge", "--error-format=json"])
         .args(["-A", "dead_code", "-C", "debuginfo=0", "-o", &exe_name]);
@@ -393,7 +475,7 @@ fn parse_fixes(v: &serde_json::Value, player_lines: usize) -> Vec<Fix> {
 /// or the code doesn't parse.
 pub fn rustfmt(code: &str) -> Option<String> {
     use std::io::Write;
-    let mut cmd = Command::new("rustfmt");
+    let mut cmd = Command::new(tool("rustfmt"));
     cmd.args(["--edition", "2024", "--emit", "stdout"]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     #[cfg(windows)]
     {
@@ -435,7 +517,7 @@ fn check(job: &Job, dir: &Path) -> Option<Vec<Diagnostic>> {
     std::fs::create_dir_all(dir).ok()?;
     let player_lines = job.code.lines().count().max(1);
     std::fs::write(dir.join("main.rs"), assemble(&job.code, job.mode, &job.tests)).ok()?;
-    let mut cmd = Command::new("rustc");
+    let mut cmd = Command::new(tool("rustc"));
     cmd.current_dir(dir)
         .args(["--edition", "2024", "--crate-name", "challenge", "--error-format=json"])
         .args(["-A", "dead_code", "--emit=metadata", "-o", "check.rmeta"]);
@@ -492,6 +574,19 @@ fn pretty_test_name(name: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parses_rustc_versions() {
+        assert_eq!(parse_version("rustc 1.99.1 (abc123 2026-10-01)"), Some((1, 99)));
+        assert_eq!(parse_version("rustc 1.85.0-nightly"), Some((1, 85)));
+        assert!(parse_version("rustc 1.84.0 (x)").unwrap() < MIN_RUST);
+        assert_eq!(parse_version("garbage"), None);
+    }
+
+    #[test]
+    fn toolchain_check_finds_working_rustc() {
+        assert!(matches!(check_toolchain(false), Toolchain::Ready { .. }), "this machine has rustc");
+    }
 
     /// The live check reports a moved-value error with rustc's "clone it" quick fix,
     /// and applying the fix's edits makes the code compile.

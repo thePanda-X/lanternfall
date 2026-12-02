@@ -154,6 +154,9 @@ settings lists.
   unreadable file is moved aside as `progress.broken-<time>.json` instead of being overwritten.
 - **Log:** `lanternfall.log` in the save folder (previous run: `lanternfall.prev.log`): startup,
   toolchain check, asset/audio problems, save errors and panics with a backtrace (`src/log.rs`).
+- **Toolchain check** (`runner::check_toolchain`): finds rustc on PATH or in `~/.cargo/bin`
+  (a fresh rustup isn't on the running game's PATH), requires `runner::MIN_RUST`, and links a
+  hello world to catch a missing linker. Problems open a setup help screen from the title (H).
 
 ## Content authoring
 
@@ -176,7 +179,7 @@ Extra hover docs and error advice go in `content/docs/<island>.toml` and
 
 Environment variables for testing without playing through:
 
-- `LF_SCENE=title|explore|dialogue|coding:<id>|codex|pause|settings|unlock:<upgrade id>|credits`
+- `LF_SCENE=title|setup|explore|dialogue|coding:<id>|codex|pause|settings|unlock:<upgrade id>|credits`
 - `LF_ISLAND=<island id>`, `LF_DONE=all|id1,id2`
 - `LF_SHOT=out.png` — save a screenshot after a few frames and exit
 - `LF_RUN=1` — with `coding:<id>`, press Run automatically (screenshot after result)
@@ -187,4 +190,5 @@ Environment variables for testing without playing through:
 - `LF_SETTINGS=1` — open the F2 editor settings panel
 - `LF_FRAMES=n` — frames to wait before `LF_SHOT` (default 45)
 - `LF_SAVE_DIR=dir` — use a different save folder
+- `LF_SCENE=setup` with `LF_TOOLCHAIN=missing|old|nolinker` — the Rust setup help screen
 - `LF_SETTINGS_END=px` — open settings scrolled by `px` (no number: to the end)
