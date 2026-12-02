@@ -80,7 +80,7 @@ pub fn init() {
     let assets = match find_root() {
         Some(root) => Assets::load(&root),
         None => {
-            eprintln!("[assets] no assets/ folder found, using placeholder art");
+            crate::log::warn("[assets] no assets/ folder found, using placeholder art");
             Assets::default()
         }
     };
@@ -166,7 +166,7 @@ impl Assets {
                     Ok(s) => {
                         assets.sprites.insert(name, s);
                     }
-                    Err(err) => eprintln!("[assets] sprite {name}: {err}"),
+                    Err(err) => crate::log::warn(&format!("[assets] sprite {name}: {err}")),
                 }
             }
         }
@@ -175,7 +175,7 @@ impl Assets {
             if json.exists() {
                 match Atlas::load(&json, &json.with_extension("png")) {
                     Ok(a) => *slot = Some(a),
-                    Err(err) => eprintln!("[assets] tiles {name}: {err}"),
+                    Err(err) => crate::log::warn(&format!("[assets] tiles {name}: {err}")),
                 }
             }
         }

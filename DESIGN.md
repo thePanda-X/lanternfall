@@ -127,7 +127,7 @@ settings lists.
   dialogue) and challenges (lesson, task, starter code, hidden tests, hints).
   No engine changes needed to add challenges.
 - **Challenge runner** (`runner.rs`): writes player code (+ hidden tests in a
-  `mod hidden_tests`) to `save/build/<id>/main.rs`, compiles with
+  `mod hidden_tests`) to `<save dir>/build/<id>/main.rs`, compiles with
   `rustc --error-format=json`, then either runs the binary and compares stdout
   (`mode = "stdout"`) or runs the test harness (`mode = "test"`). Runs on a
   background thread with a timeout (infinite loops can't hang the game).
@@ -140,13 +140,20 @@ settings lists.
   with `audio/sfx.py`; `audio/SOUND.md` is the contract.
 - **Pause menu** (`pause.rs`, Esc while exploring): resume, settings (volumes, typing
   sounds, dialogue speed, vim mode and editor upgrades), codex, save & quit. Settings live
-  in `save/progress.json` and survive a new game.
+  in `progress.json` and survive a new game.
 - **Editor** (`editor.rs`, `editor/vim.rs`): custom monospace code editor — syntax
   highlighting, selection, clipboard, undo/redo, auto-indent, error squiggles with
   hover tooltips, status bar, the unlockable upgrades above, and a vim mode (normal /
   insert / visual / visual-line, operators `d c y > <` with motions and text objects,
   counts, registers, `f/t`, `/` search, `.` repeat, `:w :q :wq :run :<line>`).
-- **Saves:** `save/progress.json` plus `save/code/<id>.rs` (player code persists).
+- **Saves:** `progress.json` plus `code/<id>.rs` (player code persists), in the per-user data
+  folder (`%APPDATA%\Lanternfall`, `~/Library/Application Support/Lanternfall`,
+  `$XDG_DATA_HOME/lanternfall`); `portable.txt` next to the exe keeps them in `save/` beside it.
+  An old `./save` is copied over once. `progress.json` has a `version` (`save::SAVE_VERSION`;
+  add a step to `save::migrate` when the format changes), is written atomically, and an
+  unreadable file is moved aside as `progress.broken-<time>.json` instead of being overwritten.
+- **Log:** `lanternfall.log` in the save folder (previous run: `lanternfall.prev.log`): startup,
+  toolchain check, asset/audio problems, save errors and panics with a backtrace (`src/log.rs`).
 
 ## Content authoring
 

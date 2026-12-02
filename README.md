@@ -14,6 +14,8 @@ Requires a Rust toolchain (the game compiles your code with `rustc`).
 cargo run --release
 ```
 
+Saves, settings and a log file (`lanternfall.log`) live in `%APPDATA%\Lanternfall` (Windows), `~/Library/Application Support/Lanternfall` (macOS) or `~/.local/share/lanternfall` (Linux).
+
 ## Controls
 
 | Where | Keys |

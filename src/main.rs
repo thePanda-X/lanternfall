@@ -10,6 +10,7 @@ mod dialogue;
 mod editor;
 mod highlight;
 mod input;
+mod log;
 mod pause;
 mod runner;
 mod save;
@@ -1082,7 +1083,8 @@ fn apply_debug_env(game: &mut Game) -> Debug {
 
 #[macroquad::main(window_conf)]
 async fn main() {
-    let content = match Content::load() {
+    log::init();
+    let content = match Content::load().inspect_err(|e| log::error(&format!("content failed to load: {e}"))) {
         Ok(c) => c,
         Err(e) if std::env::var("LF_SHOT").is_ok() => {
             // Debug runs shouldn't hang on broken content.

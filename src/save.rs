@@ -1,11 +1,23 @@
 //! Save data: progress JSON plus one `.rs` file per challenge with the player's code.
+//!
+//! Saves live in the per-user data folder (`%APPDATA%\Lanternfall`, `~/Library/Application
+//! Support/Lanternfall`, `$XDG_DATA_HOME/lanternfall`), not next to the game, so installed
+//! copies can write them and they survive updates. `LF_SAVE_DIR` overrides the location; a
+//! `portable.txt` file next to the executable keeps saves in a `save/` folder beside it.
 
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+
+/// Version of the progress.json format. Bump it and extend `migrate` when the format changes.
+pub const SAVE_VERSION: u32 = 1;
 
 #[derive(Serialize, Deserialize, Default, Clone, Debug)]
 pub struct Progress {
+    /// Save format version (0 = saves from before versioning).
+    #[serde(default)]
+    pub version: u32,
     pub island: String,
     pub completed: BTreeSet<String>,
     /// One-shot story beats already shown (island intros etc.).
@@ -70,7 +82,88 @@ impl Settings {
 }
 
 pub fn save_dir() -> PathBuf {
-    std::env::var_os("LF_SAVE_DIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("save"))
+    static DIR: OnceLock<PathBuf> = OnceLock::new();
+    DIR.get_or_init(|| {
+        let dir = resolve_save_dir();
+        migrate_legacy(&dir);
+        dir
+    })
+    .clone()
+}
+
+fn resolve_save_dir() -> PathBuf {
+    if let Some(d) = std::env::var_os("LF_SAVE_DIR") {
+        return PathBuf::from(d);
+    }
+    if cfg!(test) {
+        // Unit tests never touch the player's real save.
+        return std::env::temp_dir().join("lanternfall-test-save");
+    }
+    let exe_dir = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf));
+    if let Some(dir) = &exe_dir {
+        if dir.join("portable.txt").exists() {
+            return dir.join("save");
+        }
+    }
+    user_data_dir().unwrap_or_else(|| PathBuf::from("save"))
+}
+
+/// The platform's per-user data folder for the game.
+fn user_data_dir() -> Option<PathBuf> {
+    let env = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from);
+    if cfg!(windows) {
+        env("APPDATA").map(|d| d.join("Lanternfall"))
+    } else if cfg!(target_os = "macos") {
+        env("HOME").map(|h| h.join("Library/Application Support/Lanternfall"))
+    } else {
+        env("XDG_DATA_HOME").or_else(|| env("HOME").map(|h| h.join(".local/share"))).map(|d| d.join("lanternfall"))
+    }
+}
+
+/// Earlier builds saved to `./save` (relative to where the game was started). Copy such a save
+/// into the new location once, if the new location has no save yet. The old folder is left alone.
+fn migrate_legacy(dir: &Path) {
+    if dir.join("progress.json").exists() {
+        return;
+    }
+    let mut olds = vec![PathBuf::from("save")];
+    if let Some(exe_dir) = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf)) {
+        olds.push(exe_dir.join("save"));
+    }
+    for old in olds {
+        let same = old.canonicalize().ok().zip(dir.canonicalize().ok()).is_some_and(|(a, b)| a == b);
+        if same || !old.join("progress.json").exists() {
+            continue;
+        }
+        let _ = std::fs::create_dir_all(dir.join("code"));
+        let _ = std::fs::copy(old.join("progress.json"), dir.join("progress.json"));
+        if let Ok(entries) = std::fs::read_dir(old.join("code")) {
+            for e in entries.flatten() {
+                let _ = std::fs::copy(e.path(), dir.join("code").join(e.file_name()));
+            }
+        }
+        crate::log::info(&format!("copied the old save from {} to {}", old.display(), dir.display()));
+        return;
+    }
+}
+
+/// Write a file via a temporary file and a rename, so a crash mid-write can't corrupt it.
+fn write_atomic(path: &Path, data: &str) -> std::io::Result<()> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let tmp = path.with_extension("tmp");
+    std::fs::write(&tmp, data)?;
+    std::fs::rename(&tmp, path)
+}
+
+/// Bring an older save up to the current format.
+fn migrate(mut p: Progress) -> Progress {
+    if p.version < 1 {
+        // v0 -> v1: no field changes; v1 only added the version number itself.
+        p.version = 1;
+    }
+    p
 }
 
 pub fn build_dir() -> PathBuf {
@@ -91,14 +184,36 @@ impl Progress {
     }
 
     pub fn load() -> Option<Progress> {
-        let raw = std::fs::read_to_string(progress_path()).ok()?;
-        serde_json::from_str(&raw).ok()
+        let path = progress_path();
+        let raw = std::fs::read_to_string(&path).ok()?;
+        match serde_json::from_str::<Progress>(&raw) {
+            Ok(p) => {
+                if p.version > SAVE_VERSION {
+                    crate::log::warn(&format!("save is from a newer version ({}); loading what we understand", p.version));
+                }
+                Some(migrate(p))
+            }
+            Err(e) => {
+                // Keep the unreadable file instead of overwriting it on the next save.
+                let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+                let backup = path.with_file_name(format!("progress.broken-{stamp}.json"));
+                let _ = std::fs::rename(&path, &backup);
+                crate::log::error(&format!("couldn't read the save ({e}); moved it to {}", backup.display()));
+                None
+            }
+        }
     }
 
     pub fn save(&self) {
-        let _ = std::fs::create_dir_all(save_dir());
-        if let Ok(json) = serde_json::to_string_pretty(self) {
-            let _ = std::fs::write(progress_path(), json);
+        let mut p = self.clone();
+        p.version = p.version.max(SAVE_VERSION);
+        match serde_json::to_string_pretty(&p) {
+            Ok(json) => {
+                if let Err(e) = write_atomic(&progress_path(), &json) {
+                    crate::log::error(&format!("couldn't save progress: {e}"));
+                }
+            }
+            Err(e) => crate::log::error(&format!("couldn't encode progress: {e}")),
         }
     }
 
@@ -116,11 +231,41 @@ pub fn save_code(id: &str, code: &str) {
     if let Some(dir) = path.parent() {
         let _ = std::fs::create_dir_all(dir);
     }
-    let _ = std::fs::write(path, code);
+    if let Err(e) = write_atomic(&path, code) {
+        crate::log::error(&format!("couldn't save code for {id}: {e}"));
+    }
 }
+
 
 /// Wipe progress and code for a new game (keeps the build cache folder).
 pub fn wipe() {
     let _ = std::fs::remove_file(progress_path());
     let _ = std::fs::remove_dir_all(save_dir().join("code"));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn old_saves_load_and_migrate() {
+        let v0 = r#"{"island":"wreck_shore","completed":["a"],"seen":[],"hints":{}}"#;
+        let p: Progress = serde_json::from_str(v0).unwrap();
+        assert_eq!(p.version, 0);
+        assert_eq!(p.settings.text_speed, 1, "missing settings use defaults");
+        let p = migrate(p);
+        assert_eq!(p.version, SAVE_VERSION);
+        assert!(p.is_done("a"));
+    }
+
+    #[test]
+    fn atomic_write_replaces_file() {
+        let dir = std::env::temp_dir().join(format!("lf_save_test_{}", std::process::id()));
+        let f = dir.join("x.json");
+        write_atomic(&f, "one").unwrap();
+        write_atomic(&f, "two").unwrap();
+        assert_eq!(std::fs::read_to_string(&f).unwrap(), "two");
+        assert!(!f.with_extension("tmp").exists());
+        let _ = std::fs::remove_dir_all(dir);
+    }
 }

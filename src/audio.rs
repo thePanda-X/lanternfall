@@ -137,7 +137,7 @@ fn group_of(stem: &str) -> &str {
 pub async fn init(settings: &Settings) {
     let mut audio = Audio { settings: settings.clone(), duck: 1.0, duck_target: 1.0, ..Default::default() };
     let Some(root) = find_root() else {
-        eprintln!("[audio] no assets/audio folder, the game will be silent");
+        crate::log::warn("[audio] no assets/audio folder, the game will be silent");
         AUDIO.with(|a| *a.borrow_mut() = audio);
         return;
     };
@@ -154,16 +154,16 @@ pub async fn init(settings: &Settings) {
         let bytes = match std::fs::read(&path) {
             Ok(b) => b,
             Err(e) => {
-                eprintln!("[audio] {}: {e}", path.display());
+                crate::log::warn(&format!("[audio] {}: {e}", path.display()));
                 continue;
             }
         };
         if let Err(e) = validate(&bytes) {
-            eprintln!("[audio] skipping {}: {e}", path.display());
+            crate::log::warn(&format!("[audio] skipping {}: {e}", path.display()));
             continue;
         }
         let Ok(sound) = load_sound_from_bytes(&bytes).await else {
-            eprintln!("[audio] couldn't decode {}", path.display());
+            crate::log::warn(&format!("[audio] couldn't decode {}", path.display()));
             continue;
         };
         let name = group_of(&stem).to_string();

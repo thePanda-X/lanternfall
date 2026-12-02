@@ -163,7 +163,10 @@ pub fn run(job: &Job) -> Outcome {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
             return Outcome::ToolchainMissing(e.to_string());
         }
-        Err(e) => return Outcome::Rejected(format!("Couldn't start rustc: {e}")),
+        Err(e) => {
+            crate::log::error(&format!("couldn't start rustc: {e}"));
+            return Outcome::Rejected(format!("Couldn't start rustc: {e}"));
+        }
     };
     let diags = parse_diagnostics(&compiled.stderr, player_lines);
     if !compiled.success || !exe_path.exists() {
