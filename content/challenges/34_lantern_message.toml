@@ -52,6 +52,7 @@ fn word(self) -> &'static str {
 When you only need a yes/no answer from a pattern, `matches!` is shorter than a full `match`:
 
 ```rust
+// msg: &Message
 let quiet = matches!(msg, Message::Ping);
 let windy = matches!(
     msg,

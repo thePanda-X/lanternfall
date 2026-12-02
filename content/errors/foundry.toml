@@ -22,7 +22,7 @@ say = "The orphan rule: you can only implement a trait for a type if your crate 
 say = "Two impls of the same trait for the same type. Rust has to pick exactly one implementation every time, so it never allows overlap. Delete one, or make them cover different types."
 
 [E0107]
-say = "Wrong number of generic arguments. A `Crate<T>` needs exactly one type, so write `Crate<Cog>`, not `Crate` or `Crate<Cog, Spring>`. Lifetimes count too: `WorkOrder<'a>`."
+say = "Wrong number of generic arguments. A `Crate<T>` needs exactly one type, so write `Crate<Cog>`, not `Crate` or `Crate<Cog, Spring>`. Lifetimes count too: a struct declared with one lifetime takes exactly one, `WorkOrder<'a>`, not `WorkOrder<'a, 'b>`."
 
 
 [E0261]

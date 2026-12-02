@@ -231,7 +231,7 @@ tests = '''
         match reader.read_line(&mut line) {
             Ok(0) => panic!("after {after:?} the Lighthouse hung up instead of answering"),
             Ok(_) => line.trim_end().to_string(),
-            Err(e) => panic!("after {after:?} no answer came back ({e}). Does every reply end with \n? Did handle_client panic?"),
+            Err(e) => panic!("after {after:?} no answer came back ({e}). Does every reply end with \\n? Did handle_client panic?"),
         }
     }
 
@@ -284,7 +284,7 @@ tests = '''
     #[test]
     fn handles_lines_that_arrive_together() {
         let (mut beacon, mut reader, rx) = connect();
-        // Three lines in one packet: a single read() would see them all at once.
+        // Four lines in one packet: a single read() could see them all at once.
         beacon.write_all(b"PING\nACK 1\nREPORT wind=3 tide=LOW island=Hive\nQUIT\n").unwrap();
         assert_eq!(hear(&mut reader, "PING"), "ACK 1");
         assert_eq!(hear(&mut reader, "ACK 1"), "ACK 2");

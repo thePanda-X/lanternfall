@@ -25,6 +25,7 @@ let (stream, addr) = listener.accept()?;              // wait for a caller
 ```
 
 - `bind` binds and starts listening in a single call.
+- `127.0.0.1` means "only this computer": nothing outside it can connect. Your OS may still ask about firewall access the first time; it's safe to deny it for this game.
 - `accept` blocks until a client connects. Then it returns a `TcpStream` (the open line to that client) and the client's `SocketAddr`.
 - **Port 0** means "OS, pick any free port". Then `listener.local_addr()?` tells you the real address. Tests use this trick so many servers can run at once without fighting over a port.
 

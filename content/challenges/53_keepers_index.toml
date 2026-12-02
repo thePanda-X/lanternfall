@@ -30,7 +30,8 @@ A closure that uses an outer variable captures it in the lightest way that works
 
 - it only reads the variable -> it **borrows** it (`&`)
 - it changes the variable -> it borrows it **mutably** (`&mut`), and the closure itself must be `let mut`
-- `move |...| ...` -> it **takes ownership** (a copy, for `Copy` types like `u32`)
+- it consumes the variable (moves it out, e.g. `drop(v)`) -> it **takes ownership**
+- `move |...| ...` -> it **takes ownership** of everything it uses (a copy, for `Copy` types like `u32`)
 
 Captured borrows follow the Warden's laws: while a closure holds `&mut count`, nobody else may touch `count`.
 
@@ -62,7 +63,7 @@ let big = logs.iter().max_by_key(|e| e.pages);
 
 - `sort_by_key` is **stable**: items with equal keys keep their order.
 - The key can't be a reference into the item (`|e| &e.keeper` won't compile). Clone it, or use `sort_by` with `cmp`.
-- Tuples compare field by field, so `|e| (e.pages, e.year)` means "most pages, then latest year".
+- Tuples compare field by field, so `max_by_key(|e| (e.pages, e.year))` means "most pages, then latest year".
 - On ties, `max_by_key` returns the **last** maximum and `min_by_key` the **first** minimum.
 
 # Grouping into a `HashMap<K, Vec<V>>`

@@ -35,7 +35,7 @@ doc = "`BufReader::new(reader)` wraps any `Read` (a `TcpStream`, a `File`, `&Tcp
 ["BufRead"]
 doc = "The trait for buffered readers, from `std::io`. It provides `lines()` and `read_line()`. Bring it into scope with `use std::io::BufRead;`, or those methods are \"not found\" (E0599)."
 ["read_line"]
-doc = "`reader.read_line(&mut s)?` reads one line and **appends** it to `s`, including the `\n`. It returns the number of bytes read: `0` means end-of-file (the other side hung up). From `BufRead`."
+doc = "`reader.read_line(&mut s)?` reads one line and **appends** it to `s`, including the `\\n`. It returns the number of bytes read: `0` means end-of-file (the other side hung up). From `BufRead`."
 ["lines"]
 doc = "On a `&str`: iterates over its lines as `&str`. On a `BufRead` (like `BufReader<TcpStream>`): iterates over `io::Result<String>`, one per line, with the newline removed. The loop ends at end-of-file."
 ["Read"]
@@ -43,9 +43,9 @@ doc = "The trait for things you can read bytes from (`TcpStream`, `File`, `&[u8]
 ["Write"]
 doc = "The trait for things you can write bytes to (`TcpStream`, `File`, `Vec<u8>`...), from `std::io`. It provides `write_all` and `flush`, and makes `write!`/`writeln!` work. Needs `use std::io::Write;`."
 ["write_all"]
-doc = "`stream.write_all(b\"PING\n\")?` writes **every** byte (plain `write` may send only part). For text, use `s.as_bytes()`. From the `Write` trait."
+doc = "`stream.write_all(b\"PING\\n\")?` writes **every** byte (plain `write` may send only part). For text, use `s.as_bytes()`. From the `Write` trait."
 ["writeln!"]
-doc = "Like `println!`, but writes to anything that implements `Write`: `writeln!(stream, \"ACK {n}\")?;`. It adds a `\n` and returns an `io::Result<()>`."
+doc = "Like `println!`, but writes to anything that implements `Write`: `writeln!(stream, \"ACK {n}\")?;`. It adds a `\\n` and returns an `io::Result<()>`."
 ["flush"]
 doc = "`writer.flush()?` pushes out any buffered bytes. A plain `TcpStream` sends right away, but a `BufWriter` holds data back until you flush (or drop it)."
 ["io"]

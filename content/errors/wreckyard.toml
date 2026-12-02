@@ -1,8 +1,7 @@
 # Ferrous's advice for errors that come up a lot in Chapter 4 (Option, Result & errors).
 
-# E0277 already exists in ferrous_errors.toml; this replaces it with a version that also
-# explains the `?` operator, which is the most common source of E0277 from this chapter on.
+# (E0277, including the "`?` couldn't convert the error" case, lives in ferrous_errors.toml.)
 
 [E0271]
-say = "A type mismatch the compiler found while working out a trait. With `?` and `parse()` this usually means the parse error can't become your error type. Spell the target out with the turbofish, `text.parse::<u32>()?`, for a clearer message, then add an `impl From<ParseIntError>` or a `.map_err(...)`."
+say = "A type mismatch inside a trait's associated type, most often an iterator's `Item`. For example, a function promises `impl Iterator<Item = u32>` but returns `v.iter()`, which yields `&u32`. Add `.copied()`, or fix the promised type so it matches what the iterator really yields."
 

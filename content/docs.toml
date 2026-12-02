@@ -38,7 +38,7 @@ doc = "Adds methods to a type: `impl Point { fn len(&self) -> f64 { ... } }`."
 ["use"]
 doc = "Brings a path into scope so you can use a shorter name: `use std::collections::HashMap;`."
 ["as"]
-doc = "Converts between number types: `let f = n as f64;`. Rust never converts numbers implicitly. Careful: `300 as u8` wraps to 44."
+doc = "Converts between number types: `let f = n as f64;`. Rust never converts numbers implicitly. Careful: `as` can lose data. If `n: i32` is 300, `n as u8` wraps to 44."
 ["const"]
 doc = "A compile-time constant. Type required, name in SCREAMING_CASE: `const MAX_SHIPS: u32 = 12;`."
 ["true"]

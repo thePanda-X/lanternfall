@@ -96,7 +96,7 @@ doc = "Joins two iterators end to end: `a.iter().chain(b.iter())`."
 ["cmp"]
 doc = "Compares two values and returns an `Ordering` (`Less`, `Equal`, `Greater`). Used with `sort_by`: `v.sort_by(|a, b| a.cmp(b));`."
 ["then"]
-doc = "On an `Ordering`: use the second comparison only if the first was `Equal`. `b.1.cmp(&a.1).then(a.0.cmp(&b.0))` sorts by count (high first), then name."
+doc = "On an `Ordering`: the second comparison decides only when the first was `Equal`. `b.1.cmp(&a.1).then(a.0.cmp(&b.0))` sorts by count (high first), then name. Both comparisons are computed either way; `then_with(|| ...)` computes the second only when it's needed."
 ["trim_matches"]
 doc = "Removes matching characters from both ends of a `&str`: `\"--fog!\".trim_matches(|c: char| !c.is_alphanumeric())` is `\"fog\"`."
 ["is_alphanumeric"]

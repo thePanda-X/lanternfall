@@ -53,6 +53,7 @@ Patterns can also contain literal values: `Weather::Storm { lightning: true, .. 
 Add `if` after a pattern to make it pickier:
 
 ```rust
+// matching a &Weather, so mm is a &u32
 Weather::Rain(mm) if *mm < 5 => "drizzle",
 ```
 

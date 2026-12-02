@@ -32,7 +32,7 @@ for word in t.split_whitespace() {
 
 - `trim()` cuts whitespace from both ends (`trim_start()` / `trim_end()` for one side). It also removes a stray `\r` from Windows line endings.
 - `split(' ')` splits on **every** space, so double spaces give empty pieces: `"a  b"` -> `"a"`, `""`, `"b"`.
-- `split_whitespace()` treats any run of spaces or tabs as one separator and never yields empty pieces.
+- `split_whitespace()` treats any run of whitespace (spaces, tabs, newlines) as one separator and never yields empty pieces.
 - `lines()` iterates over the lines of a text, handling both `\n` and `\r\n`.
 
 # Cutting once

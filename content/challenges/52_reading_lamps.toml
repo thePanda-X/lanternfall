@@ -34,7 +34,7 @@ This will look familiar from JS array methods, Java streams or C# LINQ. Two kind
 - **Adapters** like `map`, `filter` and `enumerate` return a new iterator. They only build a recipe and do no work yet.
 - **Consumers** like `sum`, `count`, `collect` (or a `for` loop) actually run it.
 
-So unlike JS's `map`, an unconsumed Rust `map` does **nothing at all**. The compiler even warns you: "iterators are lazy and do nothing unless consumed". In exchange, chains compile down to the same machine code as a hand-written loop.
+So unlike JS's `map`, an unconsumed Rust `map` does **nothing at all**. The compiler even warns you: "iterators are lazy and do nothing unless consumed". In exchange, chains usually compile down to code just as fast as a hand-written loop.
 
 # `iter` vs `into_iter`
 - `v.iter()` yields `&T`. It **borrows** the Vec, so you can keep using it afterwards.

@@ -54,7 +54,7 @@ for p in &belt {
 
 Each call goes through a table of function pointers (a **vtable**). This is **dynamic dispatch**, the way every interface call works in Java or C#.
 
-- Use **generics** when each use has one concrete type: it's zero-cost and gets inlined.
+- Use **generics** when each use has one concrete type: it's zero-cost and can be inlined.
 - Use **`dyn Trait`** when you need different types in one collection, or a plugin-style list of handlers.
 
 # Dyn compatibility
