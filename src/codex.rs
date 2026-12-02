@@ -7,12 +7,19 @@ use macroquad::prelude::*;
 
 pub struct Codex {
     selected: usize,
+    /// Lesson text scroll.
     scroll: f32,
+    /// Entry list scroll.
+    list_scroll: f32,
+    /// Scroll the list to the selected entry on the next frame.
+    follow: bool,
 }
 
 impl Codex {
     pub fn new() -> Self {
-        Codex { selected: 0, scroll: 0.0 }
+        // Debug hook (LF_CODEX_SEL=n): open on the n-th entry, for screenshots.
+        let selected = std::env::var("LF_CODEX_SEL").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
+        Codex { selected, scroll: 0.0, list_scroll: 0.0, follow: true }
     }
 
     /// Returns true when the player closes the codex.
@@ -40,39 +47,78 @@ impl Codex {
             ui::text_at("No entries yet. Help someone on the island!", body.x + 16.0, body.y + 16.0, UI_FONT, pal::DIM);
             return false;
         }
-        if is_key_pressed(KeyCode::Down) || is_key_pressed(KeyCode::S) {
+        let moved_down = is_key_pressed(KeyCode::Down) || is_key_pressed(KeyCode::S);
+        let moved_up = is_key_pressed(KeyCode::Up) || is_key_pressed(KeyCode::W) || is_key_pressed(KeyCode::Z);
+        if moved_down {
             self.selected = (self.selected + 1).min(entries.len() - 1);
             self.scroll = 0.0;
         }
-        if is_key_pressed(KeyCode::Up) || is_key_pressed(KeyCode::W) {
+        if moved_up {
             self.selected = self.selected.saturating_sub(1);
             self.scroll = 0.0;
         }
         self.selected = self.selected.min(entries.len() - 1);
 
+        // Lay out the list (chapter headings + entries) relative to its top.
         let lh = 30.0;
+        let mut rows: Vec<(f32, Option<usize>, String)> = vec![]; // (y offset, entry index, text)
         let mut last_chapter = String::new();
-        let mut y = list.y + 10.0;
+        let mut y = 10.0;
         for (i, c) in entries.iter().enumerate() {
             let chapter = content.island_of(&c.id).map(|i| i.chapter.clone()).unwrap_or_default();
             if chapter != last_chapter {
-                ui::text_at(&chapter, list.x + 12.0, y + 4.0, UI_FONT, pal::FAINT);
+                rows.push((y, None, chapter.clone()));
                 y += lh;
                 last_chapter = chapter;
             }
-            let r = Rect::new(list.x + 6.0, y, list.w - 12.0, lh - 2.0);
-            if i == self.selected {
-                draw_rectangle(r.x, r.y, r.w, r.h, pal::PANEL_LIGHT);
-                draw_rectangle(r.x, r.y, 3.0, r.h, pal::ACCENT);
-            }
-            if ui::mouse_in(r) && is_mouse_button_pressed(MouseButton::Left) {
-                self.selected = i;
-                self.scroll = 0.0;
-            }
-            let color = if i == self.selected { pal::TEXT } else { pal::DIM };
-            ui::text_at(&c.title, r.x + 12.0, r.y + 4.0, UI_FONT, color);
+            rows.push((y, Some(i), c.title.clone()));
             y += lh;
         }
+        let total = y + 6.0;
+        let view = list.h - 4.0;
+        // Keep the selected entry (and its chapter heading) in view when browsing by keyboard.
+        if moved_up || moved_down || self.follow {
+            self.follow = false;
+            if let Some(pos) = rows.iter().position(|r| r.1 == Some(self.selected)) {
+                let top = if pos > 0 && rows[pos - 1].1.is_none() { rows[pos - 1].0 } else { rows[pos].0 } - 6.0;
+                let bottom = rows[pos].0 + lh + 6.0;
+                if top < self.list_scroll {
+                    self.list_scroll = top;
+                } else if bottom > self.list_scroll + view {
+                    self.list_scroll = bottom - view;
+                }
+            }
+        }
+        if ui::mouse_in(list) {
+            self.list_scroll -= ui::wheel_notches() * lh * 2.0;
+        }
+        self.list_scroll = self.list_scroll.clamp(0.0, (total - view).max(0.0));
+
+        ui::set_clip_bound(Some(Rect::new(list.x + 2.0, list.y + 2.0, list.w - 4.0, view)));
+        for (ry, idx, text) in &rows {
+            let y = list.y + ry - self.list_scroll;
+            if y + lh < list.y || y > list.y + list.h {
+                continue;
+            }
+            match idx {
+                None => ui::text_at(text, list.x + 12.0, y + 4.0, UI_FONT, pal::FAINT),
+                Some(i) => {
+                    let r = Rect::new(list.x + 6.0, y, list.w - 12.0, lh - 2.0);
+                    let selected = *i == self.selected;
+                    if selected {
+                        draw_rectangle(r.x, r.y, r.w, r.h, pal::PANEL_LIGHT);
+                        draw_rectangle(r.x, r.y, 3.0, r.h, pal::ACCENT);
+                    }
+                    if ui::mouse_in(r) && ui::mouse_in(list) && is_mouse_button_pressed(MouseButton::Left) {
+                        self.selected = *i;
+                        self.scroll = 0.0;
+                    }
+                    ui::text_at(text, r.x + 12.0, r.y + 4.0, UI_FONT, if selected { pal::TEXT } else { pal::DIM });
+                }
+            }
+        }
+        ui::set_clip_bound(None);
+        ui::draw_scrollbar(Rect::new(list.x, list.y + 2.0, list.w - 4.0, view), self.list_scroll, total);
 
         let c = entries[self.selected];
         let inner = Rect::new(body.x + 18.0, body.y + 14.0, body.w - 36.0, body.h - 28.0);

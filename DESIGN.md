@@ -196,4 +196,5 @@ Environment variables for testing without playing through:
 - `LF_SAVE_DIR=dir` — use a different save folder
 - `LF_UI_SCALE=0|75|100|...|200` — interface size override
 - `LF_SCENE=setup` with `LF_TOOLCHAIN=missing|old|nolinker` — the Rust setup help screen
+- `LF_CODEX_SEL=n` — with `LF_SCENE=codex`, open on the n-th entry
 - `LF_SETTINGS_END=px` — open settings scrolled by `px` (no number: to the end)
