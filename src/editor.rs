@@ -1270,7 +1270,7 @@ impl Editor {
     }
 
     pub fn handle_mouse(&mut self, area: Rect) {
-        let (mx, my) = mouse_position();
+        let (mx, my) = ui::mouse();
         let inside = area.contains(vec2(mx, my));
         if inside {
             let notches = ui::wheel_notches();
@@ -1378,7 +1378,7 @@ impl Editor {
         let vim_block = self.features.vim && self.vim.mode != VimMode::Insert;
         let brackets = if self.features.auto_pairs && focused { self.bracket_pair_near_cursor() } else { None };
         let mut in_block = false;
-        let (mx, my) = mouse_position();
+        let (mx, my) = ui::mouse();
         let mut hover_msg: Option<&Marker> = None;
 
         for row in 0..self.lines.len() {
@@ -1684,7 +1684,7 @@ impl Editor {
             let lines = ui::layout_rich(doc, 44, pal::TEXT);
             let dh = lines.len().min(8) as f32 * ui::line_h(ui::UI_FONT) + 14.0;
             let dw = 44.0 * ui::char_w(ui::UI_FONT) + 20.0;
-            let dx = if x + w + dw + 6.0 < screen_width() { x + w + 4.0 } else { (x - dw - 4.0).max(4.0) };
+            let dx = if x + w + dw + 6.0 < ui::sw() { x + w + 4.0 } else { (x - dw - 4.0).max(4.0) };
             ui::panel(Rect::new(dx, y, dw, dh), pal::PANEL, pal::BORDER);
             ui::draw_rich(&lines, Rect::new(dx + 10.0, y + 7.0, dw - 20.0, dh - 10.0), 0.0, ui::UI_FONT);
         }
@@ -1702,8 +1702,8 @@ fn draw_tooltip(msg: &str, mx: f32, my: f32, accent: Color) {
         * cw
         + 20.0;
     let h = lines.len() as f32 * ui::line_h(ui::UI_FONT) + 14.0;
-    let x = (mx + 12.0).min(screen_width() - w - 4.0).max(4.0);
-    let y = if my + 20.0 + h > screen_height() { my - h - 8.0 } else { my + 20.0 };
+    let x = (mx + 12.0).min(ui::sw() - w - 4.0).max(4.0);
+    let y = if my + 20.0 + h > ui::sh() { my - h - 8.0 } else { my + 20.0 };
     ui::panel(Rect::new(x, y, w, h), pal::PANEL, accent);
     ui::draw_rich(&lines, Rect::new(x + 10.0, y + 7.0, w - 20.0, h), 0.0, ui::UI_FONT);
 }

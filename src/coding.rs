@@ -124,7 +124,7 @@ impl CodingScreen {
             anim_t: 0.0,
             closing: None,
             rt: None,
-            origin: vec2(screen_width() / 2.0, screen_height() * 0.6),
+            origin: vec2(ui::sw() / 2.0, ui::sh() * 0.6),
         };
         s.editor.docs = content.docs.clone();
         s.editor.set_features(features_for(content, progress));
@@ -295,12 +295,14 @@ impl CodingScreen {
             *t += dt;
         }
         let animating = opening || self.closing.is_some();
-        let sw = screen_width();
-        let sh = screen_height();
+        let sw = ui::sw();
+        let sh = ui::sh();
         if animating {
-            let fresh = self.rt.as_ref().is_none_or(|rt| rt.texture.width() != sw || rt.texture.height() != sh);
+            // The bench renders off-screen at full resolution, laid out in UI pixels.
+            let (pw, ph) = (screen_width(), screen_height());
+            let fresh = self.rt.as_ref().is_none_or(|rt| rt.texture.width() != pw || rt.texture.height() != ph);
             if fresh {
-                let rt = render_target(sw as u32, sh as u32);
+                let rt = render_target(pw as u32, ph as u32);
                 rt.texture.set_filter(FilterMode::Linear);
                 self.rt = Some(rt);
             }
@@ -312,7 +314,7 @@ impl CodingScreen {
         let none = FrameInput::default();
         let ev = self.frame_inner(if animating { &none } else { input }, content, progress);
         if animating {
-            set_default_camera();
+            ui::ui_camera();
             let p = match self.closing {
                 Some((t, _)) => 1.0 - (t / CLOSE_TIME).min(1.0),
                 None => (self.anim_t / OPEN_TIME).min(1.0),
@@ -334,8 +336,8 @@ impl CodingScreen {
     /// Draw the off-screen workbench scaled between the origin point (p = 0) and full screen (p = 1).
     fn composite(&self, p: f32, opening: bool) {
         let Some(rt) = &self.rt else { return };
-        let sw = screen_width();
-        let sh = screen_height();
+        let sw = ui::sw();
+        let sh = ui::sh();
         let e = if opening { ease_out_back(p) } else { p * p * (3.0 - 2.0 * p) };
         draw_rectangle(0.0, 0.0, sw, sh, Color::new(0.02, 0.03, 0.06, 0.7 * p.min(1.0)));
         let s = 0.06 + 0.94 * e;
@@ -360,8 +362,8 @@ impl CodingScreen {
     }
 
     fn frame_inner(&mut self, input: &FrameInput, content: &Content, progress: &mut Progress) -> CodingEvent {
-        let sw = screen_width();
-        let sh = screen_height();
+        let sw = ui::sw();
+        let sh = ui::sh();
         clear_background(pal::BG);
 
         // ---- layout ----

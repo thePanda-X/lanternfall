@@ -41,9 +41,82 @@ pub mod pal {
 pub const UI_FONT: u16 = 20;
 pub const CODE_FONT: u16 = 20;
 
+// ----- UI scale ----------------------------------------------------------------------
+//
+// Screens are laid out in "UI pixels". At scale 1.5 a UI pixel is 1.5 screen pixels: the UI
+// camera magnifies everything, `sw()`/`sh()` report the screen size in UI pixels and `mouse()`
+// converts the cursor. Text is rasterized at the real on-screen size so it stays crisp.
+
+static SCALE_BITS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0x3f80_0000); // 1.0
+
+/// Current UI scale (1.0 = 100%).
+pub fn scale() -> f32 {
+    f32::from_bits(SCALE_BITS.load(std::sync::atomic::Ordering::Relaxed))
+}
+
+/// The scale for a setting: 0 = automatic (by window height), otherwise a percentage.
+pub fn scale_for(setting: u16) -> f32 {
+    if setting == 0 {
+        // 100% up to 900px tall, then grow in 25% steps so text stays readable on big screens.
+        let s = (screen_height() / 720.0 * 4.0).floor() / 4.0;
+        s.clamp(1.0, 2.0)
+    } else {
+        (setting as f32 / 100.0).clamp(0.75, 2.5)
+    }
+}
+
+/// Apply the UI scale setting for this frame and switch to the UI camera.
+pub fn begin_frame(setting: u16) {
+    let s = scale_for(setting);
+    // Never scale the layout below what fits: keep at least ~960x540 UI pixels.
+    let fit = (screen_width() / 960.0).min(screen_height() / 540.0).max(0.5);
+    let s = if s > 1.0 { s.min(fit.max(1.0)) } else { s };
+    SCALE_BITS.store(s.to_bits(), std::sync::atomic::Ordering::Relaxed);
+    ui_camera();
+}
+
+/// Screen width in UI pixels.
+pub fn sw() -> f32 {
+    screen_width() / scale()
+}
+
+/// Screen height in UI pixels.
+pub fn sh() -> f32 {
+    screen_height() / scale()
+}
+
+/// Mouse position in UI pixels.
+pub fn mouse() -> (f32, f32) {
+    let (x, y) = mouse_position();
+    (x / scale(), y / scale())
+}
+
+/// Draw to the screen in UI pixels (use instead of `set_default_camera`).
+pub fn ui_camera() {
+    if (scale() - 1.0).abs() < 1e-4 {
+        set_default_camera();
+    } else {
+        // y-down like the default camera (from_display_rect is y-flipped, for render targets).
+        let (w, h) = (sw(), sh());
+        set_camera(&Camera2D { target: vec2(w / 2.0, h / 2.0), zoom: vec2(2.0 / w, 2.0 / h), ..Default::default() });
+    }
+}
+
+fn font_px(size: u16) -> (u16, f32) {
+    let s = scale();
+    let px = (size as f32 * s).round().max(1.0);
+    (px as u16, size as f32 / px)
+}
+
+/// Measure text in UI pixels.
+pub fn measure(s: &str, size: u16) -> f32 {
+    let (px, fs) = font_px(size);
+    measure_text(s, None, px, fs).width
+}
+
 /// Width of one character of the (monospaced) default font.
 pub fn char_w(size: u16) -> f32 {
-    measure_text("MMMMMMMMMM", None, size, 1.0).width / 10.0
+    measure("MMMMMMMMMM", size) / 10.0
 }
 
 pub fn line_h(size: u16) -> f32 {
@@ -52,11 +125,14 @@ pub fn line_h(size: u16) -> f32 {
 
 /// Draw text with `top` as the top of the line box (macroquad uses the baseline).
 pub fn text_at(s: &str, x: f32, top: f32, size: u16, color: Color) {
-    draw_text(s, x.round(), (top + size as f32 * 0.78).round(), size as f32, color);
+    let (px, fs) = font_px(size);
+    let snap = |v: f32| (v * scale()).round() / scale();
+    let params = TextParams { font_size: px, font_scale: fs, color, ..Default::default() };
+    draw_text_ex(s, snap(x), snap(top + size as f32 * 0.78), params);
 }
 
 pub fn text_centered(s: &str, cx: f32, top: f32, size: u16, color: Color) {
-    let w = measure_text(s, None, size, 1.0).width;
+    let w = measure(s, size);
     text_at(s, cx - w / 2.0, top, size, color);
 }
 
@@ -86,7 +162,7 @@ pub fn panel(r: Rect, fill: Color, border: Color) {
 }
 
 pub fn mouse_in(r: Rect) -> bool {
-    let (mx, my) = mouse_position();
+    let (mx, my) = mouse();
     r.contains(vec2(mx, my))
 }
 
@@ -340,7 +416,7 @@ pub fn clip(r: Option<Rect>) {
         }
         (a, b) => a.or(b),
     };
-    let dpi = macroquad::miniquad::window::dpi_scale();
+    let dpi = macroquad::miniquad::window::dpi_scale() * scale();
     let rect = r.map(|r| {
         let x0 = (r.x * dpi).floor().max(0.0);
         let y0 = (r.y * dpi).floor().max(0.0);

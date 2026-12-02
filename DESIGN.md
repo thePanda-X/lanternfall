@@ -157,6 +157,10 @@ settings lists.
 - **Toolchain check** (`runner::check_toolchain`): finds rustc on PATH or in `~/.cargo/bin`
   (a fresh rustup isn't on the running game's PATH), requires `runner::MIN_RUST`, and links a
   hello world to catch a missing linker. Problems open a setup help screen from the title (H).
+- **Display:** `Settings::ui_scale` (0 = auto by window height) scales all screens through
+  `ui::begin_frame`/`ui::ui_camera`; lay screens out with `ui::sw()`/`ui::sh()`/`ui::mouse()`,
+  never `screen_width()`/`mouse_position()`. Text is rasterized at the on-screen size.
+  F11 / the Fullscreen setting toggle fullscreen (also applied at startup).
 
 ## Content authoring
 
@@ -190,5 +194,6 @@ Environment variables for testing without playing through:
 - `LF_SETTINGS=1` — open the F2 editor settings panel
 - `LF_FRAMES=n` — frames to wait before `LF_SHOT` (default 45)
 - `LF_SAVE_DIR=dir` — use a different save folder
+- `LF_UI_SCALE=0|75|100|...|200` — interface size override
 - `LF_SCENE=setup` with `LF_TOOLCHAIN=missing|old|nolinker` — the Rust setup help screen
 - `LF_SETTINGS_END=px` — open settings scrolled by `px` (no number: to the end)

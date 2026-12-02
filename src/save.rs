@@ -49,6 +49,9 @@ pub struct Settings {
     pub vim_leader: String,
     /// Vim mappings the player changed: action id -> key sequence (e.g. "<leader>gd").
     pub vim_keys: BTreeMap<String, String>,
+    /// UI scale in percent; 0 = automatic (by window size).
+    pub ui_scale: u16,
+    pub fullscreen: bool,
 }
 
 impl Default for Settings {
@@ -65,6 +68,8 @@ impl Default for Settings {
             text_speed: 1,
             vim_leader: " ".into(),
             vim_keys: BTreeMap::new(),
+            ui_scale: 0,
+            fullscreen: false,
         }
     }
 }
@@ -236,6 +241,14 @@ pub fn save_code(id: &str, code: &str) {
     }
 }
 
+/// Load only the settings (before the window opens, for fullscreen).
+pub fn load_settings() -> Settings {
+    std::fs::read_to_string(progress_path())
+        .ok()
+        .and_then(|raw| serde_json::from_str::<Progress>(&raw).ok())
+        .map(|p| p.settings)
+        .unwrap_or_default()
+}
 
 /// Wipe progress and code for a new game (keeps the build cache folder).
 pub fn wipe() {
@@ -252,7 +265,7 @@ mod tests {
         let v0 = r#"{"island":"wreck_shore","completed":["a"],"seen":[],"hints":{}}"#;
         let p: Progress = serde_json::from_str(v0).unwrap();
         assert_eq!(p.version, 0);
-        assert_eq!(p.settings.text_speed, 1, "missing settings use defaults");
+        assert_eq!(p.settings.ui_scale, 0, "missing settings use defaults");
         let p = migrate(p);
         assert_eq!(p.version, SAVE_VERSION);
         assert!(p.is_done("a"));

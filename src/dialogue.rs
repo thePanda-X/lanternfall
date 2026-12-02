@@ -115,8 +115,8 @@ impl Dialogue {
     pub fn draw(&self) {
         let Some((line, speaker)) = self.lines.get(self.idx) else { return };
         let portrait = &speaker.portrait;
-        let sw = screen_width();
-        let sh = screen_height();
+        let sw = ui::sw();
+        let sh = ui::sh();
         let w = (sw - 80.0).min(980.0);
         let h = 170.0;
         let x = (sw - w) / 2.0;

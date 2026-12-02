@@ -17,8 +17,8 @@ impl Codex {
 
     /// Returns true when the player closes the codex.
     pub fn frame(&mut self, content: &Content, progress: &Progress) -> bool {
-        let sw = screen_width();
-        let sh = screen_height();
+        let sw = ui::sw();
+        let sh = ui::sh();
         clear_background(pal::BG);
         let entries: Vec<_> = content.ordered_challenges().into_iter().filter(|c| progress.is_done(&c.id)).collect();
 

@@ -20,7 +20,8 @@ Saves, settings and a log file (`lanternfall.log`) live in `%APPDATA%\Lanternfal
 
 | Where | Keys |
 |---|---|
-| Exploring | WASD / arrows: move, E / Space: talk, C: codex, Esc: pause menu (settings: audio, text speed, editor tools) |
+| Anywhere | F11: fullscreen. Interface size: pause menu > Settings > Display |
+| Exploring | WASD / ZQSD / arrows: move, E / Space: talk, C: codex, Esc: pause menu (settings: audio, text speed, editor tools) |
 | Dialogue | E / Space / Enter / click: next |
 | Coding | Ctrl+Enter or F5: run, F1: hint, F2: editor settings (vim mode, upgrades), Esc: back, Ctrl+Z/Y: undo/redo, Ctrl+/: comment, Tab / Shift+Tab: indent |
 | Coding (vim) | the usual vim keys; `:w` save, `:q` back, `:run` run. Unlocked tools get leader mappings (leader = Space by default): `<leader>x` run, `<leader>gd` go to definition, `<C-o>` jump back, `K` docs, `<leader>o` outline, `<leader>rn` rename, `<leader>ca` quick fix, `<leader>t` my tests, `<leader>f` format. Rebind them (and the leader) in Settings (F2 or the pause menu) |

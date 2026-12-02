@@ -55,8 +55,8 @@ impl UnlockCard {
         }
         self.t += get_frame_time();
         let t = self.t;
-        let sw = screen_width();
-        let sh = screen_height();
+        let sw = ui::sw();
+        let sh = ui::sh();
 
         // Dim the world.
         let fade = (t / 0.25).min(1.0);

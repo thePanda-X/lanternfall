@@ -49,6 +49,7 @@ enum Row {
     Slider(&'static str, Volume),
     Toggle(String, String, String), // label, setting id, description
     TextSpeed,
+    UiScale,
     Locked,
     /// The vim leader key.
     Leader,
@@ -59,6 +60,8 @@ enum Row {
 
 const MAIN_ITEMS: [&str; 4] = ["Resume", "Settings", "Codex", "Save & quit to title"];
 const SPEEDS: [&str; 4] = ["Slow", "Normal", "Fast", "Instant"];
+/// UI scale choices in percent (0 = automatic).
+const SCALES: [u16; 7] = [0, 75, 100, 125, 150, 175, 200];
 
 fn volume_mut(s: &mut Settings, v: Volume) -> &mut f32 {
     match v {
@@ -74,6 +77,7 @@ fn toggle_on(progress: &Progress, id: &str) -> bool {
     match id {
         "vim" => progress.settings.vim,
         "typing_sounds" => progress.settings.typing_sounds,
+        "fullscreen" => progress.settings.fullscreen,
         _ => !progress.settings.disabled.contains(id),
     }
 }
@@ -82,6 +86,10 @@ fn flip(progress: &mut Progress, id: &str) {
     match id {
         "vim" => progress.settings.vim = !progress.settings.vim,
         "typing_sounds" => progress.settings.typing_sounds = !progress.settings.typing_sounds,
+        "fullscreen" => {
+            progress.settings.fullscreen = !progress.settings.fullscreen;
+            set_fullscreen(progress.settings.fullscreen);
+        }
         _ => {
             if !progress.settings.disabled.remove(id) {
                 progress.settings.disabled.insert(id.to_string());
@@ -188,6 +196,9 @@ impl PauseMenu {
             Row::Slider("Effects", Volume::Effects),
             Row::Slider("Voices", Volume::Voices),
             Row::Toggle("Typing sounds".into(), "typing_sounds".into(), "Soft clicks while you type in the editor.".into()),
+            Row::Header("Display"),
+            Row::UiScale,
+            Row::Toggle("Fullscreen".into(), "fullscreen".into(), "Fill the whole screen. F11 toggles it anywhere.".into()),
             Row::Header("Gameplay"),
             Row::TextSpeed,
             Row::Header("Editor tools"),
@@ -216,8 +227,8 @@ impl PauseMenu {
     }
 
     pub fn frame(&mut self, input: &FrameInput, content: &Content, progress: &mut Progress) -> PauseEvent {
-        let sw = screen_width();
-        let sh = screen_height();
+        let sw = ui::sw();
+        let sh = ui::sh();
         draw_rectangle(0.0, 0.0, sw, sh, Color::new(0.02, 0.03, 0.06, 0.72));
         if self.capture.is_some() {
             let changed = self.capture_keys(input, progress);
@@ -227,9 +238,9 @@ impl PauseMenu {
             return if changed { PauseEvent::SettingsChanged } else { PauseEvent::None };
         }
         let pressed = |k: KeyCode| input.keys.iter().any(|(kk, _)| *kk == k);
-        let up = pressed(KeyCode::Up) || pressed(KeyCode::W);
+        let up = pressed(KeyCode::Up) || pressed(KeyCode::W) || pressed(KeyCode::Z);
         let down = pressed(KeyCode::Down) || pressed(KeyCode::S);
-        let left = pressed(KeyCode::Left) || pressed(KeyCode::A);
+        let left = pressed(KeyCode::Left) || pressed(KeyCode::A) || pressed(KeyCode::Q);
         let right = pressed(KeyCode::Right) || pressed(KeyCode::D);
         let enter = pressed(KeyCode::Enter) || pressed(KeyCode::KpEnter) || pressed(KeyCode::Space) || pressed(KeyCode::E);
         let back = pressed(KeyCode::Escape);
@@ -240,8 +251,8 @@ impl PauseMenu {
     }
 
     fn main_page(&mut self, up: bool, down: bool, enter: bool, back: bool, progress: &Progress, content: &Content) -> PauseEvent {
-        let sw = screen_width();
-        let sh = screen_height();
+        let sw = ui::sw();
+        let sh = ui::sh();
         let w = 420.0;
         let item_h = 48.0;
         let h = 96.0 + item_h * MAIN_ITEMS.len() as f32;
@@ -327,8 +338,8 @@ impl PauseMenu {
         }
         self.sel = selectable[pos];
 
-        let sw = screen_width();
-        let sh = screen_height();
+        let sw = ui::sw();
+        let sh = ui::sh();
         let w = (sw - 80.0).min(860.0);
         let r = Rect::new((sw - w) / 2.0, 30.0, w, sh - 60.0);
         ui::panel(r, pal::PANEL, pal::ACCENT);
@@ -379,7 +390,7 @@ impl PauseMenu {
         let mut changed = false;
         let mut leave = back;
         let mut y = list.y - self.scroll;
-        let (mx, my) = mouse_position();
+        let (mx, my) = ui::mouse();
         let clicked = is_mouse_button_pressed(MouseButton::Left);
         let value_x = list.x + list.w - 300.0;
         // Rows scrolled half out of the list are cut at its edges.
@@ -442,6 +453,16 @@ impl PauseMenu {
                         let cur = progress.settings.text_speed.min(3) as usize;
                         ui::text_at(&format!("<  {:^8}  >", SPEEDS[cur]), value_x, ty, UI_FONT, if selected { pal::ACCENT } else { pal::DIM });
                     }
+                    Row::UiScale => {
+                        ui::text_at("Interface size", rect.x + 16.0, ty, UI_FONT, pal::TEXT);
+                        let cur = progress.settings.ui_scale;
+                        let label = if cur == 0 {
+                            format!("Auto ({}%)", (ui::scale_for(0) * 100.0).round())
+                        } else {
+                            format!("{cur}%")
+                        };
+                        ui::text_at(&format!("<  {label:^10}  >"), value_x, ty, UI_FONT, if selected { pal::ACCENT } else { pal::DIM });
+                    }
                     Row::Locked => {
                         ui::text_at("???", rect.x + 16.0, ty, UI_FONT, pal::FAINT);
                         ui::draw_rich(&descs[i], Rect::new(rect.x + 16.0, ty + lh + 2.0, list.w - 32.0, h), 0.0, UI_FONT);
@@ -495,6 +516,13 @@ impl PauseMenu {
                 Row::TextSpeed if act || delta != 0 => {
                     let d = if delta == 0 { 1 } else { delta };
                     progress.settings.text_speed = ((progress.settings.text_speed as i32 + d).rem_euclid(4)) as u8;
+                    changed = true;
+                    audio::play("ui_toggle");
+                }
+                Row::UiScale if act || delta != 0 => {
+                    let d = if delta == 0 { 1 } else { delta };
+                    let i = SCALES.iter().position(|&v| v == progress.settings.ui_scale).unwrap_or(0) as i32;
+                    progress.settings.ui_scale = SCALES[(i + d).rem_euclid(SCALES.len() as i32) as usize];
                     changed = true;
                     audio::play("ui_toggle");
                 }

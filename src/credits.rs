@@ -22,8 +22,8 @@ impl Credits {
     pub fn frame(&mut self, pressed: bool) -> bool {
         self.t += get_frame_time();
         let t = self.t;
-        let sw = screen_width();
-        let sh = screen_height();
+        let sw = ui::sw();
+        let sh = ui::sh();
         // Night sky fading to a dawn glow at the horizon.
         for i in 0..24 {
             let f = i as f32 / 24.0;

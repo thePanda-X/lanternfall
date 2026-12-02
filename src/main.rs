@@ -47,6 +47,7 @@ fn window_conf() -> Conf {
         window_width: 1280,
         window_height: 720,
         high_dpi: false,
+        fullscreen: save::load_settings().fullscreen,
         window_resizable: true,
         ..Default::default()
     }
@@ -440,13 +441,13 @@ impl Game {
 
     fn update_explore(&mut self, dt: f32) {
         let mut dir = Vec2::ZERO;
-        if is_key_down(KeyCode::W) || is_key_down(KeyCode::Up) {
+        if is_key_down(KeyCode::W) || is_key_down(KeyCode::Z) || is_key_down(KeyCode::Up) {
             dir.y -= 1.0;
         }
         if is_key_down(KeyCode::S) || is_key_down(KeyCode::Down) {
             dir.y += 1.0;
         }
-        if is_key_down(KeyCode::A) || is_key_down(KeyCode::Left) {
+        if is_key_down(KeyCode::A) || is_key_down(KeyCode::Q) || is_key_down(KeyCode::Left) {
             dir.x -= 1.0;
         }
         if is_key_down(KeyCode::D) || is_key_down(KeyCode::Right) {
@@ -549,6 +550,14 @@ impl Game {
         let dt = get_frame_time();
         self.time += dt;
         let input = self.input.poll();
+        ui::begin_frame(self.progress.settings.ui_scale);
+        if is_key_pressed(KeyCode::F11) {
+            self.progress.settings.fullscreen = !self.progress.settings.fullscreen;
+            set_fullscreen(self.progress.settings.fullscreen);
+            if !matches!(self.mode, Mode::Title) {
+                self.progress.save();
+            }
+        }
 
         // Sailing transition drives itself.
         if let Some(tr) = self.transition.as_mut() {
@@ -773,8 +782,8 @@ impl Game {
 
     /// Scale and center the low-res render target on screen.
     fn present_rt(&self) {
-        let sw = screen_width();
-        let sh = screen_height();
+        let sw = ui::sw();
+        let sh = ui::sh();
         let scale = (sw / VW).min(sh / VH);
         let scale = if scale >= 1.0 { scale.floor().max(1.0) } else { scale };
         // Fill the window when integer scaling would leave big borders.
@@ -794,8 +803,8 @@ impl Game {
     /// The player's position on screen (for effects that start at the player).
     fn player_screen_pos(&self) -> Vec2 {
         let (_, view) = self.world_camera(self.player.pos - vec2(0.0, 8.0));
-        let sw = screen_width();
-        let sh = screen_height();
+        let sw = ui::sw();
+        let sh = ui::sh();
         let scale = (sw / VW).min(sh / VH);
         let scale = if scale >= 1.0 { scale.floor().max(1.0) } else { scale };
         let scale = if sw - VW * scale > VW * 0.5 || sh - VH * scale > VH * 0.5 { (sw / VW).min(sh / VH) } else { scale };
@@ -906,14 +915,14 @@ impl Game {
             }
         }
 
-        set_default_camera();
+        ui::ui_camera();
         self.present_rt();
         self.draw_hud();
     }
 
     fn draw_hud(&self) {
-        let sw = screen_width();
-        let sh = screen_height();
+        let sw = ui::sw();
+        let sh = ui::sh();
         // Island name + progress.
         let done = self.island.def.challenges.iter().filter(|c| self.progress.is_done(c)).count();
         let total = self.island.def.challenges.len();
@@ -936,7 +945,7 @@ impl Game {
                 ui::panel(pr, Color::new(0.07, 0.08, 0.12, 0.9), pal::ACCENT);
                 ui::text_centered(&msg, sw / 2.0, pr.y + 8.0, UI_FONT, pal::TEXT);
             }
-            ui::text_at("WASD move   E talk   C codex   Esc menu", 14.0, sh - 28.0, UI_FONT, Color::new(1.0, 1.0, 1.0, 0.45));
+            ui::text_at("WASD/arrows move   E talk   C codex   Esc menu", 14.0, sh - 28.0, UI_FONT, Color::new(1.0, 1.0, 1.0, 0.45));
         }
 
         if let Some((msg, at)) = &self.toast {
@@ -1021,11 +1030,11 @@ impl Game {
         let bob = (t * 1.5).sin().round();
         sprites::draw_sprite(SpriteKind::Boat, 90.0, 130.0 + bob, &SpriteParams { t, ..Default::default() });
 
-        set_default_camera();
+        ui::ui_camera();
         self.present_rt();
 
-        let sw = screen_width();
-        let sh = screen_height();
+        let sw = ui::sw();
+        let sh = ui::sh();
         ui::text_centered("LANTERNFALL", sw / 2.0 + 3.0, sh * 0.16 + 3.0, 72, Color::new(0.0, 0.0, 0.0, 0.6));
         ui::text_centered("LANTERNFALL", sw / 2.0, sh * 0.16, 72, pal::ACCENT);
         ui::text_centered("Relight the islands. Learn Rust.", sw / 2.0, sh * 0.16 + 76.0, 24, pal::TEXT);
@@ -1049,13 +1058,13 @@ impl Game {
             Some(_) => ("The Rust forge needs attention - press Enter for help.".to_string(), pal::ERR),
         };
         ui::text_centered(&msg, sw / 2.0, sh - 40.0, UI_FONT, color);
-        ui::text_centered("H: Rust setup help", sw / 2.0, sh - 18.0, 16, pal::FAINT);
+        ui::text_centered("F11 fullscreen   H Rust setup help", sw / 2.0, sh - 18.0, 16, pal::FAINT);
     }
 
     /// Help for installing or fixing Rust, shown over the title screen.
     fn draw_setup(&self) {
-        let sw = screen_width();
-        let sh = screen_height();
+        let sw = ui::sw();
+        let sh = ui::sh();
         draw_rectangle(0.0, 0.0, sw, sh, Color::new(0.02, 0.03, 0.06, 0.8));
         let w = (sw - 80.0).min(860.0);
         let h = (sh - 80.0).min(560.0);
@@ -1155,8 +1164,8 @@ fn open_url(url: &str) {
 fn draw_fatal(msg: &str) {
     clear_background(pal::BG);
     ui::text_at("Lanternfall couldn't start", 30.0, 30.0, 32, pal::ERR);
-    let lines = ui::layout_rich(msg, ((screen_width() - 60.0) / ui::char_w(UI_FONT)) as usize, pal::TEXT);
-    ui::draw_rich(&lines, Rect::new(30.0, 80.0, screen_width() - 60.0, screen_height() - 100.0), 0.0, UI_FONT);
+    let lines = ui::layout_rich(msg, ((ui::sw() - 60.0) / ui::char_w(UI_FONT)) as usize, pal::TEXT);
+    ui::draw_rich(&lines, Rect::new(30.0, 80.0, ui::sw() - 60.0, ui::sh() - 100.0), 0.0, UI_FONT);
 }
 
 /// Debug hooks for automated screenshots. See DESIGN.md.
@@ -1168,6 +1177,9 @@ struct Debug {
 
 fn apply_debug_env(game: &mut Game) -> Debug {
     let env = |k: &str| std::env::var(k).ok();
+    if let Some(scale) = env("LF_UI_SCALE").and_then(|v| v.parse().ok()) {
+        game.progress.settings.ui_scale = scale;
+    }
     if env("LF_VIM").is_some() {
         game.progress.settings.vim = true;
     }
