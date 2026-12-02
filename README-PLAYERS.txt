@@ -1,0 +1,91 @@
+LANTERNFALL
+===========
+
+A pixel-art adventure that teaches Rust. Relight the beacons of a storm-wrecked
+archipelago by writing real Rust code with Ferrous, a clockwork crab.
+
+
+1. INSTALL RUST FIRST
+---------------------
+Lanternfall compiles the code you write with your own Rust toolchain, so you
+need it installed before you play.
+
+  Go to https://rustup.rs and follow the instructions there.
+
+The default install includes everything the game uses (rustc and rustfmt).
+Afterwards, open a new terminal and check that this prints a version:
+
+  rustc --version
+
+(Windows: rustup may ask you to install the Visual Studio C++ Build Tools.
+Say yes - rustc needs them to link programs.)
+
+
+2. UNZIP AND RUN
+----------------
+Unzip the archive anywhere. Keep the "assets" and "content" folders next to
+the game - it needs them.
+
+  Windows:  double-click lanternfall.exe
+  macOS:    run ./lanternfall from a terminal in the unzipped folder
+  Linux:    run ./lanternfall from a terminal in the unzipped folder
+
+
+3. "THIS APP IS NOT SIGNED" WARNINGS
+-----------------------------------
+The game isn't code-signed, so your OS may warn you the first time.
+
+  Windows SmartScreen ("Windows protected your PC"):
+    click "More info", then "Run anyway".
+
+  macOS ("cannot be opened because the developer cannot be verified"):
+    right-click (or Ctrl-click) lanternfall, choose Open, then Open again.
+    Or, in a terminal inside the unzipped folder:
+      xattr -dr com.apple.quarantine .
+
+  Linux: if it won't start, make it executable:  chmod +x lanternfall
+
+
+4. FIREWALL PROMPT
+------------------
+In the last chapters you build a TCP server. The game only ever runs those
+servers on 127.0.0.1 (your own computer). If your firewall asks whether to
+allow network access, it's fine to deny public network access - nothing in
+the game needs it.
+
+
+5. WHERE YOUR SAVES LIVE
+------------------------
+Progress, settings and the code you wrote are saved here:
+
+  Windows:  %APPDATA%\Lanternfall
+  macOS:    ~/Library/Application Support/Lanternfall
+  Linux:    $XDG_DATA_HOME/lanternfall  (usually ~/.local/share/lanternfall)
+
+Delete that folder to start completely fresh.
+
+Saves from older builds (a "save" folder next to the game) are copied there
+automatically the first time. To keep saves next to the game instead (e.g. on
+a USB stick), create an empty file called portable.txt beside the executable.
+
+
+6. TROUBLESHOOTING
+------------------
+  - The title screen tells you whether Rust was found. Press H there for
+    setup help (it also checks that Rust can build programs).
+  - Text too small or too big? Pause menu > Settings > Display > Interface
+    size. F11 toggles fullscreen.
+  - AZERTY keyboard? ZQSD works for walking as well as WASD and the arrows.
+  - Something went wrong? The game writes a log to lanternfall.log in the
+    save folder above (the previous run is lanternfall.prev.log). Please
+    attach it to bug reports.
+
+
+CONTROLS (the basics)
+---------------------
+  Exploring:  WASD / arrows move, E / Space talk, C codex, Esc pause menu
+  Coding:     Ctrl+Enter or F5 run, F1 hint, F2 editor settings (vim mode!),
+              Esc back
+
+New editor tools unlock as you play; each one tells you its keys when you get
+it, and you can review them in the F2 settings panel.

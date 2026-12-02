@@ -10,5 +10,8 @@
 /audio/previews/
 /audio/review/
 
+# Release archives built by scripts/package.*
+/dist
+
 # Python bytecode from the art/audio generators.
 __pycache__/

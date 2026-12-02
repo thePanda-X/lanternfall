@@ -65,3 +65,23 @@ Sounds work the same way: WAV/OGG files in `assets/audio/` are loaded at startup
 python audio/src/voices_a.py   # rebuilds the voice blips + audio/previews/*.png
 ```
 Debug hooks for screenshots / jumping to scenes are listed in DESIGN.md.
+
+## Releases
+
+`.github/workflows/release.yml` builds, tests and packages Windows, macOS (Apple Silicon +
+Intel) and Linux archives (binary + `assets/` + `content/` + `README-PLAYERS.txt`). Push a
+tag to publish a GitHub Release:
+
+```
+git tag v0.1.0 && git push origin v0.1.0
+```
+
+Run it manually from the Actions tab (workflow_dispatch) to get the archives as build
+artifacts without a release. To package locally into `dist/`:
+
+```
+scripts/package.sh                                  # macOS / Linux
+powershell -ExecutionPolicy Bypass -File scripts\package.ps1   # Windows
+```
+
+`STORE.md` is the itch.io page draft; screenshots are in `store/screenshots/`.
