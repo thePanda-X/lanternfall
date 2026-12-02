@@ -62,6 +62,8 @@ thread_local! {
 pub fn set_code_font(font: Option<Font>, size: u16, metrics: Option<(f32, f32)>) {
     let (ascent, descent) = metrics.unwrap_or((0.78, 0.22));
     CODE.with(|c| *c.borrow_mut() = CodeFont { font, size, ascent, descent });
+    // Called between frames (fonts::apply), so it's a safe moment to fill the glyph atlas.
+    warm_glyphs();
 }
 
 /// Resolve a text size to (font, pixel size, ascent, descent).
@@ -106,8 +108,28 @@ pub fn begin_frame(setting: u16) {
     // Never scale the layout below what fits: keep at least ~960x540 UI pixels.
     let fit = (screen_width() / 960.0).min(screen_height() / 540.0).max(0.5);
     let s = if s > 1.0 { s.min(fit.max(1.0)) } else { s };
-    SCALE_BITS.store(s.to_bits(), std::sync::atomic::Ordering::Relaxed);
+    let old = SCALE_BITS.swap(s.to_bits(), std::sync::atomic::Ordering::Relaxed);
+    if old != s.to_bits() || !WARMED.swap(true, std::sync::atomic::Ordering::Relaxed) {
+        warm_glyphs();
+    }
     ui_camera();
+}
+
+static WARMED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Rasterize the printable ASCII glyphs at every text size the screens use, now, at the start
+/// of a frame. macroquad grows its glyph atlas when it fills up; doing that in the middle of a
+/// frame (worse: while drawing into a render target) can leave text drawn as black boxes.
+fn warm_glyphs() {
+    let ascii: String = (32u8..127).map(char::from).collect();
+    for size in [14u16, 16, 18, 20, 22, 24, 28, 32, 40, 72] {
+        let (px, fs) = font_px(size);
+        measure_text(&ascii, None, px, fs);
+    }
+    // The editor font (its own atlas) at its size.
+    let (font, size, ..) = resolve(CODE_FONT);
+    let (px, fs) = font_px(size);
+    measure_text(&ascii, font.as_ref(), px, fs);
 }
 
 /// Screen width in UI pixels.
@@ -317,7 +339,8 @@ pub fn layout_rich(src: &str, max_cols: usize, base: Color) -> Vec<RichLine> {
             continue;
         }
         if let Some(h) = trimmed.strip_prefix("# ") {
-            out.push(RichLine { segs: vec![(h.to_uppercase(), pal::ACCENT)], code: false });
+            // Headings are plain text: drop inline-code backticks rather than showing them.
+            out.push(RichLine { segs: vec![(h.replace('`', "").to_uppercase(), pal::ACCENT)], code: false });
             continue;
         }
         let (indent, body) = if let Some(b) = trimmed.strip_prefix("- ") {

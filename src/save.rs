@@ -82,6 +82,22 @@ impl Default for Settings {
 }
 
 impl Settings {
+    /// Bring hand-edited or out-of-range values back into range.
+    pub fn sanitize(&mut self) {
+        for v in [&mut self.master_volume, &mut self.music_volume, &mut self.ambience_volume, &mut self.sfx_volume, &mut self.voice_volume] {
+            *v = if v.is_finite() { v.clamp(0.0, 1.0) } else { 0.8 };
+        }
+        self.text_speed = self.text_speed.min(3);
+        if ![0, 75, 100, 125, 150, 175, 200].contains(&self.ui_scale) {
+            self.ui_scale = 0;
+        }
+        self.code_font_size = self.code_font_size.clamp(12, 32);
+        self.code_font_weight = self.code_font_weight.clamp(100, 900);
+        if self.vim_leader.chars().count() != 1 {
+            self.vim_leader = " ".into();
+        }
+    }
+
     /// Typewriter speed in characters per second.
     pub fn chars_per_sec(&self) -> f32 {
         match self.text_speed {
@@ -135,6 +151,14 @@ fn user_data_dir() -> Option<PathBuf> {
 /// Earlier builds saved to `./save` (relative to where the game was started). Copy such a save
 /// into the new location once, if the new location has no save yet. The old folder is left alone.
 fn migrate_legacy(dir: &Path) {
+    // Only once per save folder, and never into a folder chosen explicitly (LF_SAVE_DIR).
+    let marker = dir.join("migration-checked");
+    if std::env::var_os("LF_SAVE_DIR").is_some() || marker.exists() {
+        return;
+    }
+    let _ = std::fs::create_dir_all(dir);
+    let _ = std::fs::write(&marker, "Old ./save folders were checked for a save to copy here.
+");
     if dir.join("progress.json").exists() {
         return;
     }
@@ -186,6 +210,19 @@ fn progress_path() -> PathBuf {
     save_dir().join("progress.json")
 }
 
+/// Settings also live in their own file, so changes made before a game is started or
+/// continued (e.g. on the title screen) are kept without creating a save.
+fn settings_path() -> PathBuf {
+    save_dir().join("settings.json")
+}
+
+static BROKEN: std::sync::Mutex<Option<PathBuf>> = std::sync::Mutex::new(None);
+
+/// If the save couldn't be read this session: where the unreadable file was moved.
+pub fn broken_save() -> Option<PathBuf> {
+    BROKEN.lock().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
 fn code_path(id: &str) -> PathBuf {
     save_dir().join("code").join(format!("{id}.rs"))
 }
@@ -199,10 +236,11 @@ impl Progress {
         let path = progress_path();
         let raw = std::fs::read_to_string(&path).ok()?;
         match serde_json::from_str::<Progress>(&raw) {
-            Ok(p) => {
+            Ok(mut p) => {
                 if p.version > SAVE_VERSION {
                     crate::log::warn(&format!("save is from a newer version ({}); loading what we understand", p.version));
                 }
+                p.settings.sanitize();
                 Some(migrate(p))
             }
             Err(e) => {
@@ -211,12 +249,14 @@ impl Progress {
                 let backup = path.with_file_name(format!("progress.broken-{stamp}.json"));
                 let _ = std::fs::rename(&path, &backup);
                 crate::log::error(&format!("couldn't read the save ({e}); moved it to {}", backup.display()));
+                *BROKEN.lock().unwrap_or_else(|e| e.into_inner()) = Some(backup);
                 None
             }
         }
     }
 
     pub fn save(&self) {
+        save_settings(&self.settings);
         let mut p = self.clone();
         p.version = p.version.max(SAVE_VERSION);
         match serde_json::to_string_pretty(&p) {
@@ -248,13 +288,28 @@ pub fn save_code(id: &str, code: &str) {
     }
 }
 
-/// Load only the settings (before the window opens, for fullscreen).
+/// Load the player's settings: settings.json, or those inside an older progress.json.
 pub fn load_settings() -> Settings {
-    std::fs::read_to_string(progress_path())
-        .ok()
-        .and_then(|raw| serde_json::from_str::<Progress>(&raw).ok())
-        .map(|p| p.settings)
-        .unwrap_or_default()
+    let from_file = std::fs::read_to_string(settings_path()).ok().and_then(|raw| serde_json::from_str::<Settings>(&raw).ok());
+    let mut s = from_file
+        .or_else(|| {
+            std::fs::read_to_string(progress_path()).ok().and_then(|raw| serde_json::from_str::<Progress>(&raw).ok()).map(|p| p.settings)
+        })
+        .unwrap_or_default();
+    s.sanitize();
+    s
+}
+
+/// Save just the settings (works before any game is started).
+pub fn save_settings(s: &Settings) {
+    match serde_json::to_string_pretty(s) {
+        Ok(json) => {
+            if let Err(e) = write_atomic(&settings_path(), &json) {
+                crate::log::error(&format!("couldn't save settings: {e}"));
+            }
+        }
+        Err(e) => crate::log::error(&format!("couldn't encode settings: {e}")),
+    }
 }
 
 /// Wipe progress and code for a new game (keeps the build cache folder).
@@ -276,6 +331,14 @@ mod tests {
         let p = migrate(p);
         assert_eq!(p.version, SAVE_VERSION);
         assert!(p.is_done("a"));
+    }
+
+    #[test]
+    fn sanitize_fixes_out_of_range_settings() {
+        let mut s = Settings { text_speed: 9, ui_scale: 133, code_font_size: 99, master_volume: 7.0, vim_leader: "ab".into(), ..Default::default() };
+        s.sanitize();
+        assert_eq!((s.text_speed, s.ui_scale, s.code_font_size, s.master_volume), (3, 0, 32, 1.0));
+        assert_eq!(s.vim_leader, " ");
     }
 
     #[test]

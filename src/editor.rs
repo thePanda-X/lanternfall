@@ -17,7 +17,7 @@ use macroquad::miniquad::KeyMods;
 use macroquad::prelude::*;
 use std::collections::HashMap;
 use std::rc::Rc;
-pub use keymap::{Keymap, VIM_ACTIONS, token_of as key_token};
+pub use keymap::{Keymap, VIM_ACTIONS, token_of as key_token, tokens as key_tokens};
 pub use vim::VimMode;
 
 /// Editor upgrades the story can unlock (ids used in content/upgrades.toml).
@@ -128,6 +128,9 @@ struct Completion {
     start: Pos,
     items: Vec<CompItem>,
     sel: usize,
+    /// The player asked for it (Ctrl+Space) or moved through the list: then Enter accepts.
+    /// Otherwise Enter just ends the line, so a popup that opened by itself never eats it.
+    chosen: bool,
 }
 
 const KEYWORDS: &[&str] = &[
@@ -909,9 +912,10 @@ impl Editor {
             return;
         }
         let prev = self.completion.as_ref().and_then(|c| c.items.get(c.sel)).map(|i| i.label.clone());
+        let chosen = force || self.completion.as_ref().is_some_and(|c| c.chosen);
         let sel = prev.and_then(|p| items.iter().position(|i| i.label == p)).unwrap_or(0);
         items.truncate(40);
-        self.completion = Some(Completion { start, items, sel });
+        self.completion = Some(Completion { start, items, sel, chosen });
     }
 
     fn accept_completion(&mut self) {
@@ -946,11 +950,20 @@ impl Editor {
         let c = self.completion.as_mut().unwrap();
         let n = c.items.len();
         match ev {
-            Ev::Key(KeyCode::Down, _) => c.sel = (c.sel + 1) % n,
-            Ev::Key(KeyCode::Up, _) => c.sel = (c.sel + n - 1) % n,
-            Ev::Key(KeyCode::N, m) if is_ctrl(m) => c.sel = (c.sel + 1) % n,
-            Ev::Key(KeyCode::P, m) if is_ctrl(m) => c.sel = (c.sel + n - 1) % n,
-            Ev::Key(KeyCode::Tab | KeyCode::Enter | KeyCode::KpEnter, m) if !is_ctrl(m) => self.accept_completion(),
+            Ev::Key(KeyCode::Down, _) => (c.sel, c.chosen) = ((c.sel + 1) % n, true),
+            Ev::Key(KeyCode::Up, _) => (c.sel, c.chosen) = ((c.sel + n - 1) % n, true),
+            Ev::Key(KeyCode::N, m) if is_ctrl(m) => (c.sel, c.chosen) = ((c.sel + 1) % n, true),
+            Ev::Key(KeyCode::P, m) if is_ctrl(m) => (c.sel, c.chosen) = ((c.sel + n - 1) % n, true),
+            Ev::Key(KeyCode::Tab, m) if !is_ctrl(m) => self.accept_completion(),
+            Ev::Key(KeyCode::Enter | KeyCode::KpEnter, m) if !is_ctrl(m) => {
+                if c.chosen {
+                    self.accept_completion();
+                } else {
+                    // Enter wasn't aimed at the popup: close it and make the new line.
+                    self.completion = None;
+                    return false;
+                }
+            }
             Ev::Key(KeyCode::Escape, _) => {
                 self.completion = None;
                 // In vim, Esc also leaves insert mode.
@@ -1066,6 +1079,12 @@ impl Editor {
 
     fn process_event(&mut self, ev: Ev) {
         self.key_hover = None;
+        // Ctrl+Enter is Run (handled by the coding screen); it shouldn't also edit or move.
+        if let Ev::Key(KeyCode::Enter | KeyCode::KpEnter, m) = ev {
+            if is_ctrl(m) {
+                return;
+            }
+        }
         if self.picker_event(ev) || self.rename_event(ev) {
             return;
         }
@@ -1270,6 +1289,8 @@ impl Editor {
     }
 
     pub fn handle_mouse(&mut self, area: Rect) {
+        // Only the text area: clicks on the status bar below it don't move the cursor.
+        let area = Rect::new(area.x, area.y, area.w, area.h - (ui::line_h(UI_FONT) + 6.0));
         let (mx, my) = ui::mouse();
         let inside = area.contains(vec2(mx, my));
         if inside {
@@ -1686,8 +1707,11 @@ impl Editor {
             let dh = lines.len().min(8) as f32 * ui::line_h(ui::UI_FONT) + 14.0;
             let dw = 44.0 * ui::char_w(ui::UI_FONT) + 20.0;
             let dx = if x + w + dw + 6.0 < ui::sw() { x + w + 4.0 } else { (x - dw - 4.0).max(4.0) };
-            ui::panel(Rect::new(dx, y, dw, dh), pal::PANEL, pal::BORDER);
-            ui::draw_rich(&lines, Rect::new(dx + 10.0, y + 7.0, dw - 20.0, dh - 10.0), 0.0, ui::UI_FONT);
+            // Above the line, the doc box grows upward too, so it never covers the line being typed.
+            let above = y < row_y;
+            let dy = if above { (y + h - dh).max(4.0) } else { y.min(ui::sh() - dh - 4.0) };
+            ui::panel(Rect::new(dx, dy, dw, dh), pal::PANEL, pal::BORDER);
+            ui::draw_rich(&lines, Rect::new(dx + 10.0, dy + 7.0, dw - 20.0, dh - 10.0), 0.0, ui::UI_FONT);
         }
     }
 }

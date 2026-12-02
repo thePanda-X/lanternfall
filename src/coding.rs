@@ -44,6 +44,9 @@ pub struct CodingScreen {
     console_scroll: f32,
     console_follow_top: bool,
     pending: Option<Receiver<Outcome>>,
+    /// The player asked to leave while a run was going: close as soon as it finishes
+    /// (so a correct solution still counts).
+    close_after_run: bool,
     pending_kind: RunKind,
     run_started: f64,
     solved: bool,
@@ -109,6 +112,7 @@ impl CodingScreen {
             console_scroll: 0.0,
             console_follow_top: true,
             pending: None,
+            close_after_run: false,
             pending_kind: RunKind::Challenge,
             run_started: 0.0,
             solved: was_solved_before,
@@ -211,6 +215,19 @@ impl CodingScreen {
         self.checked_seq = self.editor.edit_seq;
     }
 
+    /// Leave the bench, or (while the code is still running) leave once the result is in.
+    fn request_close(&mut self) -> Option<CodingEvent> {
+        self.save_code();
+        if self.pending.is_some() && self.pending_kind == RunKind::Challenge {
+            if !self.close_after_run {
+                self.close_after_run = true;
+                self.push("Finishing your run first -- Ferrous will close the bench when it's done.".into(), pal::DIM, false);
+            }
+            return None;
+        }
+        Some(CodingEvent::Close { solved: self.solved })
+    }
+
     fn start_my_tests(&mut self) {
         if self.pending.is_some() {
             return;
@@ -234,7 +251,8 @@ impl CodingScreen {
                 self.set_markers(&warnings);
                 self.console.clear();
                 if timed_out {
-                    self.push("[X] Your tests ran for more than 5 seconds and were stopped.".into(), pal::ERR, false);
+                    let secs = runner::run_timeout(CheckMode::Test).as_secs();
+                    self.push(format!("[X] Your tests ran for more than {secs} seconds and were stopped."), pal::ERR, false);
                 }
                 if tests.is_empty() {
                     self.push(
@@ -400,6 +418,11 @@ impl CodingScreen {
                     progress.save();
                 }
             }
+            if self.close_after_run {
+                self.close_after_run = false;
+                self.save_code();
+                return CodingEvent::Close { solved: self.solved };
+            }
         }
 
         // ---- live check results ----
@@ -428,8 +451,6 @@ impl CodingScreen {
         let esc = esc_pressed && !overlay && !self.editor.eats_escape();
 
         // ---- top bar ----
-        ui::text_at(&self.chapter, margin + 4.0, 8.0, UI_FONT, pal::DIM);
-        ui::text_at(&self.def.title, margin + 4.0, 28.0, UI_FONT, pal::ACCENT);
         let bw = 150.0;
         let bh = 36.0;
         let mut bx = sw - margin - bw;
@@ -485,9 +506,15 @@ impl CodingScreen {
             right -= tw + 8.0;
         }
         if ui::button(Rect::new(right - 110.0, by, 110.0, bh), "Back [Esc]", true, false) || (esc && !solved_fresh) {
-            self.save_code();
-            return CodingEvent::Close { solved: self.solved };
+            if let Some(ev) = self.request_close() {
+                return ev;
+            }
         }
+        // Chapter and title, shortened if the buttons leave too little room (big UI scales).
+        let room = ((right - 110.0 - 12.0 - (margin + 4.0)) / ui::char_w(UI_FONT)).max(4.0) as usize;
+        let fit = |s: &str| if s.chars().count() > room { format!("{}...", s.chars().take(room.saturating_sub(3)).collect::<String>()) } else { s.to_string() };
+        ui::text_at(&fit(&self.chapter), margin + 4.0, 8.0, UI_FONT, pal::DIM);
+        ui::text_at(&fit(&self.def.title), margin + 4.0, 28.0, UI_FONT, pal::ACCENT);
 
         // ---- brief panel ----
         ui::panel(left, pal::PANEL, pal::BORDER);
@@ -556,8 +583,9 @@ impl CodingScreen {
                     }
                 }
                 Request::Close => {
-                    self.save_code();
-                    return CodingEvent::Close { solved: self.solved };
+                    if let Some(ev) = self.request_close() {
+                        return ev;
+                    }
                 }
             }
         }
@@ -734,6 +762,9 @@ impl CodingScreen {
                 false
             }
             Outcome::CompileFailed { diags } => {
+                // The run is the freshest check: keep the LLS status in step with it.
+                let errs = diags.iter().filter(|d| d.error && !d.in_hidden_tests).count();
+                self.lls_errors = Some((errs, diags.len() - diags.iter().filter(|d| d.error).count()));
                 let all_errors: Vec<&Diagnostic> = diags.iter().filter(|d| d.error).collect();
                 // When the player's own code has errors, errors inside the hidden checks are
                 // almost always knock-on effects of them; hide those until the code compiles.
@@ -785,13 +816,19 @@ impl CodingScreen {
                 false
             }
             Outcome::Ran { warnings, passed, timed_out, stdout, stderr, exit_ok, tests, expected } => {
+                self.lls_errors = Some((0, warnings.len()));
                 self.set_markers(&warnings);
                 if timed_out {
-                    self.push(
-                        "[X] Your program ran for more than 5 seconds, so Ferrous pulled the plug. Is there a loop that never ends?".into(),
-                        pal::ERR,
-                        false,
-                    );
+                    let secs = runner::run_timeout(self.def.mode).as_secs();
+                    let msg = match self.def.mode {
+                        CheckMode::Stdout => {
+                            format!("[X] Your program ran for more than {secs} seconds, so Ferrous pulled the plug. Is there a loop that never ends?")
+                        }
+                        CheckMode::Test => format!(
+                            "[X] The checks ran for more than {secs} seconds, so Ferrous pulled the plug. The check marked [TIMED OUT] is the one that never finished."
+                        ),
+                    };
+                    self.push(msg, pal::ERR, false);
                 }
                 match self.def.mode {
                     CheckMode::Stdout => {
@@ -842,7 +879,11 @@ impl CodingScreen {
                 }
                 if !warnings.is_empty() {
                     self.push(
-                        format!("Warnings ({}): your code works, but the compiler has some advice. Hover the yellow squiggles.", warnings.len()),
+                        if passed {
+                            format!("Warnings ({}): your code works, but the compiler has some advice. Hover the yellow squiggles.", warnings.len())
+                        } else {
+                            format!("Warnings ({}): the compiler also has some advice. Hover the yellow squiggles.", warnings.len())
+                        },
                         pal::WARN,
                         false,
                     );
@@ -898,15 +939,33 @@ fn indent(s: &str) -> String {
     s.lines().map(|l| format!("    {l}")).collect::<Vec<_>>().join("\n")
 }
 
+/// Make rustc's panic report friendlier: "thread 'main' (1234) panicked at main.rs:3:17:"
+/// becomes "Your program crashed (panicked) on line 3:".
 fn clean_panic(stderr: &str) -> String {
     stderr
         .lines()
         .filter(|l| !l.starts_with("note: run with"))
-        .map(|l| {
-            if l.starts_with("thread 'main' panicked at") { "Your program panicked at:" } else { l }
+        .map(|l| match panic_line(l) {
+            Some(Some(line)) => format!("Your program crashed (panicked) on line {line}:"),
+            Some(None) => "Your program crashed (panicked):".to_string(),
+            None => l.to_string(),
         })
         .collect::<Vec<_>>()
         .join("\n")
+        .trim()
+        .to_string()
+}
+
+/// For a "thread '...' panicked at FILE:LINE:COL:" line: Some(the line, if it's in main.rs).
+pub fn panic_line(l: &str) -> Option<Option<usize>> {
+    if !l.starts_with("thread '") {
+        return None;
+    }
+    let at = l.split("panicked at ").nth(1)?;
+    let mut parts = at.trim_end_matches(':').split(':');
+    let file = parts.next()?;
+    let line = parts.next().and_then(|n| n.parse().ok());
+    Some(if file.ends_with("main.rs") { line } else { None })
 }
 
 fn clean_todo(msg: &str) -> String {
@@ -923,4 +982,17 @@ fn first_difference(got: &str, expected: &str) -> Option<usize> {
     let gl: Vec<&str> = g.lines().collect();
     let el: Vec<&str> = e.lines().collect();
     (0..gl.len().max(el.len())).find(|&i| gl.get(i) != el.get(i)).map(|i| i + 1)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn panics_are_cleaned_up() {
+        let raw = "\nthread 'main' (85956) panicked at main.rs:3:17:\nindex out of bounds\nnote: run with `RUST_BACKTRACE=1`";
+        assert_eq!(clean_panic(raw), "Your program crashed (panicked) on line 3:\nindex out of bounds");
+        assert_eq!(panic_line("thread 'main' panicked at src/lib.rs:9:1:"), Some(None));
+        assert_eq!(panic_line("hello"), None);
+    }
 }

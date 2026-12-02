@@ -141,6 +141,12 @@ struct Game {
     /// Distance walked since the last footstep sound.
     step_dist: f32,
     time: f32,
+    /// Exploring is the active screen this frame (the HUD's talk prompt and key hints).
+    exploring: bool,
+    /// When N was first pressed on the title ("press N again to erase your progress").
+    confirm_new: Option<f64>,
+    /// The player chose Quit on the title screen.
+    quit: bool,
 }
 
 impl Game {
@@ -149,13 +155,15 @@ impl Game {
         rt.texture.set_filter(FilterMode::Nearest);
         let toolchain = Arc::new(Mutex::new(None));
         spawn_toolchain_check(&toolchain, false);
+        // Check the save now: an unreadable one is moved aside (and reported on the title).
+        let _ = Progress::load();
         let first = content.first_island().clone();
         let island = IslandState::new(&first);
         let spawn = tile_center(first.spawn[0], first.spawn[1]);
         Game {
             progress: Progress {
                 island: first.id.clone(),
-                settings: Progress::load().map(|p| p.settings).unwrap_or_default(),
+                settings: save::load_settings(),
                 ..Default::default()
             },
             island,
@@ -172,6 +180,9 @@ impl Game {
             opened_done: false,
             step_dist: 0.0,
             time: 0.0,
+            exploring: false,
+            confirm_new: None,
+            quit: false,
             content,
         }
     }
@@ -179,18 +190,29 @@ impl Game {
     // ----- state helpers ---------------------------------------------------------
 
     fn new_game(&mut self) {
-        // Editor preferences (vim, switched-off upgrades) survive a new game.
-        let settings = Progress::load().map(|p| p.settings).unwrap_or_default();
+        // Preferences (audio, display, editor) survive a new game.
+        let settings = self.progress.settings.clone();
         save::wipe();
         let first = self.content.first_island().id.clone();
         self.progress = Progress { island: first.clone(), settings, ..Default::default() };
+        self.progress.seen.insert("tracked:complete".into());
         self.load_island(&first);
     }
 
     fn continue_game(&mut self) {
         match Progress::load() {
-            Some(p) if self.content.island(&p.island).is_some() => {
+            Some(mut p) if self.content.island(&p.island).is_some() => {
                 let island = p.island.clone();
+                // The settings in memory are the newest (they may have changed on the title).
+                p.settings = self.progress.settings.clone();
+                // Saves from before "complete:" was recorded: islands already lit count as seen.
+                if p.seen.insert("tracked:complete".into()) {
+                    for i in &self.content.islands {
+                        if i.challenges.iter().all(|c| p.is_done(c)) {
+                            p.seen.insert(format!("complete:{}", i.id));
+                        }
+                    }
+                }
                 self.progress = p;
                 self.load_island(&island);
             }
@@ -213,6 +235,9 @@ impl Game {
             self.progress.seen.insert(key);
             self.progress.save();
             self.start_dialogue(def.intro.clone(), After::Nothing);
+        } else if self.island_complete() && !self.progress.seen.contains(&format!("complete:{}", def.id)) {
+            // The beacon was lit but the game closed before its scene played: play it now.
+            self.handle_after(After::IslandComplete);
         }
     }
 
@@ -221,7 +246,7 @@ impl Game {
         [vec2(-14.0, 0.0), vec2(14.0, 0.0), vec2(0.0, 14.0), vec2(0.0, -14.0)]
             .into_iter()
             .map(|o| p + o)
-            .find(|q| self.walkable_at(*q))
+            .find(|q| self.walkable_at(*q) && self.island.npcs.iter().all(|n| !self.npc_present(n) || n.pos.distance(*q) > 10.0))
             .unwrap_or(p)
     }
 
@@ -310,6 +335,8 @@ impl Game {
             After::IslandComplete => {
                 audio::play("sfx_beacon");
                 self.toast = Some((format!("The beacon of {} burns again!", self.island.def.name), get_time()));
+                self.progress.seen.insert(format!("complete:{}", self.island.def.id));
+                self.progress.save();
                 let lines = self.island.def.complete.clone();
                 let next = if self.island.def.finale { After::Credits } else { After::Nothing };
                 self.start_dialogue(lines, next);
@@ -356,6 +383,21 @@ impl Game {
         for n in self.island.npcs.iter().filter(|n| self.npc_present(n)) {
             let reach = if n.def.sprite == SpriteKind::Boat { 26.0 } else { 17.0 };
             consider(&n.def.id, &n.def.name, n.pos, reach);
+        }
+        if best.is_none() {
+            // Nothing in front: someone right next to the player still counts (any side).
+            let me = self.player.pos;
+            let mut near = |id: &str, name: &str, pos: Vec2, reach: f32| {
+                let d = me.distance(pos);
+                if d < reach && best.as_ref().is_none_or(|b| d < b.0) {
+                    best = Some((d, id.to_string(), name.to_string()));
+                }
+            };
+            near("ferrous", "Ferrous", self.ferrous.pos, 15.0);
+            for n in self.island.npcs.iter().filter(|n| self.npc_present(n)) {
+                let reach = if n.def.sprite == SpriteKind::Boat { 22.0 } else { 15.0 };
+                near(&n.def.id, &n.def.name, n.pos, reach);
+            }
         }
         best.map(|(_, id, name)| (id, name))
     }
@@ -481,7 +523,8 @@ impl Game {
                 }
             }
             self.player.anim += dt;
-            self.step_dist += WALK_SPEED * dt;
+            // No footsteps while walking into a wall.
+            self.step_dist += self.player.pos.distance(old);
             if self.step_dist >= STEP_EVERY {
                 self.step_dist -= STEP_EVERY;
                 if let Some(snd) = self.step_sound() {
@@ -556,7 +599,9 @@ impl Game {
         if is_key_pressed(KeyCode::F11) {
             self.progress.settings.fullscreen = !self.progress.settings.fullscreen;
             set_fullscreen(self.progress.settings.fullscreen);
-            if !matches!(self.mode, Mode::Title) {
+            if matches!(self.mode, Mode::Title) {
+                save::save_settings(&self.progress.settings);
+            } else {
                 self.progress.save();
             }
         }
@@ -576,6 +621,7 @@ impl Game {
 
         self.update_music();
 
+        self.exploring = matches!(self.mode, Mode::Explore);
         let mode = std::mem::replace(&mut self.mode, Mode::Explore);
         self.mode = match mode {
             Mode::Title if self.setup => {
@@ -617,8 +663,21 @@ impl Game {
                     return;
                 }
                 if is_key_pressed(KeyCode::N) && Progress::exists() {
-                    self.new_game();
-                    return;
+                    // Erasing progress takes a second press.
+                    if self.confirm_new.is_some_and(|t| get_time() - t < 4.0) {
+                        self.confirm_new = None;
+                        self.new_game();
+                        return;
+                    }
+                    self.confirm_new = Some(get_time());
+                    audio::play("ui_select");
+                }
+                if is_key_pressed(KeyCode::Escape) {
+                    if self.confirm_new.take().is_some() {
+                        audio::play("ui_back");
+                    } else {
+                        self.quit = true;
+                    }
                 }
                 Mode::Title
             }
@@ -701,7 +760,9 @@ impl Game {
             },
             Mode::Codex(mut cx) => {
                 if cx.frame(&self.content, &self.progress) {
-                    Mode::Explore
+                    audio::play("ui_back");
+                    // Back to wherever it was opened from.
+                    if cx.from_pause { Mode::Pause(PauseMenu::at(2)) } else { Mode::Explore }
                 } else {
                     Mode::Codex(cx)
                 }
@@ -726,7 +787,9 @@ impl Game {
                     || is_key_pressed(KeyCode::Escape)
                     || is_mouse_button_pressed(MouseButton::Left);
                 if cr.frame(pressed) {
-                    self.toast = Some(("The boat is ready to sail to Dawn Harbor.".to_string(), get_time()));
+                    if let Some(name) = self.island.def.next.as_ref().and_then(|n| self.content.island(n)).map(|i| i.name.clone()) {
+                        self.toast = Some((format!("The boat is ready to sail to {name}."), get_time()));
+                    }
                     Mode::Explore
                 } else {
                     Mode::Credits(cr)
@@ -737,7 +800,11 @@ impl Game {
                 match pm.frame(&input, &self.content, &mut self.progress) {
                     PauseEvent::None => Mode::Pause(pm),
                     PauseEvent::Resume => Mode::Explore,
-                    PauseEvent::Codex => Mode::Codex(Codex::new()),
+                    PauseEvent::Codex => Mode::Codex({
+                        let mut cx = Codex::new();
+                        cx.from_pause = true;
+                        cx
+                    }),
                     PauseEvent::Title => {
                         self.progress.save();
                         Mode::Title
@@ -782,36 +849,37 @@ impl Game {
 
     // ----- drawing ---------------------------------------------------------------
 
+    /// Where the low-res world view goes on screen, in UI pixels. Sized from the real window
+    /// (not the interface size), so the world fills the window at every UI scale.
+    fn world_rect() -> Rect {
+        let (pw, ph) = (screen_width(), screen_height());
+        let fit = (pw / VW).min(ph / VH);
+        let scale = if fit >= 1.0 { fit.floor().max(1.0) } else { fit };
+        // Fill the window when integer scaling would leave big borders.
+        let scale = if pw - VW * scale > VW * 0.5 || ph - VH * scale > VH * 0.5 { fit } else { scale };
+        let (w, h) = (VW * scale, VH * scale);
+        let u = ui::scale();
+        Rect::new(((pw - w) / 2.0).floor() / u, ((ph - h) / 2.0).floor() / u, w / u, h / u)
+    }
+
     /// Scale and center the low-res render target on screen.
     fn present_rt(&self) {
-        let sw = ui::sw();
-        let sh = ui::sh();
-        let scale = (sw / VW).min(sh / VH);
-        let scale = if scale >= 1.0 { scale.floor().max(1.0) } else { scale };
-        // Fill the window when integer scaling would leave big borders.
-        let scale = if sw - VW * scale > VW * 0.5 || sh - VH * scale > VH * 0.5 { (sw / VW).min(sh / VH) } else { scale };
-        let w = VW * scale;
-        let h = VH * scale;
+        let r = Self::world_rect();
         clear_background(BLACK);
         draw_texture_ex(
             &self.rt.texture,
-            ((sw - w) / 2.0).floor(),
-            ((sh - h) / 2.0).floor(),
+            r.x,
+            r.y,
             WHITE,
-            DrawTextureParams { dest_size: Some(vec2(w, h)), flip_y: true, ..Default::default() },
+            DrawTextureParams { dest_size: Some(vec2(r.w, r.h)), flip_y: true, ..Default::default() },
         );
     }
 
     /// The player's position on screen (for effects that start at the player).
     fn player_screen_pos(&self) -> Vec2 {
         let (_, view) = self.world_camera(self.player.pos - vec2(0.0, 8.0));
-        let sw = ui::sw();
-        let sh = ui::sh();
-        let scale = (sw / VW).min(sh / VH);
-        let scale = if scale >= 1.0 { scale.floor().max(1.0) } else { scale };
-        let scale = if sw - VW * scale > VW * 0.5 || sh - VH * scale > VH * 0.5 { (sw / VW).min(sh / VH) } else { scale };
-        let off = vec2((sw - VW * scale) / 2.0, (sh - VH * scale) / 2.0).floor();
-        off + (self.player.pos - vec2(0.0, 10.0) - view.point()) * scale
+        let r = Self::world_rect();
+        vec2(r.x, r.y) + (self.player.pos - vec2(0.0, 10.0) - view.point()) * (r.w / VW)
     }
 
     fn world_camera(&self, center: Vec2) -> (Camera2D, Rect) {
@@ -928,7 +996,9 @@ impl Game {
         // Island name + progress.
         let done = self.island.def.challenges.iter().filter(|c| self.progress.is_done(c)).count();
         let total = self.island.def.challenges.len();
-        let r = Rect::new(12.0, 12.0, 340.0, 62.0);
+        let longest = self.island.def.name.len().max(self.island.def.chapter.len()) as f32 * ui::char_w(UI_FONT);
+        let pips = total as f32 * 14.0 + 24.0;
+        let r = Rect::new(12.0, 12.0, (longest + 24.0).max(340.0).max(self.island.def.name.len() as f32 * ui::char_w(UI_FONT) + pips + 24.0), 62.0);
         ui::panel(r, Color::new(0.07, 0.08, 0.12, 0.95), pal::BORDER);
         ui::text_at(&self.island.def.name, r.x + 12.0, r.y + 8.0, UI_FONT, pal::ACCENT);
         ui::text_at(&self.island.def.chapter, r.x + 12.0, r.y + 32.0, UI_FONT, pal::DIM);
@@ -939,15 +1009,19 @@ impl Game {
             draw_rectangle(x, r.y + 12.0, 10.0, 10.0, c);
         }
 
-        if matches!(self.mode, Mode::Explore) && self.transition.is_none() {
-            if let Some((_, name)) = self.interact_target() {
-                let msg = format!("[E] Talk to {name}");
+        if self.exploring && self.transition.is_none() {
+            if let Some((id, name)) = self.interact_target() {
+                let sail = self.island.npcs.iter().any(|n| n.def.id == id && n.def.action.as_deref() == Some("sail"));
+                let msg = if sail { format!("[E] Board {name}") } else { format!("[E] Talk to {name}") };
                 let w = ui::char_w(UI_FONT) * msg.len() as f32 + 28.0;
                 let pr = Rect::new((sw - w) / 2.0, sh - 64.0, w, 36.0);
                 ui::panel(pr, Color::new(0.07, 0.08, 0.12, 0.9), pal::ACCENT);
                 ui::text_centered(&msg, sw / 2.0, pr.y + 8.0, UI_FONT, pal::TEXT);
             }
-            ui::text_at("WASD/arrows move   E talk   C codex   Esc menu", 14.0, sh - 28.0, UI_FONT, Color::new(1.0, 1.0, 1.0, 0.45));
+            let keys = "WASD/arrows move   E talk   C codex   Esc menu";
+            let kw = ui::char_w(UI_FONT) * keys.len() as f32;
+            draw_rectangle(8.0, sh - 34.0, kw + 14.0, 28.0, Color::new(0.05, 0.06, 0.1, 0.6));
+            ui::text_at(keys, 15.0, sh - 30.0, UI_FONT, Color::new(1.0, 1.0, 1.0, 0.75));
         }
 
         if let Some((msg, at)) = &self.toast {
@@ -1042,13 +1116,25 @@ impl Game {
         ui::text_centered("Relight the islands. Learn Rust.", sw / 2.0, sh * 0.16 + 76.0, 24, pal::TEXT);
 
         let has_save = Progress::exists();
-        let blink = (get_time() * 1.6) as i64 % 2 == 0;
+        // A gentle pulse rather than a blink, so the main action never disappears.
+        let pulse = 0.65 + 0.35 * (get_time() as f32 * 2.4).sin();
         let main = if has_save { "[Enter] Continue" } else { "[Enter] Begin" };
-        if blink {
-            ui::text_centered(main, sw / 2.0, sh * 0.72, 28, pal::TEXT);
-        }
+        ui::text_centered(main, sw / 2.0, sh * 0.72, 28, Color::new(pal::TEXT.r, pal::TEXT.g, pal::TEXT.b, pulse));
+        let mut y = sh * 0.72 + 38.0;
         if has_save {
-            ui::text_centered("[N] New game (erases progress)", sw / 2.0, sh * 0.72 + 38.0, UI_FONT, pal::DIM);
+            if self.confirm_new.is_some_and(|t| get_time() - t < 4.0) {
+                ui::text_centered("Press N again to erase your progress and start over  (Esc: keep it)", sw / 2.0, y, UI_FONT, pal::ERR);
+            } else {
+                ui::text_centered("[N] New game (erases progress)", sw / 2.0, y, UI_FONT, pal::DIM);
+            }
+            y += 26.0;
+        }
+        ui::text_centered("[Esc] Quit", sw / 2.0, y, UI_FONT, pal::FAINT);
+        if let Some(path) = save::broken_save() {
+            let msg = format!("Your save couldn't be read, so it was set aside: {}", path.display());
+            let w = ui::measure(&msg, 16) + 24.0;
+            ui::panel(Rect::new((sw - w) / 2.0, sh * 0.72 - 44.0, w, 30.0), pal::PANEL, pal::ERR);
+            ui::text_centered(&msg, sw / 2.0, sh * 0.72 - 38.0, 16, pal::ERR);
         }
         let tc = self.toolchain.lock().unwrap().clone();
         let (msg, color) = match tc {
@@ -1276,7 +1362,8 @@ async fn main() {
             }
         }
 
-        if is_quit_requested() {
+        if is_quit_requested() || game.quit {
+            save::save_settings(&game.progress.settings);
             if !matches!(game.mode, Mode::Title) {
                 game.progress.save();
             }

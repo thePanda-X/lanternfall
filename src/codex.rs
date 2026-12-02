@@ -13,13 +13,15 @@ pub struct Codex {
     list_scroll: f32,
     /// Scroll the list to the selected entry on the next frame.
     follow: bool,
+    /// Opened from the pause menu (closing returns there).
+    pub from_pause: bool,
 }
 
 impl Codex {
     pub fn new() -> Self {
         // Debug hook (LF_CODEX_SEL=n): open on the n-th entry, for screenshots.
         let selected = std::env::var("LF_CODEX_SEL").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
-        Codex { selected, scroll: 0.0, list_scroll: 0.0, follow: true }
+        Codex { selected, scroll: 0.0, list_scroll: 0.0, follow: true, from_pause: false }
     }
 
     /// Returns true when the player closes the codex.
@@ -30,7 +32,7 @@ impl Codex {
         let entries: Vec<_> = content.ordered_challenges().into_iter().filter(|c| progress.is_done(&c.id)).collect();
 
         ui::text_at("CODEX", 24.0, 16.0, 40, pal::ACCENT);
-        ui::text_at("Everything you've learned so far.  [Up/Down] browse  [Esc/C] close", 24.0, 56.0, UI_FONT, pal::DIM);
+        ui::text_at("Everything you've learned so far.  [Up/Down] browse  [PgUp/PgDn] read  [Esc/C] close", 24.0, 56.0, UI_FONT, pal::DIM);
         if ui::button(Rect::new(sw - 140.0, 16.0, 120.0, 36.0), "Close [Esc]", true, false)
             || is_key_pressed(KeyCode::Escape)
             || is_key_pressed(KeyCode::C)
@@ -49,13 +51,15 @@ impl Codex {
         }
         let moved_down = is_key_pressed(KeyCode::Down) || is_key_pressed(KeyCode::S);
         let moved_up = is_key_pressed(KeyCode::Up) || is_key_pressed(KeyCode::W) || is_key_pressed(KeyCode::Z);
-        if moved_down {
-            self.selected = (self.selected + 1).min(entries.len() - 1);
+        if moved_down && self.selected + 1 < entries.len() {
+            self.selected += 1;
             self.scroll = 0.0;
+            crate::audio::play("ui_move");
         }
-        if moved_up {
-            self.selected = self.selected.saturating_sub(1);
+        if moved_up && self.selected > 0 {
+            self.selected -= 1;
             self.scroll = 0.0;
+            crate::audio::play("ui_move");
         }
         self.selected = self.selected.min(entries.len() - 1);
 
@@ -109,7 +113,8 @@ impl Codex {
                         draw_rectangle(r.x, r.y, r.w, r.h, pal::PANEL_LIGHT);
                         draw_rectangle(r.x, r.y, 3.0, r.h, pal::ACCENT);
                     }
-                    if ui::mouse_in(r) && ui::mouse_in(list) && is_mouse_button_pressed(MouseButton::Left) {
+                    if ui::mouse_in(r) && ui::mouse_in(list) && is_mouse_button_pressed(MouseButton::Left) && self.selected != *i {
+                        crate::audio::play("ui_move");
                         self.selected = *i;
                         self.scroll = 0.0;
                     }
@@ -128,6 +133,20 @@ impl Codex {
         let h = lines.len() as f32 * ui::line_h(UI_FONT);
         if ui::mouse_in(body) {
             self.scroll -= ui::wheel_notches() * ui::line_h(UI_FONT) * 3.0;
+        }
+        // Keyboard reading: PgUp/PgDn a page, Home/End to the ends.
+        let page = (inner.h - ui::line_h(UI_FONT) * 2.0).max(40.0);
+        if is_key_pressed(KeyCode::PageDown) {
+            self.scroll += page;
+        }
+        if is_key_pressed(KeyCode::PageUp) {
+            self.scroll -= page;
+        }
+        if is_key_pressed(KeyCode::Home) {
+            self.scroll = 0.0;
+        }
+        if is_key_pressed(KeyCode::End) {
+            self.scroll = f32::MAX;
         }
         self.scroll = self.scroll.clamp(0.0, (h - inner.h + 10.0).max(0.0));
         ui::draw_rich(&lines, inner, self.scroll, UI_FONT);

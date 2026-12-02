@@ -19,9 +19,10 @@ pub struct Face {
     pub path: PathBuf,
 }
 
-/// None while scanning.
+/// None while scanning (the first time).
 static FACES: Mutex<Option<Vec<Face>>> = Mutex::new(None);
 static STARTED: std::sync::Once = std::sync::Once::new();
+static RESCANNING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Code font sizes offered in settings.
 pub const SIZES: std::ops::RangeInclusive<u16> = 12..=32;
@@ -34,6 +35,20 @@ pub fn start_scan() {
             crate::log::info(&format!("found {} monospace font files: {}", faces.len(), families(&faces).join(", ")));
             *FACES.lock().unwrap_or_else(|e| e.into_inner()) = Some(faces);
         });
+    });
+}
+
+/// Look again (e.g. when settings open), keeping the current list until the new one is ready,
+/// so fonts added to the fonts folder show up without a restart.
+pub fn rescan() {
+    start_scan();
+    if FACES.lock().unwrap_or_else(|e| e.into_inner()).is_none() || RESCANNING.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        return;
+    }
+    std::thread::spawn(|| {
+        let faces = scan();
+        *FACES.lock().unwrap_or_else(|e| e.into_inner()) = Some(faces);
+        RESCANNING.store(false, std::sync::atomic::Ordering::SeqCst);
     });
 }
 

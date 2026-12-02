@@ -12,7 +12,11 @@ use std::sync::mpsc::{Receiver, channel};
 use std::thread;
 use std::time::{Duration, Instant};
 
-const RUN_TIMEOUT: Duration = Duration::from_secs(5);
+/// How long a program may run. Checks get longer: the networking ones wait on sockets
+/// with their own timeouts, and a slow-but-correct run shouldn't be cut off.
+pub fn run_timeout(mode: CheckMode) -> Duration {
+    Duration::from_secs(if mode == CheckMode::Test { 15 } else { 5 })
+}
 const COMPILE_TIMEOUT: Duration = Duration::from_secs(90);
 const OUTPUT_CAP: usize = 64 * 1024;
 
@@ -79,7 +83,8 @@ pub struct Job {
     pub mode: CheckMode,
     pub tests: String,
     pub expected_stdout: String,
-    pub forbid: Vec<(String, String)>,
+    /// (pattern, why, code_only)
+    pub forbid: Vec<(String, String, bool)>,
     pub build_dir: PathBuf,
 }
 
@@ -90,7 +95,7 @@ impl Job {
             mode: def.mode,
             tests: def.tests.clone(),
             expected_stdout: def.expected_stdout.clone(),
-            forbid: def.forbid.iter().map(|f| (f.pattern.clone(), f.why.clone())).collect(),
+            forbid: def.forbid.iter().map(|f| (f.pattern.clone(), f.why.clone(), f.code_only)).collect(),
             build_dir: build_root.join(&def.id),
         }
     }
@@ -212,8 +217,8 @@ pub fn assemble(code: &str, mode: CheckMode, tests: &str) -> String {
 
 pub fn run(job: &Job) -> Outcome {
     // Cheap content checks first (e.g. "don't just print the literal answer").
-    for (pattern, why) in &job.forbid {
-        if strip_comments(&job.code).contains(pattern.as_str()) {
+    for (pattern, why, code_only) in &job.forbid {
+        if strip_source(&job.code, *code_only).contains(pattern.as_str()) {
             return Outcome::Rejected(why.clone());
         }
     }
@@ -238,6 +243,10 @@ pub fn run(job: &Job) -> Outcome {
         .args(["-A", "dead_code", "-C", "debuginfo=0", "-o", &exe_name]);
     if job.mode == CheckMode::Test {
         cmd.arg("--test");
+    }
+    // Unfinished starter code (`todo!()`) leaves parameters unused: don't nag about that yet.
+    if job.code.contains("todo!(") {
+        cmd.args(["-A", "unused_variables"]);
     }
     cmd.arg("main.rs");
     let compiled = match run_with_timeout(&mut cmd, COMPILE_TIMEOUT) {
@@ -277,7 +286,7 @@ pub fn run(job: &Job) -> Outcome {
     if job.mode == CheckMode::Test {
         cmd.args(["--test-threads=1", "--color", "never"]);
     }
-    let ran = match run_with_timeout(&mut cmd, RUN_TIMEOUT) {
+    let ran = match run_with_timeout(&mut cmd, run_timeout(job.mode)) {
         Ok(r) => r,
         Err(e) => return Outcome::Rejected(format!("Couldn't start your program: {e}")),
     };
@@ -288,7 +297,7 @@ pub fn run(job: &Job) -> Outcome {
             (ok, vec![])
         }
         CheckMode::Test => {
-            let tests = parse_test_output(&ran.stdout);
+            let tests = parse_test_output(&ran.stdout, player_lines);
             let ok = !ran.timed_out && ran.success && !tests.is_empty() && tests.iter().all(|t| t.passed);
             (ok, tests)
         }
@@ -318,25 +327,90 @@ pub fn normalize(s: &str) -> String {
     lines[..end].join("\n")
 }
 
-/// Remove `//` comments so forbid-patterns don't trigger on the starter's comments.
-fn strip_comments(code: &str) -> String {
-    code.lines()
-        .map(|l| {
-            // Naive: good enough for teaching code (ignores `//` inside strings).
-            let mut in_str = false;
-            let chars: Vec<char> = l.chars().collect();
-            for i in 0..chars.len() {
-                if chars[i] == '"' && (i == 0 || chars[i - 1] != '\\') {
-                    in_str = !in_str;
-                }
-                if !in_str && chars[i] == '/' && chars.get(i + 1) == Some(&'/') {
-                    return chars[..i].iter().collect::<String>();
+/// Remove comments (`//` and nested `/* */`) so forbid-patterns don't trigger on them.
+/// With `blank_strings`, the contents of string literals are dropped too. Char literals
+/// like `'"'` and lifetimes like `'a` are handled so they can't confuse the scan.
+fn strip_source(code: &str, blank_strings: bool) -> String {
+    let c: Vec<char> = code.chars().collect();
+    let mut out = String::with_capacity(code.len());
+    let mut i = 0;
+    while i < c.len() {
+        match c[i] {
+            '/' if c.get(i + 1) == Some(&'/') => {
+                while i < c.len() && c[i] != '\n' {
+                    i += 1;
                 }
             }
-            l.to_string()
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
+            '/' if c.get(i + 1) == Some(&'*') => {
+                let mut depth = 0;
+                while i < c.len() {
+                    if c[i] == '/' && c.get(i + 1) == Some(&'*') {
+                        depth += 1;
+                        i += 2;
+                    } else if c[i] == '*' && c.get(i + 1) == Some(&'/') {
+                        depth -= 1;
+                        i += 2;
+                        if depth == 0 {
+                            break;
+                        }
+                    } else {
+                        if c[i] == '\n' {
+                            out.push('\n');
+                        }
+                        i += 1;
+                    }
+                }
+                out.push(' ');
+            }
+            '"' => {
+                out.push('"');
+                i += 1;
+                while i < c.len() && c[i] != '"' {
+                    if c[i] == '\\' && i + 1 < c.len() {
+                        if !blank_strings {
+                            out.push(c[i]);
+                            out.push(c[i + 1]);
+                        }
+                        i += 2;
+                        continue;
+                    }
+                    if !blank_strings {
+                        out.push(c[i]);
+                    }
+                    i += 1;
+                }
+                if i < c.len() {
+                    out.push('"');
+                    i += 1;
+                }
+            }
+            '\'' => {
+                // A char literal ('x', '\n', '"') or a lifetime ('a): copy it whole.
+                let end = if c.get(i + 1) == Some(&'\\') {
+                    (i + 2..c.len().min(i + 12)).find(|&k| c[k] == '\'')
+                } else if c.get(i + 2) == Some(&'\'') {
+                    Some(i + 2)
+                } else {
+                    None
+                };
+                match end {
+                    Some(e) => {
+                        out.extend(&c[i..=e]);
+                        i = e + 1;
+                    }
+                    None => {
+                        out.push('\'');
+                        i += 1;
+                    }
+                }
+            }
+            ch => {
+                out.push(ch);
+                i += 1;
+            }
+        }
+    }
+    out
 }
 
 struct RunResult {
@@ -349,6 +423,7 @@ struct RunResult {
 fn read_capped(mut r: impl Read) -> String {
     let mut buf = Vec::new();
     let mut chunk = [0u8; 8192];
+    let mut cut = false;
     loop {
         match r.read(&mut chunk) {
             Ok(0) | Err(_) => break,
@@ -356,11 +431,18 @@ fn read_capped(mut r: impl Read) -> String {
                 if buf.len() < OUTPUT_CAP {
                     let take = n.min(OUTPUT_CAP - buf.len());
                     buf.extend_from_slice(&chunk[..take]);
+                    cut |= take < n;
+                } else {
+                    cut = true;
                 }
             }
         }
     }
-    String::from_utf8_lossy(&buf).into_owned()
+    let mut s = String::from_utf8_lossy(&buf).into_owned();
+    if cut {
+        s.push_str(&format!("\n... (output cut off after {} KB)\n", OUTPUT_CAP / 1024));
+    }
+    s
 }
 
 fn run_with_timeout(cmd: &mut Command, timeout: Duration) -> std::io::Result<RunResult> {
@@ -524,23 +606,30 @@ fn check(job: &Job, dir: &Path) -> Option<Vec<Diagnostic>> {
     if job.mode == CheckMode::Test {
         cmd.arg("--test");
     }
+    // Unfinished starter code (`todo!()`) leaves parameters unused: don't nag about that yet.
+    if job.code.contains("todo!(") {
+        cmd.args(["-A", "unused_variables"]);
+    }
     cmd.arg("main.rs");
     let out = run_with_timeout(&mut cmd, COMPILE_TIMEOUT).ok()?;
     Some(parse_diagnostics(&out.stderr, player_lines))
 }
 
 /// Parse libtest's human output into per-test results with failure messages.
-pub fn parse_test_output(stdout: &str) -> Vec<TestResult> {
+/// Results of a `--test` run. `player_lines`: how many lines are the player's own code.
+pub fn parse_test_output(stdout: &str, player_lines: usize) -> Vec<TestResult> {
     let mut results: Vec<TestResult> = Vec::new();
     for line in stdout.lines() {
         let Some(rest) = line.strip_prefix("test ") else { continue };
         let Some((name, status)) = rest.rsplit_once(" ... ") else { continue };
-        let passed = match status.trim() {
-            "ok" => true,
-            "FAILED" => false,
+        let (passed, message) = match status.trim() {
+            "ok" => (true, String::new()),
+            "FAILED" => (false, String::new()),
+            // Started but never reported: the run was stopped while this check was going.
+            "" => (false, TIMED_OUT.to_string()),
             _ => continue,
         };
-        results.push(TestResult { name: pretty_test_name(name), passed, message: String::new() });
+        results.push(TestResult { name: pretty_test_name(name), passed, message });
     }
     // Failure details: "---- hidden_tests::name stdout ----" sections.
     let lines: Vec<&str> = stdout.lines().collect();
@@ -552,12 +641,18 @@ pub fn parse_test_output(stdout: &str) -> Vec<TestResult> {
             i += 1;
             while i < lines.len() && !lines[i].starts_with("---- ") && lines[i].trim() != "failures:" {
                 let l = lines[i];
-                if !(l.starts_with("thread '") || l.starts_with("note: run with") || l.trim().is_empty()) {
+                if l.starts_with("thread '") {
+                    // "thread '...' panicked at main.rs:12:5:" -> point at the player's line.
+                    let at = l.split("panicked at main.rs:").nth(1).and_then(|r| r.split(':').next()).and_then(|n| n.parse::<usize>().ok());
+                    if let Some(n) = at.filter(|n| *n <= player_lines) {
+                        msg.push(format!("(It crashed on line {n} of your code.)"));
+                    }
+                } else if !(l.starts_with("note: run with") || l.trim().is_empty()) {
                     msg.push(l.to_string());
                 }
                 i += 1;
             }
-            if let Some(r) = results.iter_mut().find(|r| r.name == pretty) {
+            if let Some(r) = results.iter_mut().find(|r| r.name == pretty && r.message.is_empty()) {
                 r.message = msg.join("\n");
             }
             continue;
@@ -566,6 +661,9 @@ pub fn parse_test_output(stdout: &str) -> Vec<TestResult> {
     }
     results
 }
+
+/// Message for a check that was still running when the time ran out.
+pub const TIMED_OUT: &str = "[TIMED OUT] This check never finished: it was still running when the time ran out. Look for a loop that never ends, a lock that's never released, or a read that waits forever.";
 
 fn pretty_test_name(name: &str) -> String {
     name.trim().trim_start_matches("hidden_tests::").replace('_', " ")
@@ -634,7 +732,7 @@ mod tests {
     #[test]
     fn parses_libtest_output() {
         let out = "\nrunning 2 tests\ntest hidden_tests::rope_ok ... ok\ntest hidden_tests::rope_bad ... FAILED\n\nfailures:\n\n---- hidden_tests::rope_bad stdout ----\n\nthread 'hidden_tests::rope_bad' panicked at main.rs:9:5:\nassertion `left == right` failed: need 13m\n  left: 12\n right: 13\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n\n\nfailures:\n    hidden_tests::rope_bad\n";
-        let r = parse_test_output(out);
+        let r = parse_test_output(out, 100);
         assert_eq!(r.len(), 2);
         assert!(r[0].passed);
         assert!(!r[1].passed);
@@ -689,7 +787,12 @@ mod tests {
     }
 
     #[test]
-    fn strip_comments_keeps_strings() {
-        assert_eq!(strip_comments("let a = \"//x\"; // hi"), "let a = \"//x\"; ");
+    fn strip_source_handles_comments_strings_and_chars() {
+        assert_eq!(strip_source("let a = \"//x\"; // hi", false), "let a = \"//x\"; ");
+        assert_eq!(strip_source("/* the old for loop */ x", false), "  x");
+        assert_eq!(strip_source("/* a /* nested */ for */x", false), " x");
+        assert_eq!(strip_source("let q = '\"'; // for later", false), "let q = '\"'; ");
+        assert_eq!(strip_source("fn f<'a>(s: &'a str) {} // for", false), "fn f<'a>(s: &'a str) {} ");
+        assert_eq!(strip_source("println!(\"waiting for x\");", true), "println!(\"\");");
     }
 }

@@ -29,6 +29,10 @@ pub enum CheckMode {
 pub struct Forbid {
     pub pattern: String,
     pub why: String,
+    /// Only look at code: text inside string literals doesn't count (e.g. a forbidden `for `
+    /// shouldn't trigger on `println!("waiting for the tide")`).
+    #[serde(default)]
+    pub code_only: bool,
 }
 
 #[derive(Deserialize, Clone, Debug)]
