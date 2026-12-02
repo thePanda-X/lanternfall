@@ -95,7 +95,8 @@ fn ack_number(reply: &str) -> Option<u32> {
 }
 
 // ==================================================================
-// From the Signal Tower: the Lantern Protocol, already working.
+// From the Signal Tower: the Lantern Protocol, already working. This is the Tower's
+// own copy: keep it rather than pasting yours (its error texts are a little shorter).
 // You don't need to change anything below this line.
 // ==================================================================
 
@@ -289,6 +290,9 @@ tests = '''
         let (addr, _heard) = fake_lighthouse(None);
         let result = send_report(addr, &tidewater());
         match result {
+            Err(e) if matches!(e.kind(), std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock) => panic!(
+                "your read timed out instead of seeing the hang-up. Did your report line end with \\n? The Lighthouse only answers (or hangs up) after a whole line"
+            ),
             Err(e) => assert_eq!(e.kind(), std::io::ErrorKind::UnexpectedEof, "use io::ErrorKind::UnexpectedEof"),
             Ok(reply) => panic!("the Lighthouse hung up without answering, but send_report returned Ok({reply:?})"),
         }
@@ -346,7 +350,8 @@ fn ack_number(reply: &str) -> Option<u32> {
 }
 
 // ==================================================================
-// From the Signal Tower: the Lantern Protocol, already working.
+// From the Signal Tower: the Lantern Protocol, already working. This is the Tower's
+// own copy: keep it rather than pasting yours (its error texts are a little shorter).
 // You don't need to change anything below this line.
 // ==================================================================
 

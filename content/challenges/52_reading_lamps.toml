@@ -157,8 +157,8 @@ hints = [
 ]
 
 forbid = [
-  { pattern = "for ", why = "The lamp-keeper wants iterator chains this time, not `for` loops. Try `filter`, `map`, `enumerate` and friends!" },
-  { pattern = "clone()", why = "`lit_readers` owns the desks: `into_iter()` moves each name out, so there's nothing to clone." },
+  { pattern = "for ", code_only = true, why = "The lamp-keeper wants iterator chains this time, not `for` loops. Try `filter`, `map`, `enumerate` and friends!" },
+  { pattern = "clone()", code_only = true, why = "`lit_readers` owns the desks: `into_iter()` moves each name out, so there's nothing to clone." },
 ]
 
 solution = '''

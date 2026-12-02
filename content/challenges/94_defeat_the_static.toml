@@ -73,7 +73,7 @@ Build the Lighthouse that defeats the Static.
 - `REPORT`: store `(wind, tide)` as that island's latest entry in `chart.latest`, then reply `ACK <n>`
 - `PING` or `ACK ...`: reply `ACK <n>`
 - `QUIT`: hang up (no reply, no number)
-- garbage: reply `ERR <reason>`, add one to `chart.garbage`, and keep listening
+- garbage (anything that doesn't parse, **including a blank line**): reply `ERR <reason>`, add one to `chart.garbage`, and keep listening
 
 `n` numbers the good messages from **all** beacons together (1, 2, 3...). `chart.messages` counts them.
 
@@ -116,7 +116,8 @@ fn run_lighthouse(listener: TcpListener, beacons: usize) -> io::Result<Chart> {
 }
 
 // ==================================================================
-// From the Signal Tower: the Lantern Protocol, already working.
+// From the Signal Tower: the Lantern Protocol, already working. This is the Tower's
+// own copy: keep it rather than pasting yours (its error texts are a little shorter).
 // You don't need to change anything below this line.
 // ==================================================================
 
@@ -478,7 +479,8 @@ fn run_lighthouse(listener: TcpListener, beacons: usize) -> io::Result<Chart> {
 }
 
 // ==================================================================
-// From the Signal Tower: the Lantern Protocol, already working.
+// From the Signal Tower: the Lantern Protocol, already working. This is the Tower's
+// own copy: keep it rather than pasting yours (its error texts are a little shorter).
 // You don't need to change anything below this line.
 // ==================================================================
 

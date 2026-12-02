@@ -30,11 +30,11 @@ lines = [
 id = "completion"
 name = "Word Completion"
 after = "net_mender"
-summary = "Suggests keywords, std items and your own names as you type. Up/Down, Tab/Enter to accept, Ctrl+Space to ask."
+summary = "Suggests keywords, std items and your own names as you type. Tab accepts the top one; pick another with Up/Down and press Tab or Enter. Ctrl+Space to ask."
 lines = [
   { who = "Ferrous", say = "Nell gave us a spool of the old signal thread. It hums when you pull it, like it remembers words." },
   { who = "Ferrous", say = "Wind it through the workbench and... it finishes your words for you! Start typing a name and pick from the list." },
-  { who = "Ferrous", say = "Tab or Enter to accept a suggestion, Ctrl+Space to ask for some." },
+  { who = "Ferrous", say = "Tab takes a suggestion. Pick another with Up and Down, then Tab or Enter. Ctrl+Space asks for some." },
 ]
 
 [[upgrade]]

@@ -67,7 +67,7 @@ You may implement a trait for a type only if **your crate defines the trait or t
 task = '''
 - Make `Bolt` comparable, sortable and copyable: derive `Clone, Copy, PartialEq, Eq, PartialOrd, Ord` (next to `Debug`).
 - `impl Display for Bolt`: a bolt prints as `M<size>x<length>`, for example `M6x20`.
-- `Washer` overrides `fits`: washers flex, so a washer fits any hole up to **1 mm smaller** than itself. A 7 mm washer fits a 6 mm hole, but not a 5 mm one.
+- `Washer` overrides `fits`: washers flex, so a washer fits any hole up to **1 mm smaller** than itself. A 7 mm washer fits a 6 mm hole, but not a 5 mm one. Careful with a **0 mm** washer: `size - 1` would underflow a `u32` (try `size <= hole + 1`).
 - `sorted_rack(bolts)`: sort the bolts (smallest size first, then shortest), and return their labels.
 
 Bolts use the default `fits` and `standard`.

@@ -84,7 +84,7 @@ task = '''
 - `split_command(line)`: trim the line, then return `(command, rest)`. The command is everything before the first space. The rest is everything after it, trimmed. No space? Then the rest is `""`.
 - `parse_ack(line)`: `Some(n)` if the line is the command `ACK` followed by one number (`u32`). Anything else is `None`.
 - `count_signals(log)`: how many lines of the log are **not** blank. A line with only spaces counts as blank.
-- One of Wren's tests at the bottom is wrong. Fix the **test**, then add a test of your own for `count_signals`.
+- One of Wren's tests at the bottom is wrong. Fix the **test**, then add a test of your own for `count_signals`. Run runs your tests along with the hidden checks, so a wrong test of yours shows up as a failure too.
 
 Return slices of the input: don't build new `String`s.
 '''

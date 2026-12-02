@@ -94,7 +94,8 @@ fn handle_client(stream: TcpStream) -> io::Result<()> {
 }
 
 // ==================================================================
-// From the Signal Tower: the Lantern Protocol, already working.
+// From the Signal Tower: the Lantern Protocol, already working. This is the Tower's
+// own copy: keep it rather than pasting yours (its error texts are a little shorter).
 // You don't need to change anything below this line.
 // ==================================================================
 
@@ -337,7 +338,8 @@ fn handle_client(stream: TcpStream) -> io::Result<()> {
 }
 
 // ==================================================================
-// From the Signal Tower: the Lantern Protocol, already working.
+// From the Signal Tower: the Lantern Protocol, already working. This is the Tower's
+// own copy: keep it rather than pasting yours (its error texts are a little shorter).
 // You don't need to change anything below this line.
 // ==================================================================
 

@@ -96,7 +96,7 @@ fn hive_log(results: &[Outcome]) -> HiveLog {
 }
 
 // ---------------------------------------------------------------------
-// From the Signal Tower: the Lantern Protocol. No changes needed below.
+// From the Signal Tower: the Lantern Protocol (the Tower's own copy). No changes needed below.
 // ---------------------------------------------------------------------
 
 #[derive(Debug, Clone, Copy, PartialEq)]
