@@ -10,12 +10,13 @@ mod tools;
 mod vim;
 
 use crate::i18n::{tr, trf};
-use crate::highlight::highlight_line;
+use crate::highlight::{Tok, highlight_line};
 use crate::input::{Ev, FrameInput, is_ctrl};
 use crate::runner::Fix;
 use crate::ui::{self, CODE_FONT, UI_FONT, pal};
 use macroquad::miniquad::KeyMods;
 use macroquad::prelude::*;
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 pub use keymap::{Keymap, VIM_ACTIONS, token_of as key_token, tokens as key_tokens};
@@ -273,6 +274,118 @@ pub struct Editor {
     /// The text of the last whole-line copy/cut (Ctrl+C/X with nothing selected). Pasting
     /// exactly that text puts it on its own line above the cursor, as in other editors.
     line_copy: Option<String>,
+    /// Clicks in a row on the same spot (2 = word, 3 = line).
+    click_count: u8,
+    /// Fractions of a line/column left over from touchpad scrolling.
+    wheel_accum: (f32, f32),
+    /// The text as it was before the edits since compiler markers were last moved along.
+    marker_base: Option<Vec<Vec<char>>>,
+    /// Ctrl+F / Ctrl+G prompt.
+    find: Option<FindBar>,
+    /// The last Find query (F3 repeats it after the bar is closed).
+    last_find: String,
+    /// Syntax highlighting per line, for the text version `edit_seq`.
+    hl_cache: Option<(u64, Vec<Spans>)>,
+    symbol_cache: RefCell<Option<(u64, Vec<tools::Symbol>)>>,
+    /// Identifiers per line, for completion (updated only where lines changed).
+    word_cache: WordCache,
+}
+
+type Spans = Vec<(usize, usize, Tok)>;
+
+#[derive(Default)]
+struct WordCache {
+    seq: Option<u64>,
+    lines: Vec<Vec<char>>,
+    words: Vec<Vec<String>>,
+}
+
+/// The Find (Ctrl+F) or Go to line (Ctrl+G) bar.
+struct FindBar {
+    goto_line: bool,
+    query: String,
+    /// Where the cursor was when the bar opened: incremental search starts from here.
+    origin: Pos,
+    /// Matches of `query` (highlighted while the bar is open).
+    matches: Vec<Pos>,
+}
+
+/// Lines `[start, old_end)` of `old` were replaced by lines `[start, new_end)` of `new`
+/// (common leading and trailing lines excluded).
+fn changed_lines(old: &[Vec<char>], new: &[Vec<char>]) -> (usize, usize, usize) {
+    let p = old.iter().zip(new).take_while(|(a, b)| a == b).count();
+    let max_q = old.len().min(new.len()) - p;
+    let q = old.iter().rev().zip(new.iter().rev()).take(max_q).take_while(|(a, b)| a == b).count();
+    (p, old.len() - q, new.len() - q)
+}
+
+fn line_words(line: &[char]) -> Vec<String> {
+    let mut out = vec![];
+    let mut i = 0;
+    while i < line.len() {
+        if is_ident(line[i]) {
+            let mut e = i;
+            while e < line.len() && is_ident(line[e]) {
+                e += 1;
+            }
+            let w: String = line[i..e].iter().collect();
+            if e - i >= 2 && !line[i].is_ascii_digit() && !KEYWORDS.contains(&w.as_str()) {
+                out.push(w);
+            }
+            i = e;
+        } else {
+            i += 1;
+        }
+    }
+    out
+}
+
+/// Case-insensitive comparison of one character (good enough for Find).
+fn fold(c: char) -> char {
+    c.to_lowercase().next().unwrap_or(c)
+}
+
+/// The key (US layout) that types `c`, for replaying realistic key-down + char sequences.
+fn key_for_char(c: char) -> Option<(KeyCode, KeyMods)> {
+    const LETTERS: [KeyCode; 26] = [
+        KeyCode::A, KeyCode::B, KeyCode::C, KeyCode::D, KeyCode::E, KeyCode::F, KeyCode::G,
+        KeyCode::H, KeyCode::I, KeyCode::J, KeyCode::K, KeyCode::L, KeyCode::M, KeyCode::N,
+        KeyCode::O, KeyCode::P, KeyCode::Q, KeyCode::R, KeyCode::S, KeyCode::T, KeyCode::U,
+        KeyCode::V, KeyCode::W, KeyCode::X, KeyCode::Y, KeyCode::Z,
+    ];
+    const DIGITS: [KeyCode; 10] = [
+        KeyCode::Key0, KeyCode::Key1, KeyCode::Key2, KeyCode::Key3, KeyCode::Key4,
+        KeyCode::Key5, KeyCode::Key6, KeyCode::Key7, KeyCode::Key8, KeyCode::Key9,
+    ];
+    let shifted = c.is_ascii_uppercase() || "~!@#$%^&*()_+{}|:\"<>?".contains(c);
+    let key = match c.to_ascii_lowercase() {
+        l @ 'a'..='z' => LETTERS[(l as u8 - b'a') as usize],
+        d @ '0'..='9' => DIGITS[(d as u8 - b'0') as usize],
+        ')' => KeyCode::Key0,
+        '!' => KeyCode::Key1,
+        '@' => KeyCode::Key2,
+        '#' => KeyCode::Key3,
+        '$' => KeyCode::Key4,
+        '%' => KeyCode::Key5,
+        '^' => KeyCode::Key6,
+        '&' => KeyCode::Key7,
+        '*' => KeyCode::Key8,
+        '(' => KeyCode::Key9,
+        ' ' => KeyCode::Space,
+        '-' | '_' => KeyCode::Minus,
+        '=' | '+' => KeyCode::Equal,
+        '[' | '{' => KeyCode::LeftBracket,
+        ']' | '}' => KeyCode::RightBracket,
+        '\\' | '|' => KeyCode::Backslash,
+        ';' | ':' => KeyCode::Semicolon,
+        '\'' | '"' => KeyCode::Apostrophe,
+        ',' | '<' => KeyCode::Comma,
+        '.' | '>' => KeyCode::Period,
+        '/' | '?' => KeyCode::Slash,
+        '`' | '~' => KeyCode::GraveAccent,
+        _ => return None,
+    };
+    Some((key, KeyMods { shift: shifted, ..Default::default() }))
 }
 
 fn char_class(c: char) -> u8 {
@@ -321,14 +434,24 @@ impl Editor {
             rename: None,
             keymap: keymap::Keymap::default(),
             key_hover: None,
+            click_count: 0,
+            wheel_accum: (0.0, 0.0),
+            marker_base: None,
+            find: None,
+            last_find: String::new(),
+            hl_cache: None,
+            symbol_cache: RefCell::new(None),
+            word_cache: WordCache::default(),
         };
         e.set_text(text);
         e
     }
 
     pub fn set_text(&mut self, text: &str) {
-        let text = ui::sanitize(&text.replace("\r\n", "\n"));
+        let text = ui::sanitize_code(&text.replace("\r\n", "\n"), ui::CodeCtx::Code);
         self.lines = text.split('\n').map(|l| l.chars().collect()).collect();
+        self.edit_seq += 1;
+        self.marker_base = None;
         // Drop one trailing empty line from files that end in '\n', then keep one.
         while self.lines.len() > 1 && self.lines.last().is_some_and(|l| l.is_empty()) {
             self.lines.pop();
@@ -374,7 +497,7 @@ impl Editor {
 
     /// Whether Esc should go to the editor (vim, open popups) instead of closing the screen.
     pub fn eats_escape(&self) -> bool {
-        self.features.vim || self.completion.is_some() || self.picker.is_some() || self.rename.is_some()
+        self.features.vim || self.completion.is_some() || self.picker.is_some() || self.rename.is_some() || self.find.is_some()
     }
 
     /// Replace the whole text (e.g. after formatting) as one undo step, keeping the cursor
@@ -529,11 +652,37 @@ impl Editor {
             self.redo.clear();
         }
         self.last_kind = kind;
+        self.text_changed(now);
+        // Compiler markers are moved along with their lines once the edit is done
+        // (`sync_markers`); remember the text they belong to.
+        if !self.markers.is_empty() && self.marker_base.is_none() {
+            self.marker_base = Some(self.lines.clone());
+        }
+    }
+
+    /// What every change to the text does, whatever made it (an edit, undo, redo).
+    fn text_changed(&mut self, now: f64) {
+        self.edit_seq += 1;
         self.last_edit_time = now;
         self.dirty = true;
         self.blink_reset = now;
-        // Old compiler markers no longer line up once the text changes.
-        self.markers.clear();
+    }
+
+    /// Keep compiler markers on their lines after edits: markers below the edited lines move
+    /// with them, markers on edited lines go (they're stale until the next check).
+    fn sync_markers(&mut self) {
+        let Some(base) = self.marker_base.take() else { return };
+        let (start, old_end, new_end) = changed_lines(&base, &self.lines);
+        self.markers.retain_mut(|m| {
+            if m.row < start {
+                true
+            } else if m.row >= old_end {
+                m.row = m.row + new_end - old_end;
+                true
+            } else {
+                false
+            }
+        });
     }
 
     fn end_batch(&mut self) {
@@ -556,12 +705,17 @@ impl Editor {
     }
 
     fn restore(&mut self, s: Snap) {
+        // Markers follow the lines that undo/redo leave untouched, like any other edit.
+        if !self.markers.is_empty() && self.marker_base.is_none() {
+            self.marker_base = Some(self.lines.clone());
+        }
         self.lines = s.lines;
         self.cur = self.clamp(s.cur);
         self.anchor = s.anchor.map(|a| self.clamp(a));
         self.last_kind = EditKind::None;
-        self.dirty = true;
-        self.markers.clear();
+        self.completion = None;
+        // Live check, autosave and the caches all key on these.
+        self.text_changed(now());
     }
 
     fn delete_range(&mut self, a: Pos, b: Pos) {
@@ -588,8 +742,8 @@ impl Editor {
     }
 
     fn insert_str(&mut self, s: &str) {
+        let s = self.clean_for_cursor(s);
         self.delete_selection();
-        let s = ui::sanitize(&s.replace("\r\n", "\n"));
         for c in s.chars() {
             match c {
                 '\r' => {}
@@ -630,8 +784,11 @@ impl Editor {
     }
 
     fn indent_rows(&mut self, dedent: bool) {
-        self.snapshot(EditKind::Other);
         let (r0, r1) = self.selected_rows();
+        if dedent && (r0..=r1).all(|r| self.indent_of(r) == 0) {
+            return; // nothing to dedent: not an edit
+        }
+        self.snapshot(EditKind::Other);
         for row in r0..=r1 {
             if dedent {
                 let n = self.indent_of(row).min(INDENT);
@@ -648,12 +805,12 @@ impl Editor {
     }
 
     fn toggle_comment(&mut self) {
-        self.snapshot(EditKind::Other);
         let (r0, r1) = self.selected_rows();
         let rows: Vec<usize> = (r0..=r1).filter(|r| self.lines[*r].iter().any(|c| *c != ' ')).collect();
         if rows.is_empty() {
             return;
         }
+        self.snapshot(EditKind::Other);
         let all_commented = rows.iter().all(|r| {
             let ind = self.indent_of(*r);
             self.lines[*r][ind..].starts_with(&['/', '/'])
@@ -707,11 +864,16 @@ impl Editor {
     }
 
     fn backspace(&mut self, word: bool) {
+        let Pos { row, col } = self.cur;
+        if self.selection().is_none() && row == 0 && col == 0 {
+            // Nothing to delete: not an edit (keeps redo history and compiler markers).
+            self.anchor = None;
+            return;
+        }
         self.snapshot(EditKind::Delete);
         if self.delete_selection() {
             return;
         }
-        let Pos { row, col } = self.cur;
         if self.features.auto_pairs && col > 0 && !word {
             let line = &self.lines[row];
             let pair = matches!((line[col - 1], line.get(col)), ('(', Some(')')) | ('[', Some(']')) | ('{', Some('}')) | ('"', Some('"')));
@@ -743,19 +905,68 @@ impl Editor {
     }
 
     fn delete_forward(&mut self, word: bool) {
+        let end = self.right_of(self.cur, word);
+        if self.selection().is_none() && end == self.cur {
+            self.anchor = None;
+            return; // at the end of the file: nothing to delete
+        }
         self.snapshot(EditKind::Delete);
         if self.delete_selection() {
             return;
         }
-        let end = self.right_of(self.cur, word);
-        if end != self.cur {
-            self.delete_range(self.cur, end);
+        self.delete_range(self.cur, end);
+    }
+
+    /// Context (code, string, comment) at `p`, for cleaning up pasted text.
+    fn code_ctx_at(&self, p: Pos) -> ui::CodeCtx {
+        let mut ctx = ui::CodeCtx::Code;
+        for row in 0..p.row {
+            let mut line: String = self.lines[row].iter().collect();
+            line.push('\n');
+            ctx = ui::code_ctx_after(&line, ctx);
         }
+        let row = &self.lines[p.row];
+        let head: String = row[..p.col.min(row.len())].iter().collect();
+        ui::code_ctx_after(&head, ctx)
+    }
+
+    /// `s` cleaned up for where the cursor (or the selection it replaces) is: see
+    /// `ui::sanitize_code`.
+    fn clean_for_cursor(&self, s: &str) -> String {
+        let s = s.replace("\r\n", "\n");
+        let plain = s.chars().all(|c| c == '\n' || (c.is_ascii() && c != '\t') || c.is_alphanumeric());
+        if plain {
+            return s; // the common case: nothing to clean, no need to work out the context
+        }
+        let at = self.selection().map_or(self.cur, |(a, _)| a);
+        ui::sanitize_code(&s, self.code_ctx_at(at))
     }
 
     fn type_char(&mut self, c: char) {
+        // A typographic quote or arrow typed in code becomes its ASCII form (kept in strings).
+        let c = if c.is_ascii() || c.is_alphanumeric() {
+            c
+        } else {
+            let clean = self.clean_for_cursor(&c.to_string());
+            let mut it = clean.chars();
+            match (it.next(), it.next()) {
+                (Some(one), None) => one,
+                _ => {
+                    // Became several characters (`→` is `->`).
+                    self.snapshot(EditKind::Type);
+                    self.insert_str(&clean);
+                    return;
+                }
+            }
+        };
         if self.features.auto_pairs && self.selection().is_none() && self.auto_pair(c) {
             return;
+        }
+        // Undo steps break at word boundaries, like other editors: a space typed after a
+        // word starts a new step.
+        let before = self.cur.col.checked_sub(1).and_then(|i| self.lines[self.cur.row].get(i));
+        if c.is_whitespace() && before.is_some_and(|b| !b.is_whitespace()) {
+            self.last_kind = EditKind::None;
         }
         self.snapshot(EditKind::Type);
         self.delete_selection();
@@ -898,24 +1109,13 @@ impl Editor {
         }
         let mut seen = std::collections::HashSet::new();
         let mut items = Vec::new();
-        // Names from the player's own code first.
-        for (r, line) in self.lines.iter().enumerate() {
-            let mut i = 0;
-            while i < line.len() {
-                if is_ident(line[i]) && (i == 0 || !is_ident(line[i - 1])) {
-                    let mut e = i;
-                    while e < line.len() && is_ident(line[e]) {
-                        e += 1;
-                    }
-                    let w: String = line[i..e].iter().collect();
-                    let at_cursor = r == self.cur.row && e == self.cur.col;
-                    if !at_cursor && w.len() >= 2 && !w.chars().next().unwrap().is_ascii_digit() && w.starts_with(&prefix) && w != prefix && !KEYWORDS.contains(&w.as_str()) && seen.insert(w.clone()) {
-                        items.push(CompItem { label: w, kind: "local" });
-                    }
-                    i = e;
-                } else {
-                    i += 1;
-                }
+        // Names from the player's own code first. (The word being typed is the prefix itself,
+        // so `w != prefix` leaves it out.)
+        self.update_word_cache();
+        for w in self.word_cache.words.iter().flatten() {
+            if w.starts_with(&prefix) && *w != prefix && !seen.contains(w) {
+                seen.insert(w.clone());
+                items.push(CompItem { label: w.clone(), kind: "local" });
             }
         }
         let mut std_items: Vec<&String> = self.docs.keys().filter(|k| k.starts_with(&prefix) && **k != prefix).collect();
@@ -940,6 +1140,19 @@ impl Editor {
         let sel = prev.and_then(|p| items.iter().position(|i| i.label == p)).unwrap_or(0);
         items.truncate(40);
         self.completion = Some(Completion { start, items, sel, chosen });
+    }
+
+    /// Bring the per-line identifier lists up to date, rescanning only the lines that changed
+    /// since the last time (typing touches one line, not the whole file).
+    fn update_word_cache(&mut self) {
+        let wc = &mut self.word_cache;
+        if wc.seq == Some(self.edit_seq) {
+            return;
+        }
+        let (start, old_end, new_end) = changed_lines(&wc.lines, &self.lines);
+        wc.lines.splice(start..old_end, self.lines[start..new_end].iter().cloned());
+        wc.words.splice(start..old_end, self.lines[start..new_end].iter().map(|l| line_words(l)));
+        wc.seq = Some(self.edit_seq);
     }
 
     fn accept_completion(&mut self) {
@@ -993,10 +1206,38 @@ impl Editor {
                 // In vim, Esc also leaves insert mode.
                 return !self.features.vim;
             }
+            Ev::Key(KeyCode::Space, m) if is_ctrl(m) => self.refresh_completion(true),
             Ev::Key(KeyCode::Backspace, _) | Ev::Char(_) => return false,
-            Ev::Key(KeyCode::LeftShift | KeyCode::RightShift | KeyCode::LeftControl | KeyCode::RightControl, _) => {}
-            Ev::Key(..) => {
-                self.completion = None;
+            Ev::Key(k, m) => {
+                // Keys that move the cursor or edit (and shortcuts) close the popup. Other
+                // key-downs come just before the character they type: leave the popup open
+                // and let the character decide (an identifier character refines the list,
+                // anything else closes it).
+                let moves = matches!(
+                    k,
+                    KeyCode::Left
+                        | KeyCode::Right
+                        | KeyCode::Home
+                        | KeyCode::End
+                        | KeyCode::PageUp
+                        | KeyCode::PageDown
+                        | KeyCode::Delete
+                        | KeyCode::Insert
+                );
+                let modifier = matches!(
+                    k,
+                    KeyCode::LeftShift
+                        | KeyCode::RightShift
+                        | KeyCode::LeftControl
+                        | KeyCode::RightControl
+                        | KeyCode::LeftAlt
+                        | KeyCode::RightAlt
+                        | KeyCode::LeftSuper
+                        | KeyCode::RightSuper
+                );
+                if moves || (is_ctrl(m) && !modifier) {
+                    self.completion = None;
+                }
                 return false;
             }
         }
@@ -1054,23 +1295,42 @@ impl Editor {
         }
     }
 
-    /// Debug/testing: type a key sequence. `<Esc>`, `<CR>`, `<BS>`, `<Tab>`, `<C-x>` (ctrl+letter),
-    /// `<C-Space>` are special; everything else is typed as characters.
+    /// Debug/testing: type a key sequence. `<Esc>`, `<CR>`, `<S-CR>`, `<BS>`, `<Del>`, `<Tab>`,
+    /// arrows (`<Left>`...), `<Home>`, `<End>`, `<F3>`, `<S-F3>`, `<C-x>` (ctrl+letter),
+    /// `<C-S-x>`, `<C-/>`, `<C-Space>` are special; everything else is typed as characters.
     pub fn feed_keys(&mut self, seq: &str) {
+        self.feed(seq, false);
+    }
+
+    /// Like `feed_keys`; with `keydowns`, every typed character is preceded by the key-down
+    /// event of its key, in the order a real keyboard delivers them.
+    fn feed(&mut self, seq: &str, keydowns: bool) {
         let ctrl = KeyMods { ctrl: true, ..Default::default() };
+        let shift = KeyMods { shift: true, ..Default::default() };
+        let none = KeyMods::default();
         let mut rest = seq;
         while !rest.is_empty() {
             if let Some(end) = rest.strip_prefix('<').and_then(|r| r.find('>')) {
                 let tok = &rest[1..end + 1];
                 let ev = match tok {
-                    "Esc" => Some(Ev::Key(KeyCode::Escape, KeyMods::default())),
-                    "CR" => Some(Ev::Key(KeyCode::Enter, KeyMods::default())),
-                    "BS" => Some(Ev::Key(KeyCode::Backspace, KeyMods::default())),
-                    "Tab" => Some(Ev::Key(KeyCode::Tab, KeyMods::default())),
-                    "Down" => Some(Ev::Key(KeyCode::Down, KeyMods::default())),
+                    "Esc" => Some(Ev::Key(KeyCode::Escape, none)),
+                    "CR" => Some(Ev::Key(KeyCode::Enter, none)),
+                    "S-CR" => Some(Ev::Key(KeyCode::Enter, shift)),
+                    "BS" => Some(Ev::Key(KeyCode::Backspace, none)),
+                    "Del" => Some(Ev::Key(KeyCode::Delete, none)),
+                    "Tab" => Some(Ev::Key(KeyCode::Tab, none)),
+                    "Down" => Some(Ev::Key(KeyCode::Down, none)),
+                    "Up" => Some(Ev::Key(KeyCode::Up, none)),
+                    "Left" => Some(Ev::Key(KeyCode::Left, none)),
+                    "Right" => Some(Ev::Key(KeyCode::Right, none)),
+                    "Home" => Some(Ev::Key(KeyCode::Home, none)),
+                    "End" => Some(Ev::Key(KeyCode::End, none)),
+                    "F3" => Some(Ev::Key(KeyCode::F3, none)),
+                    "S-F3" => Some(Ev::Key(KeyCode::F3, shift)),
                     "C-Space" => Some(Ev::Key(KeyCode::Space, ctrl)),
                     "C-." => Some(Ev::Key(KeyCode::Period, ctrl)),
-                    "F12" => Some(Ev::Key(KeyCode::F12, KeyMods::default())),
+                    "C-/" => Some(Ev::Key(KeyCode::Slash, ctrl)),
+                    "F12" => Some(Ev::Key(KeyCode::F12, none)),
                     t if (t.len() == 3 && t.starts_with("C-")) || (t.len() == 5 && t.starts_with("C-S-")) => {
                         const LETTERS: [KeyCode; 26] = [
                             KeyCode::A, KeyCode::B, KeyCode::C, KeyCode::D, KeyCode::E, KeyCode::F, KeyCode::G,
@@ -1092,8 +1352,11 @@ impl Editor {
             }
             let c = rest.chars().next().unwrap();
             if c == '\n' {
-                self.process_event(Ev::Key(KeyCode::Enter, KeyMods::default()));
+                self.process_event(Ev::Key(KeyCode::Enter, none));
             } else {
+                if keydowns && let Some((k, m)) = key_for_char(c) {
+                    self.process_event(Ev::Key(k, m));
+                }
                 self.process_event(Ev::Char(c));
             }
             rest = &rest[c.len_utf8()..];
@@ -1109,7 +1372,12 @@ impl Editor {
                 return;
             }
         }
-        if self.picker_event(ev) || self.rename_event(ev) {
+        self.process_event_inner(ev);
+        self.sync_markers();
+    }
+
+    fn process_event_inner(&mut self, ev: Ev) {
+        if self.picker_event(ev) || self.rename_event(ev) || self.find_event(ev) {
             return;
         }
         if self.features.vim && self.vim.mode != VimMode::Insert && self.vim.cmdline.is_none() && self.keymap_event(ev) {
@@ -1135,7 +1403,9 @@ impl Editor {
             Ev::Char(c) => {
                 self.type_char(c);
                 if self.features.completion {
-                    if is_ident(c) || (c == ':' && self.completion.is_some()) {
+                    // `::` continues a path (`String::` lists `String::from`...); a single `:`
+                    // (a type annotation) finds nothing and closes the popup.
+                    if is_ident(c) || c == ':' {
                         self.refresh_completion(false);
                     } else {
                         self.completion = None;
@@ -1314,6 +1584,9 @@ impl Editor {
                 self.cur.row += 1;
                 self.anchor = None;
             }
+            // Vim has `/` and `:<line>` (and its own Ctrl+F / Ctrl+G).
+            KeyCode::F if ctrl && !self.features.vim => self.open_find(false),
+            KeyCode::G if ctrl && !self.features.vim => self.open_find(true),
             KeyCode::Period if ctrl && self.features.quick_fix => self.apply_quick_fix(),
             KeyCode::Slash if ctrl => self.toggle_comment(),
             // Keys are physical positions: on Spanish/German layouts `/` is Shift+7.
@@ -1355,35 +1628,38 @@ impl Editor {
         self.clamp(Pos::new(row, self.scroll_col + rel_col))
     }
 
-    pub fn handle_mouse(&mut self, area: Rect) {
-        // Only the text area: clicks on the status bar below it don't move the cursor.
-        let area = Rect::new(area.x, area.y, area.w, area.h - (ui::line_h(UI_FONT) + 6.0));
-        let (mx, my) = ui::mouse();
-        let inside = area.contains(vec2(mx, my));
-        if inside {
-            let notches = ui::wheel_notches();
-            if notches != 0.0 {
-                let delta = (notches * 3.0) as isize;
-                let max = self.lines.len().saturating_sub(1) as isize;
-                self.scroll_row = (self.scroll_row as isize - delta).clamp(0, max) as usize;
-            }
+    /// Scroll by wheel notches (3 lines / 6 columns each), keeping touchpad fractions.
+    fn wheel_scroll(&mut self, rows: f32, cols: f32) {
+        let acc = &mut self.wheel_accum;
+        acc.0 += rows * 3.0;
+        acc.1 += cols * 6.0;
+        let (dr, dc) = (acc.0.trunc(), acc.1.trunc());
+        acc.0 -= dr;
+        acc.1 -= dc;
+        if rows == 0.0 {
+            acc.0 = 0.0;
         }
-        let ctrl_down = is_key_down(KeyCode::LeftControl) || is_key_down(KeyCode::RightControl);
-        if inside && ctrl_down && self.features.goto_def && is_mouse_button_pressed(MouseButton::Left) {
-            let p = self.pos_at(area, mx, my);
-            self.goto_definition_at(p);
-            return;
+        if cols == 0.0 {
+            acc.1 = 0.0;
         }
-        if inside && is_mouse_button_pressed(MouseButton::Left) {
-            self.completion = None;
-            if self.features.vim {
-                self.vim_mouse_pressed();
-            }
-            let p = self.pos_at(area, mx, my);
-            let now = now();
-            let shift = is_key_down(KeyCode::LeftShift) || is_key_down(KeyCode::RightShift);
-            if now - self.last_click.0 < 0.35 && self.last_click.1 == p {
-                // Double click: select word.
+        let max_row = self.lines.len().saturating_sub(1) as isize;
+        self.scroll_row = (self.scroll_row as isize - dr as isize).clamp(0, max_row) as usize;
+        let longest = self.lines.iter().map(Vec::len).max().unwrap_or(0);
+        let max_col = (longest + 4).saturating_sub(self.vis_cols) as isize;
+        self.scroll_col = (self.scroll_col as isize + dc as isize).clamp(0, max_col.max(0)) as usize;
+    }
+
+    /// Left button pressed at `p`: place the cursor; a second click on the same spot selects
+    /// the word, a third the whole line.
+    fn mouse_press(&mut self, p: Pos, now: f64, shift: bool) {
+        self.completion = None;
+        if self.features.vim {
+            self.vim_mouse_pressed();
+        }
+        let repeat = now - self.last_click.0 < 0.35 && self.last_click.1 == p;
+        self.click_count = if repeat && !shift { self.click_count % 3 + 1 } else { 1 };
+        match self.click_count {
+            2 => {
                 let line = &self.lines[p.row];
                 let cls = line.get(p.col).map(|c| char_class(*c)).unwrap_or(0);
                 let mut s = p.col;
@@ -1397,7 +1673,13 @@ impl Editor {
                 self.anchor = Some(Pos::new(p.row, s));
                 self.cur = Pos::new(p.row, e);
                 self.dragging = false;
-            } else {
+            }
+            3 => {
+                self.anchor = Some(Pos::new(p.row, 0));
+                self.cur = if p.row + 1 < self.lines.len() { Pos::new(p.row + 1, 0) } else { Pos::new(p.row, self.lines[p.row].len()) };
+                self.dragging = false;
+            }
+            _ => {
                 if shift {
                     if self.anchor.is_none() {
                         self.anchor = Some(self.cur);
@@ -1408,10 +1690,46 @@ impl Editor {
                 self.cur = p;
                 self.dragging = true;
             }
-            self.want_col = self.cur.col;
-            self.last_click = (now, p);
-            self.last_kind = EditKind::None;
-            self.blink_reset = now;
+        }
+        self.want_col = self.cur.col;
+        self.last_click = (now, p);
+        self.last_kind = EditKind::None;
+        self.blink_reset = now;
+    }
+
+    fn mouse_release(&mut self) {
+        self.dragging = false;
+        if self.features.vim && self.vim.is_visual() {
+            // vim_sync already turned the drag into a visual selection.
+            self.anchor = None;
+        }
+    }
+
+    pub fn handle_mouse(&mut self, area: Rect) {
+        // Only the text area: clicks on the status bar below it don't move the cursor.
+        let area = Rect::new(area.x, area.y, area.w, area.h - (ui::line_h(UI_FONT) + 6.0));
+        let (mx, my) = ui::mouse();
+        let inside = area.contains(vec2(mx, my));
+        if inside {
+            let shift = is_key_down(KeyCode::LeftShift) || is_key_down(KeyCode::RightShift);
+            let (dy, dx) = (ui::wheel_notches(), ui::wheel_notches_x());
+            // Shift+wheel scrolls sideways, as in most editors.
+            if shift && dx == 0.0 {
+                self.wheel_scroll(0.0, -dy);
+            } else {
+                self.wheel_scroll(dy, dx);
+            }
+        }
+        let ctrl_down = is_key_down(KeyCode::LeftControl) || is_key_down(KeyCode::RightControl);
+        if inside && ctrl_down && self.features.goto_def && is_mouse_button_pressed(MouseButton::Left) {
+            let p = self.pos_at(area, mx, my);
+            self.goto_definition_at(p);
+            return;
+        }
+        if inside && is_mouse_button_pressed(MouseButton::Left) {
+            let p = self.pos_at(area, mx, my);
+            let shift = is_key_down(KeyCode::LeftShift) || is_key_down(KeyCode::RightShift);
+            self.mouse_press(p, now(), shift);
         }
         if self.dragging {
             if is_mouse_button_down(MouseButton::Left) {
@@ -1422,7 +1740,7 @@ impl Editor {
                     self.ensure_visible();
                 }
             } else {
-                self.dragging = false;
+                self.mouse_release();
             }
         }
         if self.features.vim {
@@ -1431,6 +1749,16 @@ impl Editor {
     }
 
     // ----- drawing ---------------------------------------------------------------
+
+    /// Highlight the text again only when it changed (not every frame).
+    fn update_highlight_cache(&mut self) {
+        if self.hl_cache.as_ref().is_some_and(|(seq, spans)| *seq == self.edit_seq && spans.len() == self.lines.len()) {
+            return;
+        }
+        let mut in_block = false;
+        let spans = self.lines.iter().map(|l| highlight_line(l, &mut in_block)).collect();
+        self.hl_cache = Some((self.edit_seq, spans));
+    }
 
     /// Selection to paint: the regular selection, or vim's visual range.
     fn display_selection(&self) -> Option<(Pos, Pos)> {
@@ -1465,19 +1793,17 @@ impl Editor {
         let sel = self.display_selection();
         let vim_block = self.features.vim && self.vim.mode != VimMode::Insert;
         let brackets = if self.features.auto_pairs && focused { self.bracket_pair_near_cursor() } else { None };
-        let mut in_block = false;
         let (mx, my) = ui::mouse();
+        self.sync_markers();
+        self.update_highlight_cache();
+        let Some((_, all_spans)) = &self.hl_cache else { return };
+        let find_len = self.find.as_ref().filter(|f| !f.goto_line).map_or(0, |f| f.query.chars().count());
+        let find_matches: &[Pos] = self.find.as_ref().map_or(&[], |f| &f.matches);
         let mut hover_msg: Option<&Marker> = None;
 
-        for row in 0..self.lines.len() {
-            let spans = highlight_line(&self.lines[row], &mut in_block);
-            if row < self.scroll_row {
-                continue;
-            }
+        let last_row = (self.scroll_row + self.vis_rows).min(self.lines.len());
+        for (row, spans) in all_spans.iter().enumerate().take(last_row).skip(self.scroll_row) {
             let vis = row - self.scroll_row;
-            if vis >= self.vis_rows {
-                break;
-            }
             let y = area.y + PAD + vis as f32 * lh;
 
             // Current line highlight.
@@ -1495,6 +1821,20 @@ impl Editor {
                     if e > s {
                         let x = text_x + (s - self.scroll_col) as f32 * cw;
                         draw_rectangle(x, y, (e - s) as f32 * cw, lh, theme.selection);
+                    }
+                }
+            }
+
+            // Find matches.
+            if find_len > 0 {
+                let first = find_matches.partition_point(|m| m.row < row);
+                for m in find_matches[first..].iter().take_while(|m| m.row == row) {
+                    let s = m.col.max(self.scroll_col);
+                    let e = (m.col + find_len).min(self.scroll_col + self.vis_cols);
+                    if e > s {
+                        let x = text_x + (s - self.scroll_col) as f32 * cw;
+                        draw_rectangle(x, y + 1.0, (e - s) as f32 * cw, lh - 2.0, Color::new(0.95, 0.75, 0.3, 0.25));
+                        draw_rectangle_lines(x, y + 1.0, (e - s) as f32 * cw, lh - 2.0, 1.0, Color::new(0.95, 0.75, 0.3, 0.6));
                     }
                 }
             }
@@ -1528,7 +1868,7 @@ impl Editor {
             }
 
             // Tokens.
-            for (s, e, tok) in spans {
+            for &(s, e, tok) in spans {
                 let vs = s.max(self.scroll_col);
                 let ve = e.min(self.scroll_col + self.vis_cols);
                 if ve <= vs {
@@ -1665,8 +2005,12 @@ impl Editor {
             let pending = format!("{}{}", self.vim.pending_text(), self.keymap.pending_text());
             if !pending.is_empty() {
                 ui::text_at(&pending, x, ty, UI_FONT, pal::DIM);
-                x += cw * (pending.len() as f32 + 2.0);
+                x += cw * (pending.chars().count() as f32 + 2.0);
             }
+        }
+        if let Some(bar) = self.find_bar_text() {
+            ui::text_at(&bar, x, ty, UI_FONT, pal::ACCENT);
+            return;
         }
         if let Some((old, new)) = &self.rename {
             ui::text_at(&trf("Rename `{old}` to: {new}_   (Enter to apply, Esc to cancel)", &[("old", &old), ("new", &new)]), x, ty, UI_FONT, pal::ACCENT);
@@ -1983,6 +2327,247 @@ three
         let e = Editor { lines: vec!["let mut x = 5;".chars().collect()], ..Editor::blank_for_test() };
         assert_eq!(e.right_of(Pos::new(0, 0), true), Pos::new(0, 4));
         assert_eq!(e.left_of(Pos::new(0, 7), true), Pos::new(0, 4));
+    }
+
+    fn marker(row: usize) -> Marker {
+        Marker { row, col_start: 0, col_end: 1, error: true, message: format!("m{row}"), fixes: vec![] }
+    }
+
+    fn marker_rows(e: &Editor) -> Vec<usize> {
+        e.markers.iter().map(|m| m.row).collect()
+    }
+
+    #[test]
+    fn undo_and_redo_count_as_text_changes() {
+        let mut e = ed("x");
+        e.cur = Pos::new(0, 1);
+        type_str(&mut e, "y");
+        let seq = e.edit_seq;
+        e.dirty = false;
+        e.feed_keys("<C-z>");
+        assert_eq!(e.text(), "x\n");
+        assert!(e.edit_seq > seq, "live check must re-run after undo");
+        assert!(e.dirty, "autosave must see the undo");
+        let seq = e.edit_seq;
+        e.feed_keys("<C-y>");
+        assert_eq!(e.text(), "xy\n");
+        assert!(e.edit_seq > seq);
+    }
+
+    #[test]
+    fn markers_follow_their_lines() {
+        let mut e = ed("a\nb\nc\nd\ne");
+        e.markers = vec![marker(0), marker(2), marker(4)];
+        // Typing on line 2 drops only its marker.
+        e.cur = Pos::new(2, 1);
+        e.feed_keys("x");
+        assert_eq!(marker_rows(&e), [0, 4]);
+        // A new line after line 0 moves the markers below it down.
+        e.cur = Pos::new(0, 1);
+        e.feed_keys("<CR>");
+        assert_eq!(marker_rows(&e), [0, 5]);
+        assert_eq!(e.markers[1].message, "m4");
+        // Deleting a line above moves them up.
+        e.cur = Pos::new(2, 0);
+        e.feed_keys("<C-x>");
+        assert_eq!(marker_rows(&e), [0, 4]);
+    }
+
+    #[test]
+    fn no_op_edits_keep_redo_and_markers() {
+        let mut e = ed("ab");
+        e.cur = Pos::new(0, 2);
+        e.feed_keys("c<C-z>");
+        assert_eq!(e.text(), "ab\n");
+        e.markers = vec![marker(0)];
+        let seq = e.edit_seq;
+        e.cur = Pos::new(0, 0);
+        e.feed_keys("<BS>"); // at the start of the file: nothing to delete
+        e.cur = Pos::new(1, 0);
+        e.feed_keys("<Del>"); // at the end of the file
+        assert_eq!(e.edit_seq, seq, "nothing changed");
+        assert_eq!(marker_rows(&e), [0]);
+        e.feed_keys("<C-y>");
+        assert_eq!(e.text(), "abc\n", "redo history survived");
+    }
+
+    #[test]
+    fn undo_steps_break_at_words() {
+        let mut e = ed("");
+        e.feed_keys("let x = 1;");
+        e.feed_keys("<C-z>");
+        assert_eq!(e.text(), "let x =\n");
+        e.feed_keys("<C-z>");
+        assert_eq!(e.text(), "let x\n");
+        e.feed_keys("<C-z><C-z>");
+        assert_eq!(e.text(), "\n");
+        e.feed_keys("<C-y><C-y><C-y><C-y>");
+        assert_eq!(e.text(), "let x = 1;\n");
+    }
+
+    #[test]
+    fn completion_survives_real_key_order() {
+        let mut e = ed("let value = 1;\nlet valid = 2;\n");
+        e.set_features(Features { completion: true, ..Default::default() });
+        e.cur = Pos::new(2, 0);
+        // A real keyboard sends key-down V, then the character 'v', and so on.
+        e.feed("va", true);
+        let labels: Vec<&str> = e.completion.as_ref().unwrap().items.iter().map(|i| i.label.as_str()).collect();
+        assert_eq!(labels, ["value", "valid"]);
+        e.feed("<Down>", true);
+        e.feed("l", true); // key-down L must not close the popup and lose the choice
+        let c = e.completion.as_ref().expect("still open");
+        assert_eq!(c.items[c.sel].label, "valid");
+        e.feed("<CR>", true);
+        assert_eq!(e.text(), "let value = 1;\nlet valid = 2;\nvalid\n");
+        // A non-identifier character still closes it.
+        e.feed(" va", true);
+        assert!(e.completion.is_some());
+        e.feed(";", true);
+        assert!(e.completion.is_none());
+        // Cursor keys close it too.
+        e.feed(" va<Left>", true);
+        assert!(e.completion.is_none());
+    }
+
+    #[test]
+    fn completion_continues_paths() {
+        let mut e = ed("");
+        e.set_features(Features { completion: true, ..Default::default() });
+        e.docs = Rc::new(HashMap::from([("String::from".to_string(), "doc".to_string())]));
+        e.feed("let s = String::", true);
+        let c = e.completion.as_ref().expect("`String::` lists its functions");
+        assert_eq!(c.items[0].label, "String::from");
+        e.feed("let t: ", true);
+        assert!(e.completion.is_none());
+    }
+
+    #[test]
+    fn word_cache_sees_new_words() {
+        let mut e = ed("let apple = 1;\n");
+        e.set_features(Features { completion: true, ..Default::default() });
+        e.cur = Pos::new(1, 0);
+        e.feed("ap", true);
+        assert_eq!(e.completion.as_ref().unwrap().items[0].label, "apple");
+        e.feed("<Esc><CR>let apricot = 2;<CR>ap", true);
+        let labels: Vec<&str> = e.completion.as_ref().unwrap().items.iter().map(|i| i.label.as_str()).collect();
+        assert_eq!(labels, ["apple", "apricot"]);
+    }
+
+    #[test]
+    fn paste_fixes_web_quotes_but_not_strings() {
+        let mut e = ed("fn main() {\n    let s = \"\";\n}");
+        set_clipboard("println!(\u{201C}it\u{2019}s \u{2014} ok\u{201D});");
+        e.cur = Pos::new(2, 1);
+        e.feed_keys("<C-v>");
+        assert_eq!(e.lines[2].iter().collect::<String>(), "}println!(\"it\u{2019}s \u{2014} ok\");");
+        // Inside a string literal the text is kept as typed.
+        set_clipboard("caf\u{00E9} \u{2014} \u{201C}hi\u{201D} \u{2192}");
+        e.cur = Pos::new(1, 13);
+        e.feed_keys("<C-v>");
+        assert_eq!(e.lines[1].iter().collect::<String>(), "    let s = \"caf\u{00E9} \u{2014} \u{201C}hi\u{201D} \u{2192}\";");
+        // Typed in code, an arrow is ASCII.
+        e.cur = Pos::new(0, 9);
+        e.feed_keys(" \u{2192} u8");
+        assert_eq!(e.lines[0].iter().collect::<String>(), "fn main() -> u8 {");
+    }
+
+    #[test]
+    fn loading_keeps_string_contents() {
+        let e = ed("let s = \"\u{2014} it\u{2019}s\u{2026}\"; // \u{2192}\nlet c = \u{2018}x\u{2019};");
+        assert_eq!(e.text(), "let s = \"\u{2014} it\u{2019}s\u{2026}\"; // \u{2192}\nlet c = 'x';\n");
+    }
+
+    #[test]
+    fn find_and_go_to_line() {
+        let mut e = ed("alpha beta\ngamma beta\nBETA end");
+        e.feed("<C-f>beta", true);
+        assert_eq!((e.anchor, e.cur), (Some(Pos::new(0, 6)), Pos::new(0, 10)), "incremental search selects");
+        assert_eq!(e.find.as_ref().unwrap().matches.len(), 3);
+        e.feed_keys("<CR>");
+        assert_eq!(e.anchor, Some(Pos::new(1, 6)));
+        e.feed_keys("<F3>");
+        assert_eq!(e.anchor, Some(Pos::new(2, 0)), "case-insensitive");
+        e.feed_keys("<CR>");
+        assert_eq!(e.anchor, Some(Pos::new(0, 6)), "wraps around");
+        e.feed_keys("<S-CR>");
+        assert_eq!(e.anchor, Some(Pos::new(2, 0)));
+        e.feed_keys("<S-F3>");
+        assert_eq!(e.anchor, Some(Pos::new(1, 6)));
+        e.feed_keys("<Esc>");
+        assert!(e.find.is_none());
+        assert_eq!(e.text(), "alpha beta\ngamma beta\nBETA end\n", "typing went to the bar, not the code");
+        e.feed_keys("<F3>");
+        assert_eq!(e.anchor, Some(Pos::new(2, 0)), "F3 repeats the last search");
+        e.feed_keys("<C-f>zzz");
+        assert!(e.find.as_ref().unwrap().matches.is_empty());
+        e.feed_keys("<Esc><C-g>2<CR>");
+        assert_eq!(e.cur, Pos::new(1, 0));
+        assert!(e.find.is_none());
+    }
+
+    #[test]
+    fn find_is_not_bound_in_vim() {
+        let mut e = ed("a\nb\nc");
+        e.set_features(Features { vim: true, ..Default::default() });
+        e.feed_keys("<C-f>");
+        assert!(e.find.is_none(), "Ctrl+F is vim's page down");
+        e.feed_keys("gg/c<CR>");
+        assert_eq!(e.cur, Pos::new(2, 0));
+        e.feed_keys(":2<CR>");
+        assert_eq!(e.cur, Pos::new(1, 0));
+    }
+
+    #[test]
+    fn clicks_select_word_then_line() {
+        let mut e = ed("let total = 5;\nnext");
+        let p = Pos::new(0, 5);
+        e.mouse_press(p, 1.0, false);
+        e.mouse_release();
+        assert_eq!(e.selection(), None);
+        e.mouse_press(p, 1.1, false);
+        assert_eq!(e.selected_text().as_deref(), Some("total"));
+        e.mouse_press(p, 1.2, false);
+        assert_eq!(e.selected_text().as_deref(), Some("let total = 5;\n"));
+        e.mouse_press(p, 1.3, false);
+        e.mouse_release();
+        assert_eq!(e.selection(), None, "a fourth click starts over");
+        e.lines.pop(); // make "next" the last line
+        e.mouse_press(Pos::new(1, 1), 5.0, false);
+        e.mouse_press(Pos::new(1, 1), 5.1, false);
+        e.mouse_press(Pos::new(1, 1), 5.2, false);
+        assert_eq!(e.selected_text().as_deref(), Some("next"), "the last line has no line break");
+    }
+
+    #[test]
+    fn wheel_scrolls_by_fractions_and_sideways() {
+        let mut e = ed(&format!("{}\n", "x".repeat(200)).repeat(40));
+        e.vis_cols = 50;
+        e.scroll_row = 20;
+        for _ in 0..4 {
+            e.wheel_scroll(0.25, 0.0); // a touchpad: a quarter notch at a time
+        }
+        assert_eq!(e.scroll_row, 17, "one notch's worth (3 lines), not 4 notches");
+        e.wheel_scroll(-1.0, 0.0);
+        assert_eq!(e.scroll_row, 20);
+        e.wheel_scroll(0.0, 2.0);
+        assert_eq!(e.scroll_col, 12);
+        e.wheel_scroll(0.0, -5.0);
+        assert_eq!(e.scroll_col, 0);
+    }
+
+    #[test]
+    fn highlighting_is_cached_per_edit() {
+        let mut e = ed("let a = 1;");
+        e.update_highlight_cache();
+        let seq = e.edit_seq;
+        e.hl_cache = Some((seq, vec![vec![(0, 1, Tok::Macro)]; e.lines.len()]));
+        e.update_highlight_cache();
+        assert_eq!(e.hl_cache.as_ref().unwrap().1[0], [(0, 1, Tok::Macro)], "unchanged text: not highlighted again");
+        e.cur = Pos::new(0, 0);
+        e.feed_keys("/* ");
+        e.update_highlight_cache();
+        assert_eq!(e.hl_cache.as_ref().unwrap().1[0], [(0, 13, Tok::Comment)]);
     }
 
     impl Editor {

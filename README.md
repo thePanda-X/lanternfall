@@ -23,8 +23,8 @@ Saves, settings and a log file (`lanternfall.log`) live in `%APPDATA%\Lanternfal
 | Anywhere | F11: fullscreen. Interface size: pause menu > Settings > Display. Code font, weight and size: Settings > Editor font (any installed monospace font, or put `.ttf`/`.otf` files in the `fonts` folder inside the save folder) |
 | Exploring | WASD / ZQSD / arrows: move, E / Space: talk, C: codex, Esc: pause menu (settings: audio, text speed, editor tools) |
 | Dialogue | E / Space / Enter / click: next |
-| Coding | Ctrl+Enter or F5: run, F1: hint, F2: editor settings (vim mode, upgrades), Esc: back, Ctrl+Z/Y: undo/redo, Ctrl+/: comment, Tab / Shift+Tab: indent |
-| Coding (vim) | the usual vim keys; `:w` save, `:q` back, `:run` run. Unlocked tools get leader mappings (leader = Space by default): `<leader>x` run, `<leader>gd` go to definition, `<C-o>` jump back, `K` docs, `<leader>o` outline, `<leader>rn` rename, `<leader>ca` quick fix, `<leader>t` my tests, `<leader>f` format. Rebind them (and the leader) in Settings (F2 or the pause menu) |
+| Coding | Ctrl+Enter or F5: run, F1: hint, F2: editor settings (vim mode, upgrades), Esc: back, Ctrl+Z/Y: undo/redo, Ctrl+/: comment, Tab / Shift+Tab: indent, Ctrl+F: find (Enter / F3 next, Shift+Enter / Shift+F3 previous), Ctrl+G: go to line, Shift+wheel: scroll sideways, double / triple click: select word / line |
+| Coding (vim) | the usual vim keys (`/` search, `:<line>` go to line, Ctrl+F/B page); `:w` save, `:q` back, `:run` run. Ctrl+C / Ctrl+X / Ctrl+/ act on the visual selection. Unlocked tools get leader mappings (leader = Space by default): `<leader>x` run, `<leader>gd` go to definition, `<C-o>` jump back, `K` docs, `<leader>o` outline, `<leader>rn` rename, `<leader>ca` quick fix, `<leader>t` my tests, `<leader>f` format. Rebind them (and the leader) in Settings (F2 or the pause menu) |
 | Unlocked upgrades | Ctrl+Space: completion, Ctrl+.: quick fix, hover for docs, F12 / Ctrl+click: go to definition (Alt+Left back), Ctrl+O: symbol outline, Ctrl+Shift+R: rename, Ctrl+T: run your own tests, Ctrl+S: save (+ format) |
 
 ## Development

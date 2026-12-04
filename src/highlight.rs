@@ -133,16 +133,19 @@ pub fn highlight_line(line: &[char], in_block_comment: &mut bool) -> Vec<(usize,
             continue;
         }
         if c.is_ascii_digit() {
+            // Digits, suffixes (`5u32`, `0xff`, `1e9`) and at most one decimal point (`1.5`;
+            // `1.2.3` stops before the second dot).
+            // A tuple field (`t.0.1`) has no decimal point: those are two fields, not a float.
             let start = i;
+            let mut seen_dot = start > 0 && line[start - 1] == '.';
             while i < n {
                 let d = line[i];
-                if d.is_alphanumeric() || d == '_' {
-                    i += 1;
-                } else if d == '.' && line.get(i + 1).is_some_and(|x| x.is_ascii_digit()) {
-                    i += 1;
-                } else {
+                let decimal_point = d == '.' && !seen_dot && line.get(i + 1).is_some_and(|x| x.is_ascii_digit());
+                if !(d.is_alphanumeric() || d == '_' || decimal_point) {
                     break;
                 }
+                seen_dot |= decimal_point;
+                i += 1;
             }
             push(&mut spans, start, i, Tok::Num);
             continue;
@@ -209,6 +212,17 @@ mod tests {
         let t = toks("fn f<'a>(s: &'a str) -> char { 'x' }");
         assert!(t.contains(&("'a".into(), Tok::Lifetime)));
         assert!(t.contains(&("'x'".into(), Tok::Str)));
+    }
+
+    #[test]
+    fn numbers_take_one_decimal_point() {
+        let t = toks("let a = 1.5; let b = 2u32; let c = 0xff;");
+        assert!(t.contains(&("1.5".into(), Tok::Num)));
+        assert!(t.contains(&("2u32".into(), Tok::Num)));
+        assert!(t.contains(&("0xff".into(), Tok::Num)));
+        // Nested tuple fields: `pair.0.1` holds the numbers 0 and 1, not a float `0.1`.
+        let t = toks("pair.0.1");
+        assert_eq!(t, [("0".into(), Tok::Num), ("1".into(), Tok::Num)]);
     }
 
     #[test]

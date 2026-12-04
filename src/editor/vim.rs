@@ -100,6 +100,23 @@ fn order(a: Pos, b: Pos) -> (Pos, Pos) {
     if a <= b { (a, b) } else { (b, a) }
 }
 
+/// `~` (toggle), `u` (lower) or `U` (upper) case, for any alphabet. A character whose other
+/// case is several characters (`ß` -> `SS`) becomes all of them, as in vim.
+fn change_case(chars: &[char], how: char) -> Vec<char> {
+    let mut out = Vec::with_capacity(chars.len());
+    for &ch in chars {
+        let lower = how == 'u' || (how == '~' && ch.is_uppercase());
+        if lower {
+            out.extend(ch.to_lowercase());
+        } else if how == 'U' || ch.is_lowercase() {
+            out.extend(ch.to_uppercase());
+        } else {
+            out.push(ch);
+        }
+    }
+    out
+}
+
 fn pair_for(c: char) -> Option<(char, char)> {
     match c {
         '(' | ')' | 'b' => Some(('(', ')')),
@@ -165,17 +182,99 @@ impl Editor {
     pub(super) fn vim_sync(&mut self) {
         if let Some(a) = self.anchor {
             if a != self.cur && self.vim.mode != VimMode::Insert {
-                // A mouse drag selects in visual mode.
-                self.vim.mode = VimMode::Visual;
-                self.vim.anchor = a;
-                self.anchor = None;
+                // A mouse selection becomes visual mode. The editor's selection ends before
+                // the cursor; visual mode includes the character under it, so step back one
+                // (a drag over "abc" selects "abc", not "abcd").
+                let (s, e) = order(a, self.cur);
+                let last = self.step_prev(e).filter(|p| *p >= s).unwrap_or(s);
+                if self.click_count == 3 {
+                    self.vim.mode = VimMode::VisualLine;
+                    self.vim.anchor = s;
+                    self.cur = Pos::new(s.row, self.cur.col.min(self.line_len(s.row)));
+                } else {
+                    self.vim.mode = VimMode::Visual;
+                    if a < self.cur {
+                        self.vim.anchor = s;
+                        self.cur = last;
+                    } else {
+                        self.vim.anchor = last;
+                        self.cur = s;
+                    }
+                }
+                // While dragging, keep the drag's start: the next frame recomputes from it.
+                if !self.dragging {
+                    self.anchor = None;
+                }
             } else if a == self.cur && !self.dragging {
                 self.anchor = None;
+            } else if a == self.cur && self.vim.is_visual() {
+                // Dragged back to where it started: nothing selected.
+                self.vim.mode = VimMode::Normal;
             }
         }
-        if self.vim.mode != VimMode::Insert {
-            self.vim_clamp();
+        match self.vim.mode {
+            VimMode::Insert => {}
+            // Visual mode may include the end of a line (its line break).
+            VimMode::Visual | VimMode::VisualLine => self.cur = self.clamp(self.cur),
+            VimMode::Normal => self.vim_clamp(),
         }
+    }
+
+    /// The visual selection as an editor range: (start, exclusive end).
+    fn visual_range(&self) -> (Pos, Pos) {
+        let (s, e) = order(self.vim.anchor, self.cur);
+        if self.vim.mode == VimMode::VisualLine {
+            return if e.row + 1 < self.lines.len() {
+                (Pos::new(s.row, 0), Pos::new(e.row + 1, 0))
+            } else {
+                (Pos::new(s.row, 0), Pos::new(e.row, self.line_len(e.row)))
+            };
+        }
+        let end = if e.col >= self.line_len(e.row) && e.row + 1 < self.lines.len() {
+            Pos::new(e.row + 1, 0) // the line break is selected
+        } else {
+            Pos::new(e.row, (e.col + 1).min(self.line_len(e.row)))
+        };
+        (self.clamp(s), end)
+    }
+
+    /// Ctrl+C / Ctrl+X / Ctrl+V / Ctrl+/ in visual mode: the regular editor command on the
+    /// visual selection, then back to normal mode.
+    fn vim_visual_shortcut(&mut self, k: KeyCode, m: macroquad::miniquad::KeyMods) {
+        let linewise = self.vim.mode == VimMode::VisualLine;
+        let (s, e) = self.visual_range();
+        let (r0, r1) = (self.vim.anchor.row.min(self.cur.row), self.vim.anchor.row.max(self.cur.row));
+        self.vim.mode = VimMode::Normal;
+        self.vim.reset_pending();
+        let copy = matches!(k, KeyCode::C) || (k == KeyCode::Insert && !m.shift);
+        if linewise && (copy || k == KeyCode::X) {
+            // Whole lines, like Ctrl+C with nothing selected: pasting puts them above a line.
+            let mut text = (r0..=r1).map(|r| self.lines[r].iter().collect::<String>()).collect::<Vec<_>>().join("\n");
+            text.push('\n');
+            set_clipboard(&text);
+            self.line_copy = Some(text);
+            if k == KeyCode::X {
+                self.snapshot(EditKind::Other);
+                self.lines.drain(r0..=r1);
+                if self.lines.is_empty() {
+                    self.lines.push(vec![]);
+                }
+                self.cur = self.first_nonblank(r0.min(self.lines.len() - 1));
+                self.last_kind = EditKind::None;
+            } else {
+                self.cur = Pos::new(r0, self.cur.col);
+            }
+        } else {
+            self.anchor = Some(s);
+            self.cur = e;
+            self.handle_key(k, m);
+            if copy {
+                self.cur = s;
+            }
+        }
+        self.anchor = None;
+        self.vim_clamp();
+        self.want_col = self.cur.col;
     }
 
     pub(super) fn vim_mouse_pressed(&mut self) {
@@ -637,25 +736,53 @@ impl Editor {
     fn vim_key(&mut self, k: KeyCode, m: macroquad::miniquad::KeyMods) {
         let half = (self.vis_rows / 2).max(1);
         if is_ctrl(m) {
+            let modifier = matches!(
+                k,
+                KeyCode::LeftControl | KeyCode::RightControl | KeyCode::LeftShift | KeyCode::RightShift | KeyCode::LeftSuper | KeyCode::RightSuper
+            );
             match k {
+                _ if modifier => {}
                 KeyCode::R => {
-                    self.vim.reset_pending();
+                    // Read the count before clearing it: `3<C-r>` redoes three times.
                     let n = self.vim.count.max(1);
+                    self.vim.reset_pending();
                     for _ in 0..n {
                         self.redo();
                     }
                     self.vim_clamp();
                 }
-                KeyCode::D | KeyCode::U => {
+                KeyCode::D | KeyCode::U | KeyCode::F | KeyCode::B => {
+                    // Half a page (Ctrl+D/U) or a whole page (Ctrl+F/B), like vim.
+                    let page = self.vis_rows.saturating_sub(2).max(1);
+                    let n = if matches!(k, KeyCode::D | KeyCode::U) { half } else { page };
+                    let down = matches!(k, KeyCode::D | KeyCode::F);
+                    self.vim.reset_pending();
                     let last = self.lines.len() - 1;
-                    let row = if k == KeyCode::D { (self.cur.row + half).min(last) } else { self.cur.row.saturating_sub(half) };
-                    self.scroll_row = if k == KeyCode::D { (self.scroll_row + half).min(last) } else { self.scroll_row.saturating_sub(half) };
+                    let row = if down { (self.cur.row + n).min(last) } else { self.cur.row.saturating_sub(n) };
+                    self.scroll_row = if down { (self.scroll_row + n).min(last) } else { self.scroll_row.saturating_sub(n) };
                     self.cur = self.first_nonblank(row);
                 }
                 KeyCode::LeftBracket => {
                     self.vim.reset_pending();
                     self.vim.mode = VimMode::Normal;
                 }
+                KeyCode::A if !self.vim.is_visual() => {
+                    // Select all: the whole file in visual-line mode (then Ctrl+C, d, y, >...).
+                    self.vim.reset_pending();
+                    // (The empty line after the final line break isn't part of the code.)
+                    let mut last = self.lines.len() - 1;
+                    if last > 0 && self.lines[last].is_empty() {
+                        last -= 1;
+                    }
+                    self.vim.mode = VimMode::VisualLine;
+                    self.vim.anchor = Pos::new(0, 0);
+                    self.cur = Pos::new(last, 0);
+                }
+                KeyCode::C | KeyCode::X | KeyCode::V | KeyCode::Insert | KeyCode::Slash | KeyCode::K if self.vim.is_visual() => {
+                    self.vim_visual_shortcut(k, m);
+                }
+                // Ctrl+Shift+7 is Ctrl+/ on layouts where `/` is Shift+7.
+                KeyCode::Key7 if m.shift && self.vim.is_visual() => self.vim_visual_shortcut(k, m),
                 _ => {
                     // Regular editor shortcuts (Ctrl+V paste, Ctrl+/ comment, ...) still work.
                     self.handle_key(k, m);
@@ -663,6 +790,33 @@ impl Editor {
                     self.vim_clamp();
                 }
             }
+            return;
+        }
+        let special = matches!(
+            k,
+            KeyCode::Left
+                | KeyCode::Right
+                | KeyCode::Up
+                | KeyCode::Down
+                | KeyCode::Home
+                | KeyCode::End
+                | KeyCode::Backspace
+                | KeyCode::Enter
+                | KeyCode::KpEnter
+                | KeyCode::Delete
+                | KeyCode::PageUp
+                | KeyCode::PageDown
+                | KeyCode::Tab
+        );
+        if special && let Some(p) = self.vim.pending.take() {
+            // r / f / t / g / a text object wait for a character: a special key isn't one.
+            // `r<Enter>` splits the line, as in vim; anything else cancels.
+            let n = self.vim.pending_count.max(1);
+            self.vim.pending_count = 0;
+            if p == Pending::Replace && matches!(k, KeyCode::Enter | KeyCode::KpEnter) && self.vim.op.is_none() {
+                self.vim_replace_with_newline(n);
+            }
+            self.vim.reset_pending();
             return;
         }
         match k {
@@ -814,6 +968,31 @@ impl Editor {
         }
     }
 
+    /// `r<Enter>` (`3r<Enter>`): the characters are replaced by one line break; the new line
+    /// keeps the indentation.
+    fn vim_replace_with_newline(&mut self, n: usize) {
+        let Pos { row, col } = self.cur;
+        if col + n > self.line_len(row) {
+            return;
+        }
+        self.vim_edit();
+        self.lines[row].drain(col..col + n);
+        let mut rest = self.lines[row].split_off(col);
+        while self.lines[row].last() == Some(&' ') {
+            self.lines[row].pop();
+        }
+        let lead = rest.iter().take_while(|c| **c == ' ').count();
+        rest.drain(..lead);
+        let ind = self.indent_of(row);
+        let mut line = vec![' '; ind];
+        line.extend(rest);
+        self.lines.insert(row + 1, line);
+        self.cur = Pos::new(row + 1, ind);
+        self.end_batch();
+        self.vim_clamp();
+        self.want_col = self.cur.col;
+    }
+
     /// Range (start, exclusive end) of a text object like `iw`, `a(`, `i"`.
     fn text_object(&self, ia: char, c: char) -> Option<(Pos, Pos)> {
         let inner = ia == 'i';
@@ -947,15 +1126,8 @@ impl Editor {
                 for row in s.row..=e.row {
                     let a = if row == s.row { s.col } else { 0 };
                     let b = if row == e.row { e.col } else { self.line_len(row) };
-                    for col in a..b {
-                        let ch = self.lines[row][col];
-                        self.lines[row][col] = match c {
-                            'u' => ch.to_ascii_lowercase(),
-                            'U' => ch.to_ascii_uppercase(),
-                            _ if ch.is_uppercase() => ch.to_ascii_lowercase(),
-                            _ => ch.to_ascii_uppercase(),
-                        };
-                    }
+                    let changed = change_case(&self.lines[row][a..b], c);
+                    self.lines[row].splice(a..b, changed);
                 }
                 self.end_batch();
                 self.cur = s;
@@ -1096,11 +1268,10 @@ impl Editor {
                 if len > 0 {
                     self.vim_edit();
                     let e = (col + n).min(len);
-                    for i in col..e {
-                        let ch = self.lines[row][i];
-                        self.lines[row][i] = if ch.is_uppercase() { ch.to_ascii_lowercase() } else { ch.to_ascii_uppercase() };
-                    }
-                    self.cur.col = e.min(len - 1);
+                    let changed = change_case(&self.lines[row][col..e], '~');
+                    let grown = changed.len() + col;
+                    self.lines[row].splice(col..e, changed);
+                    self.cur.col = grown.min(self.line_len(row) - 1);
                     self.end_batch();
                 }
             }
@@ -1335,5 +1506,112 @@ mod tests {
         let mut e = vim("abc");
         keys(&mut e, "rxl~");
         assert_eq!(e.text(), "xBc\n");
+    }
+
+    fn clip() -> String {
+        match super::super::get_clipboard() {
+            crate::clipboard::Clip::Text(t) => t,
+            _ => String::new(),
+        }
+    }
+
+    #[test]
+    fn ctrl_shortcuts_act_on_the_visual_selection() {
+        let mut e = vim("abc def");
+        keys(&mut e, "wvl<C-c>");
+        assert_eq!(clip(), "de");
+        assert_eq!(e.vim.mode, VimMode::Normal);
+        assert_eq!(e.text(), "abc def\n");
+        keys(&mut e, "vl<C-x>");
+        assert_eq!(clip(), "de");
+        assert_eq!(e.text(), "abc f\n");
+        assert_eq!(e.vim.mode, VimMode::Normal);
+
+        let mut e = vim("one\ntwo\nthree");
+        keys(&mut e, "jV<C-x>");
+        assert_eq!(e.text(), "one\nthree\n");
+        assert_eq!(clip(), "two\n");
+        keys(&mut e, "<C-v>");
+        assert_eq!(e.text(), "one\ntwo\nthree\n", "a cut line pastes back as a line");
+
+        let mut e = vim("a\nb\nc");
+        keys(&mut e, "Vj<C-/>");
+        assert_eq!(e.text(), "// a\n// b\nc\n");
+        assert_eq!(e.vim.mode, VimMode::Normal);
+    }
+
+    #[test]
+    fn ctrl_a_selects_everything() {
+        let mut e = vim("x\ny");
+        keys(&mut e, "j<C-a>");
+        assert_eq!(e.vim.mode, VimMode::VisualLine);
+        keys(&mut e, "<C-c>");
+        assert_eq!(clip(), "x\ny\n");
+        keys(&mut e, "<C-a>d");
+        assert_eq!(e.text(), "\n");
+    }
+
+    #[test]
+    fn mouse_drag_then_cut_takes_just_the_selection() {
+        let mut e = vim("abcdef");
+        // Press on `a`, drag to between `c` and `d` (two frames), release.
+        e.mouse_press(Pos::new(0, 0), 1.0, false);
+        e.vim_sync();
+        for _ in 0..2 {
+            e.cur = Pos::new(0, 3);
+            e.vim_sync();
+        }
+        e.mouse_release();
+        e.vim_sync();
+        assert_eq!(e.vim.mode, VimMode::Visual);
+        assert_eq!((e.vim.anchor, e.cur), (Pos::new(0, 0), Pos::new(0, 2)));
+        keys(&mut e, "<C-x>");
+        assert_eq!(e.text(), "def\n");
+        assert_eq!(clip(), "abc");
+        // Dragging backwards works the same.
+        let mut e = vim("abcdef");
+        e.mouse_press(Pos::new(0, 4), 1.0, false);
+        e.cur = Pos::new(0, 1);
+        e.vim_sync();
+        e.mouse_release();
+        e.vim_sync();
+        keys(&mut e, "<C-x>");
+        assert_eq!(e.text(), "aef\n");
+    }
+
+    #[test]
+    fn special_keys_cancel_pending_find_and_replace() {
+        let mut e = vim("hello");
+        keys(&mut e, "r<BS>r<Down>r<Del>");
+        assert_eq!(e.text(), "hello\n", "not replaced by h / j / x");
+        keys(&mut e, "f<Right>");
+        assert_eq!(e.cur.col, 0, "not a jump to `l`");
+        keys(&mut e, "x");
+        assert_eq!(e.text(), "ello\n", "and the next key is a fresh command");
+        let mut e = vim("    ab cd");
+        keys(&mut e, "fblr<CR>");
+        assert_eq!(e.text(), "    ab\n    cd\n", "r<Enter> splits the line");
+        assert_eq!(e.cur, Pos::new(1, 4));
+        // With real key-downs before each character, r still takes the character.
+        let mut e = vim("abc");
+        e.feed("rxlrY", true);
+        assert_eq!(e.text(), "xYc\n");
+    }
+
+    #[test]
+    fn counted_redo_and_unicode_case() {
+        let mut e = vim("abcd");
+        keys(&mut e, "xxxuuu");
+        assert_eq!(e.text(), "abcd\n");
+        keys(&mut e, "3<C-r>");
+        assert_eq!(e.text(), "d\n");
+        let mut e = vim("éa ñu");
+        keys(&mut e, "~~");
+        assert_eq!(e.text(), "ÉA ñu\n");
+        let mut e = vim("ñandú straße");
+        keys(&mut e, "VU");
+        assert_eq!(e.text(), "ÑANDÚ STRASSE\n");
+        keys(&mut e, "Vu");
+        assert_eq!(e.text(), "ñandú strasse\n");
     }
 }

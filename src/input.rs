@@ -30,9 +30,31 @@ impl FrameInput {
     }
 }
 
-/// On Windows, AltGr is reported as Ctrl+Alt. Treat that as "not a shortcut".
+/// On Windows, AltGr is reported as Ctrl+Alt. Treat that as "not a shortcut". On macOS, Cmd
+/// (reported as the logo key) works as Ctrl; elsewhere the Windows/Super key is the system's
+/// (Win+V is the clipboard history), so it is not a shortcut key for the game.
 pub fn is_ctrl(m: KeyMods) -> bool {
-    (m.ctrl && !m.alt) || m.logo
+    ctrl_for(m, cfg!(target_os = "macos"))
+}
+
+fn ctrl_for(m: KeyMods, mac: bool) -> bool {
+    (m.ctrl && !m.alt) || (mac && m.logo)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn super_key_is_ctrl_only_on_macos() {
+        let logo = KeyMods { logo: true, ..Default::default() };
+        assert!(ctrl_for(logo, true), "Cmd works as Ctrl on macOS");
+        assert!(!ctrl_for(logo, false), "the Windows key is not Ctrl");
+        let ctrl = KeyMods { ctrl: true, ..Default::default() };
+        assert!(ctrl_for(ctrl, false) && ctrl_for(ctrl, true));
+        let altgr = KeyMods { ctrl: true, alt: true, ..Default::default() };
+        assert!(!ctrl_for(altgr, false), "AltGr isn't a shortcut");
+    }
 }
 
 /// Debug aid (LF_KEYLOG=1): write every raw key and character event to the log file, to
