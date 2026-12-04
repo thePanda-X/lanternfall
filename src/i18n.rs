@@ -194,7 +194,9 @@ mod tests {
         assert_eq!(fill("{a} and {b}", &[("a", &1), ("b", &"two")]), "1 and two");
     }
 
-    /// Every `tr("...")`/`trf("...")` string in the code, unescaped.
+    /// Every `tr(...)`/`trf(...)`/`n_(...)` string literal in the code, unescaped. The literal
+    /// may start on a later line than the call (`trf(\n    "...",`) and may be a raw string
+    /// (`r"..."`, `r#"..."#`).
     fn used_strings() -> Vec<String> {
         let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
         let mut files = vec![];
@@ -211,52 +213,70 @@ mod tests {
         }
         let mut out = vec![];
         for f in files {
-            let text = std::fs::read_to_string(&f).unwrap();
-            for marker in ["tr(\"", "trf(\"", "n_(\""] {
+            // rustc reads CRLF in a literal as LF.
+            let text = std::fs::read_to_string(&f).unwrap().replace("\r\n", "\n");
+            for marker in ["tr(", "trf(", "n_("] {
                 let mut rest = text.as_str();
                 while let Some(i) = rest.find(marker) {
-                    // Skip identifiers that merely end in "tr" (e.g. `attr("`).
+                    // Skip identifiers that merely end in "tr" (e.g. `attr(`).
                     let before = rest[..i].chars().last();
-                    let start = i + marker.len();
-                    rest = &rest[start..];
+                    rest = &rest[i + marker.len()..];
                     if before.is_some_and(|c| c.is_alphanumeric() || c == '_') {
                         continue;
                     }
-                    let mut s = String::new();
-                    let mut chars = rest.chars();
-                    let mut consumed = 0;
-                    while let Some(c) = chars.next() {
-                        consumed += c.len_utf8();
-                        match c {
-                            '"' => break,
-                            '\\' => {
-                                let n = chars.next().unwrap();
-                                consumed += n.len_utf8();
-                                match n {
-                                    'n' => s.push('\n'),
-                                    't' => s.push('\t'),
-                                    '\n' => {
-                                        // Line continuation: skip the next line's indentation.
-                                        let skipped: String = chars.clone().take_while(|c| c.is_whitespace()).collect();
-                                        consumed += skipped.len();
-                                        for _ in 0..skipped.chars().count() {
-                                            chars.next();
-                                        }
-                                    }
-                                    other => s.push(other),
-                                }
-                            }
-                            c => s.push(c),
-                        }
+                    let arg = rest.trim_start();
+                    if let Some((lit, len)) = string_literal(arg) {
+                        out.push(lit);
+                        rest = &arg[len..];
                     }
-                    rest = &rest[consumed..];
-                    out.push(s);
                 }
             }
         }
         out.sort();
         out.dedup();
         out
+    }
+
+    /// The string literal at the start of `s` (plain or raw), unescaped, and its length in
+    /// the source. None if `s` doesn't start with one (e.g. `tr(name)`).
+    fn string_literal(s: &str) -> Option<(String, usize)> {
+        if let Some(raw) = s.strip_prefix('r') {
+            let hashes = raw.chars().take_while(|c| *c == '#').count();
+            let body = raw[hashes..].strip_prefix('"')?;
+            let close = format!("\"{}", "#".repeat(hashes));
+            let end = body.find(&close)?;
+            return Some((body[..end].to_string(), 1 + hashes + 1 + end + close.len()));
+        }
+        let body = s.strip_prefix('"')?;
+        let mut out = String::new();
+        let mut chars = body.char_indices().peekable();
+        while let Some((i, c)) = chars.next() {
+            match c {
+                '"' => return Some((out, 1 + i + 1)),
+                '\\' => match chars.next()?.1 {
+                    'n' => out.push('\n'),
+                    't' => out.push('\t'),
+                    'r' => out.push('\r'),
+                    '0' => out.push('\0'),
+                    // Line continuation: skip the newline and the next line's indentation.
+                    '\n' => {
+                        while chars.peek().is_some_and(|(_, c)| c.is_whitespace()) {
+                            chars.next();
+                        }
+                    }
+                    other => out.push(other),
+                },
+                c => out.push(c),
+            }
+        }
+        None
+    }
+
+    #[test]
+    fn finds_strings_split_over_lines_and_raw() {
+        assert_eq!(string_literal("\"a\\\n     b\\n\" rest"), Some(("ab\n".to_string(), 13)));
+        assert_eq!(string_literal("r#\"say \"hi\"\"# x"), Some(("say \"hi\"".to_string(), 13)));
+        assert_eq!(string_literal("name)"), None);
     }
 
     /// Each language translates exactly the interface strings the code uses, keeping every
