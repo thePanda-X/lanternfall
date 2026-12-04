@@ -230,3 +230,9 @@
 "{n} days ago" = "hace {n} días"
 "{n} hours ago" = "hace {n} horas"
 "{n} minutes ago" = "hace {n} minutos"
+
+# --- Code editor: Find (Ctrl+F) and Go to line (Ctrl+G) ---
+"Find: {query}_  {count}   (Enter: next, Shift+Enter: previous, Esc: close)" = "Buscar: {query}_  {count}   (Enter: siguiente, Mayús+Enter: anterior, Esc: cerrar)"
+"Go to line: {line}_   (1 to {n}, Enter to go, Esc to cancel)" = "Ir a la línea: {line}_   (de 1 a {n}, Enter para ir, Esc para cancelar)"
+"no matches" = "sin resultados"
+"{i} of {n}" = "{i} de {n}"

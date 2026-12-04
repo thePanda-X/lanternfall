@@ -271,6 +271,238 @@ pub fn sanitize(s: &str) -> String {
     out
 }
 
+/// Where a position in Rust source is, for [`sanitize_code`].
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum CodeCtx {
+    #[default]
+    Code,
+    LineComment,
+    /// Nesting depth.
+    BlockComment(u32),
+    /// A string literal. `raw`: the number of `#`s of a raw string; `smart`: opened by a
+    /// typographic quote (so a typographic quote closes it too).
+    Str { raw: Option<u8>, smart: bool },
+}
+
+fn is_ident_char(c: Option<char>) -> bool {
+    c.is_some_and(|c| c.is_alphanumeric() || c == '_')
+}
+
+fn is_squote(c: Option<char>) -> bool {
+    matches!(c, Some('\'' | '\u{2018}' | '\u{2019}'))
+}
+
+/// Make pasted or loaded code compile without silently changing what it means.
+///
+/// Typographic characters that web pages and word processors put into code (smart quotes,
+/// arrows, dashes, ellipses, non-breaking spaces) are turned back into ASCII only where they
+/// sit in code: there they can't be anything but a mistake. Inside string and char literals
+/// and comments they are kept, since there they are the text the player wrote. A smart quote
+/// in code opens (and its partner closes) a real string or char literal. Tabs become spaces
+/// (the editor has no tab stops), except inside a string literal, where they become `\t` so
+/// the string keeps its value.
+pub fn sanitize_code(s: &str, ctx: CodeCtx) -> String {
+    scan_code(s, ctx, true).0
+}
+
+/// The context right after `s`, when `s` starts in `ctx`.
+pub fn code_ctx_after(s: &str, ctx: CodeCtx) -> CodeCtx {
+    scan_code(s, ctx, false).1
+}
+
+fn scan_code(s: &str, mut ctx: CodeCtx, emit: bool) -> (String, CodeCtx) {
+    let cs: Vec<char> = s.chars().collect();
+    let mut out = String::with_capacity(if emit { s.len() } else { 0 });
+    let push = |out: &mut String, t: &str| {
+        if emit {
+            out.push_str(t);
+        }
+    };
+    let mut buf = [0u8; 4];
+    let mut i = 0;
+    while i < cs.len() {
+        let c = cs[i];
+        let next = cs.get(i + 1).copied();
+        let lit = c.encode_utf8(&mut buf).to_string();
+        match ctx {
+            CodeCtx::LineComment => {
+                if c == '\n' {
+                    ctx = CodeCtx::Code;
+                }
+                push(&mut out, if c == '\t' { "    " } else { &lit });
+                i += 1;
+            }
+            CodeCtx::BlockComment(depth) => {
+                if c == '/' && next == Some('*') {
+                    ctx = CodeCtx::BlockComment(depth + 1);
+                    push(&mut out, "/*");
+                    i += 2;
+                } else if c == '*' && next == Some('/') {
+                    ctx = if depth <= 1 { CodeCtx::Code } else { CodeCtx::BlockComment(depth - 1) };
+                    push(&mut out, "*/");
+                    i += 2;
+                } else {
+                    push(&mut out, if c == '\t' { "    " } else { &lit });
+                    i += 1;
+                }
+            }
+            CodeCtx::Str { raw: None, smart } => {
+                if c == '\\' {
+                    push(&mut out, "\\");
+                    if let Some(n) = next {
+                        push(&mut out, n.encode_utf8(&mut buf));
+                    }
+                    i += 2;
+                    continue;
+                }
+                if c == '"' || (smart && matches!(c, '\u{201C}' | '\u{201D}')) {
+                    ctx = CodeCtx::Code;
+                    push(&mut out, "\"");
+                } else {
+                    push(&mut out, if c == '\t' { "\\t" } else { &lit });
+                }
+                i += 1;
+            }
+            CodeCtx::Str { raw: Some(h), .. } => {
+                let h = h as usize;
+                if c == '"' && (1..=h).all(|k| cs.get(i + k) == Some(&'#')) {
+                    ctx = CodeCtx::Code;
+                    push(&mut out, "\"");
+                    push(&mut out, &"#".repeat(h));
+                    i += 1 + h;
+                } else {
+                    push(&mut out, if c == '\t' { "    " } else { &lit });
+                    i += 1;
+                }
+            }
+            CodeCtx::Code => {
+                let prev = if i > 0 { Some(cs[i - 1]) } else { None };
+                if c == '/' && next == Some('/') {
+                    ctx = CodeCtx::LineComment;
+                    push(&mut out, "//");
+                    i += 2;
+                } else if c == '/' && next == Some('*') {
+                    ctx = CodeCtx::BlockComment(1);
+                    push(&mut out, "/*");
+                    i += 2;
+                } else if c == '"' || matches!(c, '\u{201C}' | '\u{201D}') {
+                    ctx = CodeCtx::Str { raw: None, smart: c != '"' };
+                    push(&mut out, "\"");
+                    i += 1;
+                } else if is_ident_char(Some(c)) && !is_ident_char(prev) {
+                    // A word; it may be the prefix of a raw string (r"..", r#".."#, br"..").
+                    let r = if c == 'r' { i } else if c == 'b' && next == Some('r') { i + 1 } else { usize::MAX };
+                    if r != usize::MAX {
+                        let hashes = cs[r + 1..].iter().take_while(|c| **c == '#').count();
+                        if hashes < 256 && matches!(cs.get(r + 1 + hashes), Some('"' | '\u{201C}' | '\u{201D}')) {
+                            ctx = CodeCtx::Str { raw: Some(hashes as u8), smart: false };
+                            let head: String = cs[i..=r].iter().collect();
+                            push(&mut out, &head);
+                            push(&mut out, &"#".repeat(hashes));
+                            push(&mut out, "\"");
+                            i = r + 2 + hashes;
+                            continue;
+                        }
+                    }
+                    let mut e = i;
+                    while is_ident_char(cs.get(e).copied()) {
+                        e += 1;
+                    }
+                    let word: String = cs[i..e].iter().collect();
+                    push(&mut out, &word);
+                    i = e;
+                } else if is_squote(Some(c)) {
+                    // Char literal ('a', '\n', '\u{1F600}') or a lifetime ('a).
+                    let close = if next == Some('\\') {
+                        // The escaped character itself (`'\''`) can't close it.
+                        (i + 3..cs.len().min(i + 14)).find(|&j| is_squote(cs.get(j).copied()))
+                    } else if next.is_some_and(|n| n != '\n') && is_squote(cs.get(i + 2).copied()) {
+                        Some(i + 2)
+                    } else {
+                        None
+                    };
+                    match close {
+                        Some(j) => {
+                            push(&mut out, "'");
+                            let inner: String = cs[i + 1..j].iter().map(|c| if *c == '\t' { "\\t".to_string() } else { c.to_string() }).collect();
+                            push(&mut out, &inner);
+                            push(&mut out, "'");
+                            i = j + 1;
+                        }
+                        None => {
+                            push(&mut out, "'");
+                            i += 1;
+                        }
+                    }
+                } else {
+                    let t = match c {
+                        '\u{2014}' => "--",
+                        '\u{2013}' | '\u{2212}' => "-",
+                        '\u{2026}' => "...",
+                        '\u{2192}' => "->",
+                        '\u{21D2}' => "=>",
+                        '\u{00A0}' | '\u{2009}' | '\u{202F}' => " ",
+                        '\t' => "    ",
+                        _ => &lit,
+                    };
+                    push(&mut out, t);
+                    i += 1;
+                }
+            }
+        }
+    }
+    (out, ctx)
+}
+
+#[cfg(test)]
+mod code_sanitize_tests {
+    use super::{CodeCtx, code_ctx_after, sanitize_code};
+
+    fn code(s: &str) -> String {
+        sanitize_code(s, CodeCtx::Code)
+    }
+
+    #[test]
+    fn literals_and_comments_are_left_alone() {
+        let src = "let s = \"it\u{2019}s \u{2014} fine\u{2026} \u{2192} \u{201C}q\u{201D}\"; // don\u{2019}t \u{2014} touch\u{2026}\n";
+        assert_eq!(code(src), src);
+        let src = "/* a \u{2014} /* nested \u{2019} */ still \u{2026} */ let c = '\u{2019}';\n";
+        assert_eq!(code(src), src);
+        let src = "let r = r#\"say \"hi\" \u{2014} \u{2019}\"#; let b = br\"\u{2026}\";\n";
+        assert_eq!(code(src), src);
+        let src = "let e = '\\''; let u = '\\u{2014}'; let l: &'static str = \"\u{2014}\";\n";
+        assert_eq!(code(src), src);
+    }
+
+    #[test]
+    fn typographic_code_from_the_web_is_fixed() {
+        assert_eq!(code("println!(\u{201C}Hello \u{2014} world\u{201D});"), "println!(\"Hello \u{2014} world\");");
+        assert_eq!(code("let c = \u{2018}a\u{2019};"), "let c = 'a';");
+        assert_eq!(code("fn f(x: i32) \u{2192} i32 { x \u{2013} 1 }"), "fn f(x: i32) -> i32 { x - 1 }");
+        assert_eq!(code("for i in 0\u{2026}3 {}\u{00A0}"), "for i in 0...3 {} ");
+        assert_eq!(code("match x { _ \u{21D2} 0 }"), "match x { _ => 0 }");
+        // Lifetimes survive, whatever the quote.
+        assert_eq!(code("fn f<\u{2019}a>(s: &'a str) {}"), "fn f<'a>(s: &'a str) {}");
+    }
+
+    #[test]
+    fn tabs_keep_string_values() {
+        assert_eq!(code("\tlet s = \"a\tb\";"), "    let s = \"a\\tb\";");
+        assert_eq!(code("let t = '\t';"), "let t = '\\t';");
+    }
+
+    #[test]
+    fn context_carries_across_pastes() {
+        let before = "fn main() {\n    let s = \"abc ";
+        let ctx = code_ctx_after(before, CodeCtx::Code);
+        assert_eq!(ctx, CodeCtx::Str { raw: None, smart: false });
+        assert_eq!(sanitize_code("\u{2014} \u{2019}", ctx), "\u{2014} \u{2019}");
+        assert_eq!(code_ctx_after("x // \"", CodeCtx::Code), CodeCtx::LineComment);
+        assert_eq!(code_ctx_after("x // \"\n", CodeCtx::Code), CodeCtx::Code);
+        assert_eq!(code_ctx_after("/* /* */", CodeCtx::Code), CodeCtx::BlockComment(1));
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Rich text: a tiny markdown subset used for lessons, tasks and the codex.
 //   # Heading          -> accent colored heading
@@ -544,7 +776,43 @@ pub fn draw_scrollbar(area: Rect, scroll: f32, content_h: f32) {
 }
 
 /// Normalize mouse wheel deltas across platforms to "notches".
+/// Windows reports 120 per wheel notch, macOS about 10 (touchpads send small pixel deltas),
+/// X11 1. Touchpads send fractions of a notch, so the result is fractional (not rounded up to
+/// a whole notch, which made touchpad scrolling far too fast).
 pub fn wheel_notches() -> f32 {
-    let w = mouse_wheel().1;
-    if w == 0.0 { 0.0 } else { w.signum() * (w.abs() / 120.0).max(1.0).min(5.0) }
+    notches(mouse_wheel().1)
+}
+
+/// Horizontal wheel / touchpad swipe in notches; positive scrolls the view to the right.
+pub fn wheel_notches_x() -> f32 {
+    // Windows reports a tilt to the right as positive; X11 (button 6) and macOS the opposite.
+    let n = notches(mouse_wheel().0);
+    if cfg!(target_os = "windows") { n } else { -n }
+}
+
+fn per_notch() -> f32 {
+    if cfg!(target_os = "windows") {
+        120.0
+    } else if cfg!(target_os = "macos") {
+        10.0
+    } else {
+        1.0
+    }
+}
+
+fn notches(w: f32) -> f32 {
+    (w / per_notch()).clamp(-5.0, 5.0)
+}
+
+#[cfg(test)]
+mod wheel_tests {
+    use super::{notches, per_notch};
+
+    #[test]
+    fn touchpad_deltas_stay_fractional() {
+        assert_eq!(notches(per_notch() * 0.25), 0.25, "a small touchpad delta is not a whole notch");
+        assert_eq!(notches(-per_notch()), -1.0);
+        assert_eq!(notches(per_notch() * 40.0), 5.0, "capped");
+        assert_eq!(notches(0.0), 0.0);
+    }
 }

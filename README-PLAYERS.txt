@@ -127,7 +127,7 @@ CONTROLS (the basics)
 ---------------------
   Exploring:  WASD / arrows move, E / Space talk, C codex, Esc pause menu
   Coding:     Ctrl+Enter or F5 run, F1 hint, F2 editor settings (vim mode!),
-              Esc back
+              Ctrl+F find (Enter / F3 next), Ctrl+G go to line, Esc back
 
 New editor tools unlock as you play; each one tells you its keys when you get
 it, and you can review them in the F2 settings panel.

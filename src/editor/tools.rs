@@ -9,7 +9,8 @@
 //! - The Lighthouse theme (an alternate warm color scheme)
 
 use crate::i18n::{tr, trf};
-use super::{EditKind, Editor, Pos, is_ident};
+use super::{EditKind, Editor, FindBar, Pos, fold, is_ident};
+use crate::input::{Ev, is_ctrl};
 use crate::highlight::{Tok, highlight_line};
 use crate::ui::{self, CODE_FONT, pal};
 use macroquad::prelude::*;
@@ -110,14 +111,27 @@ impl Editor {
         self.lines[row].iter().collect()
     }
 
-    /// Items declared in the file (fns, types, traits, impls, modules, consts).
+    /// Items declared in the file (fns, types, traits, impls, modules, consts). Cached per
+    /// text version: signature hints ask for them every frame.
     pub fn symbols(&self) -> Vec<Symbol> {
+        if let Some((seq, syms)) = &*self.symbol_cache.borrow()
+            && *seq == self.edit_seq
+        {
+            return syms.clone();
+        }
+        let syms = self.parse_symbols();
+        *self.symbol_cache.borrow_mut() = Some((self.edit_seq, syms.clone()));
+        syms
+    }
+
+    fn parse_symbols(&self) -> Vec<Symbol> {
         let mut out = vec![];
         let mut in_block = false;
         for row in 0..self.lines.len() {
             let spans = highlight_line(&self.lines[row], &mut in_block);
             let line = self.line_str(row);
-            let indent = line.len() - line.trim_start().len();
+            // In chars (span columns are char indices), not bytes.
+            let indent = line.chars().take_while(|c| c.is_whitespace()).count();
             let mut rest = line.trim_start();
             if rest.starts_with("//") || spans.first().is_some_and(|s| s.2 == Tok::Comment && s.0 <= indent) {
                 continue;
@@ -132,15 +146,19 @@ impl Editor {
                 if kind == "impl" && !(after.starts_with(' ') || after.starts_with('<')) {
                     continue;
                 }
+                let after = after.trim_start();
                 let name = if kind == "impl" {
                     after.trim().trim_end_matches('{').trim().to_string()
                 } else {
-                    ident_at(after.trim_start())
+                    ident_at(after)
                 };
                 if name.is_empty() {
                     continue;
                 }
-                let col = line.find(&name).unwrap_or(indent);
+                // The name starts where `after` (a suffix of `line`) starts; as a column in
+                // chars. Searching the line for the name would hit `fn n` on the `n` of `fn`.
+                let byte = line.len() - after.len();
+                let col = line[..byte].chars().count();
                 let sig = line.trim().trim_end_matches('{').trim().to_string();
                 out.push(Symbol { kind, name, row, col, sig });
                 break;
@@ -174,7 +192,8 @@ impl Editor {
                     if ok {
                         return Some(Pos::new(row, line[..at].chars().count()));
                     }
-                    start = i + 1;
+                    // Step over the matched character (whole, it may be multi-byte: `índice`).
+                    start = i + line[i..].chars().next().map_or(1, char::len_utf8);
                 }
             }
             // Stop at the start of the enclosing function.
@@ -209,7 +228,7 @@ impl Editor {
     pub(super) fn goto_definition_at(&mut self, p: Pos) {
         let Some(word) = self.word_at_pos(p) else { return };
         match self.find_definition(&word, p.row) {
-            Some(target) if target.row != p.row || p.col < target.col || p.col > target.col + word.len() => {
+            Some(target) if target.row != p.row || p.col < target.col || p.col > target.col + word.chars().count() => {
                 self.jump_stack.push(self.cur);
                 self.cur = target;
                 self.anchor = None;
@@ -245,8 +264,7 @@ impl Editor {
     }
 
     /// Returns true if the picker consumed the event.
-    pub(super) fn picker_event(&mut self, ev: crate::input::Ev) -> bool {
-        use crate::input::Ev;
+    pub(super) fn picker_event(&mut self, ev: Ev) -> bool {
         let Some(p) = self.picker.as_mut() else { return false };
         match ev {
             Ev::Char(c) => {
@@ -312,6 +330,185 @@ impl Editor {
         }
     }
 
+    // ----- find (Ctrl+F) and go to line (Ctrl+G) --------------------------------
+
+    pub(super) fn open_find(&mut self, goto_line: bool) {
+        self.completion = None;
+        let origin = self.selection().map_or(self.cur, |(a, _)| a);
+        let query = match (goto_line, self.selected_text()) {
+            (true, _) => String::new(),
+            (false, Some(sel)) if !sel.contains('\n') => sel,
+            (false, _) => self.last_find.clone(),
+        };
+        let has_query = !query.is_empty();
+        self.find = Some(FindBar { goto_line, query, origin, matches: vec![] });
+        if !goto_line && has_query {
+            self.find_incremental();
+        }
+    }
+
+    /// Case-insensitive, non-overlapping matches of `q` in the whole text.
+    pub(super) fn find_all(&self, q: &str) -> Vec<Pos> {
+        let q: Vec<char> = q.chars().map(fold).collect();
+        let mut out = vec![];
+        if q.is_empty() {
+            return out;
+        }
+        for (r, line) in self.lines.iter().enumerate() {
+            let mut c = 0;
+            while c + q.len() <= line.len() {
+                if line[c..c + q.len()].iter().zip(&q).all(|(a, b)| fold(*a) == *b) {
+                    out.push(Pos::new(r, c));
+                    c += q.len();
+                } else {
+                    c += 1;
+                }
+            }
+        }
+        out
+    }
+
+    fn select_match(&mut self, m: Pos, len: usize) {
+        self.anchor = Some(m);
+        self.cur = Pos::new(m.row, m.col + len);
+        self.want_col = self.cur.col;
+        self.blink_reset = super::now();
+    }
+
+    /// The query changed: select the first match at or after where the search started.
+    fn find_incremental(&mut self) {
+        let Some(fb) = self.find.as_ref() else { return };
+        let (query, origin) = (fb.query.clone(), fb.origin);
+        let matches = self.find_all(&query);
+        self.last_find = query.clone();
+        let len = query.chars().count();
+        match matches.iter().find(|m| **m >= origin).or(matches.first()) {
+            Some(&m) => self.select_match(m, len),
+            None => {
+                self.anchor = None;
+                self.cur = self.clamp(origin);
+            }
+        }
+        if let Some(fb) = self.find.as_mut() {
+            fb.matches = matches;
+        }
+    }
+
+    /// Enter / F3: the next match (wrapping around); Shift: the previous one.
+    pub(super) fn find_next(&mut self, forward: bool) {
+        let query = self.find.as_ref().map_or(self.last_find.clone(), |f| f.query.clone());
+        let matches = self.find_all(&query);
+        let len = query.chars().count();
+        let here = self.selection().map_or(self.cur, |(a, _)| a);
+        let on_match = self.selection().is_some();
+        let next = if forward {
+            matches.iter().find(|m| if on_match { **m > here } else { **m >= here }).or(matches.first())
+        } else {
+            matches.iter().rev().find(|m| **m < here).or(matches.last())
+        };
+        match next {
+            Some(&m) => self.select_match(m, len),
+            None if !query.is_empty() => self.set_status(trf("Pattern not found: {pattern}", &[("pattern", &query)])),
+            None => {}
+        }
+        if let Some(fb) = self.find.as_mut() {
+            fb.matches = matches;
+        }
+    }
+
+    /// Returns true if the Find / Go to line bar consumed the event (it takes every key
+    /// while open). F3 also works with the bar closed.
+    pub(super) fn find_event(&mut self, ev: Ev) -> bool {
+        let Some(fb) = self.find.as_mut() else {
+            if let Ev::Key(KeyCode::F3, m) = ev
+                && !self.features.vim
+                && !self.last_find.is_empty()
+            {
+                self.find_next(!m.shift);
+                return true;
+            }
+            return false;
+        };
+        let goto = fb.goto_line;
+        match ev {
+            Ev::Char(c) => {
+                if !goto {
+                    fb.query.push(c);
+                    self.find_incremental();
+                } else if c.is_ascii_digit() && fb.query.len() < 7 {
+                    fb.query.push(c);
+                }
+            }
+            Ev::Key(KeyCode::Backspace, _) => {
+                fb.query.pop();
+                if !goto {
+                    self.find_incremental();
+                }
+            }
+            Ev::Key(KeyCode::Escape, _) => self.find = None,
+            Ev::Key(KeyCode::Enter | KeyCode::KpEnter, m) => {
+                if goto {
+                    if let Ok(n) = fb.query.parse::<usize>() {
+                        let row = n.saturating_sub(1).min(self.lines.len() - 1);
+                        self.jump_stack.push(self.cur);
+                        self.anchor = None;
+                        self.cur = Pos::new(row, self.indent_of(row));
+                        self.want_col = self.cur.col;
+                        self.scroll_row = row.saturating_sub(self.vis_rows / 3);
+                    }
+                    self.find = None;
+                } else {
+                    self.find_next(!m.shift);
+                }
+            }
+            Ev::Key(KeyCode::F3, m) if !goto => self.find_next(!m.shift),
+            Ev::Key(KeyCode::F, m) if is_ctrl(m) => {
+                if goto {
+                    fb.goto_line = false;
+                    fb.query = self.last_find.clone();
+                    self.find_incremental();
+                }
+            }
+            Ev::Key(KeyCode::G, m) if is_ctrl(m) => {
+                fb.goto_line = true;
+                fb.query.clear();
+                fb.matches.clear();
+            }
+            Ev::Key(KeyCode::V, m) if is_ctrl(m) => {
+                if let crate::clipboard::Clip::Text(t) = super::get_clipboard() {
+                    let line = t.lines().next().unwrap_or("").to_string();
+                    if goto {
+                        fb.query.extend(line.chars().filter(char::is_ascii_digit).take(7));
+                    } else {
+                        fb.query.push_str(&line);
+                        self.find_incremental();
+                    }
+                }
+            }
+            _ => {}
+        }
+        true
+    }
+
+    /// The bar's text for the status line.
+    pub(super) fn find_bar_text(&self) -> Option<String> {
+        let fb = self.find.as_ref()?;
+        if fb.goto_line {
+            let n = self.lines.len();
+            return Some(trf("Go to line: {line}_   (1 to {n}, Enter to go, Esc to cancel)", &[("line", &fb.query), ("n", &n)]));
+        }
+        let count = if fb.query.is_empty() {
+            String::new()
+        } else if fb.matches.is_empty() {
+            tr("no matches").to_string()
+        } else {
+            let here = self.selection().map_or(self.cur, |(a, _)| a);
+            let i = fb.matches.iter().position(|m| *m == here).map_or(0, |i| i + 1);
+            trf("{i} of {n}", &[("i", &i), ("n", &fb.matches.len())])
+        };
+        Some(trf("Find: {query}_  {count}   (Enter: next, Shift+Enter: previous, Esc: close)", &[("query", &fb.query), ("count", &count)]))
+    }
+
     // ----- rename (Ctrl+Shift+R) ------------------------------------------------
 
     pub(super) fn start_rename(&mut self) {
@@ -324,8 +521,7 @@ impl Editor {
     }
 
     /// Returns true if the rename prompt consumed the event.
-    pub(super) fn rename_event(&mut self, ev: crate::input::Ev) -> bool {
-        use crate::input::Ev;
+    pub(super) fn rename_event(&mut self, ev: Ev) -> bool {
         let Some((_, new)) = self.rename.as_mut() else { return false };
         match ev {
             Ev::Char(c) if is_ident(c) => new.push(c),
@@ -460,11 +656,6 @@ impl Editor {
             ui::text_at(&s, tx, y + 3.0, CODE_FONT, c);
             tx += s.chars().count() as f32 * cw;
         }
-        if arg < params.len() {
-            if let Some(p) = params.get(arg) {
-                let _ = p;
-            }
-        }
     }
 }
 
@@ -491,6 +682,38 @@ mod tests {
         assert_eq!(e.find_definition("x", 10), Some(Pos::new(9, 8)));
         assert_eq!(e.find_definition("by", 3), Some(Pos::new(2, 25)));
         assert_eq!(e.find_definition("nothing", 10), None);
+    }
+
+    #[test]
+    fn definitions_with_non_ascii_names_dont_crash() {
+        let e = ed("fn main() {\n    let índice = 1;\n    let x = índice + 1;\n    for ñ in 0..3 {}\n}\n");
+        assert_eq!(e.find_definition("índice", 2), Some(Pos::new(1, 8)));
+        // `índice:` would also be scanned for (fn params); a miss must step over `í` whole.
+        // (`índice::X` matches the `índice:` pattern but is rejected).
+        let e = ed("fn f(índice: u32, b: u32) {\n    let a = índice::X;\n}\n");
+        assert_eq!(e.find_definition("índice", 1), Some(Pos::new(0, 5)));
+        assert_eq!(e.find_definition("b", 1), Some(Pos::new(0, 18)));
+    }
+
+    #[test]
+    fn symbol_columns_point_at_the_name() {
+        let e = ed("fn n() {}\nmod m {}\npub struct Café;\n  fn ñu() {}\nimpl Café {\n}\n");
+        let cols: Vec<(String, usize)> = e.symbols().into_iter().map(|s| (s.name, s.col)).collect();
+        assert_eq!(cols, [("n".into(), 3), ("m".into(), 4), ("Café".into(), 11), ("ñu".into(), 5), ("Café".into(), 5)]);
+        let mut e = ed("/// é\nfn n() {}\nfn main() { n(); }\n");
+        e.cur = Pos::new(2, 12);
+        e.goto_definition_at(e.cur);
+        assert_eq!(e.cur, Pos::new(1, 3));
+    }
+
+    #[test]
+    fn symbols_are_cached_per_edit() {
+        let mut e = ed("fn a() {}\n");
+        assert_eq!(e.symbols().len(), 1);
+        e.cur = Pos::new(1, 0);
+        e.insert_str("fn b() {}");
+        e.edit_seq += 1;
+        assert_eq!(e.symbols().len(), 2, "a new edit_seq re-parses");
     }
 
     #[test]
