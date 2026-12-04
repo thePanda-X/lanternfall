@@ -3,7 +3,7 @@ title = "O livro-registro da Guilda"
 intro = [
   { say = "Então você é quem desembaraçou os alfinetes do Tam e acalmou o barômetro da Juno. Boas-vindas à Sede da Guilda." },
   { say = "Toda carta que desenhamos entra no livro-registro: nome, agrimensor, revisão. Aprendizes recebem cópias. Cópias velhas são conferidas com as novas." },
-  { say = "Mas o programa do registro não consegue copiar uma carta, comparar duas, nem sequer imprimir uma. Desde a Estática, esqueceu tudo, menos como reclamar." },
+  { say = "Mas o programa do registro não consegue copiar uma carta, comparar duas, nem sequer imprimir uma. Esqueceu tudo, menos como reclamar. Desconfio que tem Estática nas engrenagens." },
   { say = "Copiar, comparar, imprimir... O Rust não faz nada disso com uma struct a menos que você peça. Por sorte, pedir custa uma linha." },
 ]
 outro = [
@@ -197,9 +197,9 @@ tests = '''
 '''
 
 hints = [
-  '''O compilador está incomodado com `.clone()`, `!=` e `{:?}`. Uma linha acima de `struct Chart` resolve os três: `#[derive(Debug, Clone, PartialEq)]`.''',
-  '''`new`: `Self { name: name.to_string(), surveyor: surveyor.to_string(), revision: 1 }`. `revise`: `self.revision += 1;`.''',
-  '''`copy_for`: `Chart { surveyor: apprentice.to_string(), ..self.clone() }`. `is_newer_than`: `self.name == other.name && self.revision > other.revision`.''',
+  '''Leia os erros em `main`: no method named `clone` (E0599), `!=` não pode ser aplicado a `Chart` (E0369), e `Chart` não implementa `Debug` (E0277). Três erros, uma causa só: Rust não copia, compara nem imprime um struct se você não pedir.''',
+  '''Uma linha `#[derive(...)]` acima de `struct Chart` pede as três coisas: `Debug`, `Clone`, `PartialEq`. Para `copy_for`, a sintaxe de atualização de struct (`..algo`) preenche todos os campos que você não nomear.''',
+  '''`#[derive(Debug, Clone, PartialEq)]`. `new`: `Self { name: name.to_string(), surveyor: surveyor.to_string(), revision: 1 }`. `revise`: `self.revision += 1;`. `copy_for`: `Chart { surveyor: apprentice.to_string(), ..self.clone() }`. `is_newer_than`: `self.name == other.name && self.revision > other.revision`.''',
 ]
 
 solution = '''

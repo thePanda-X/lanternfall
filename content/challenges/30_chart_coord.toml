@@ -5,12 +5,12 @@ mode = "test"
 
 intro = [
   { who = "Apprentice Tam", say = "Are you the Keeper? Oh good. Oh no. Don't look at the charts. Please don't look at the charts." },
-  { who = "Apprentice Tam", say = "I write every pin as two numbers. Since the Static came, half of them are backwards! Is (5, 2) five east, or five north? NOBODY KNOWS." },
+  { who = "Apprentice Tam", say = "I write every pin as two numbers. And the Static flipped half of them backwards! Is (5, 2) five east, or five north? NOBODY KNOWS." },
   { who = "Ferrous", say = "Two bare numbers in a tuple, and nothing to say which is which. What you need is a struct: data with named fields." },
 ]
 outro = [
   { who = "Apprentice Tam", say = "`x` is east, `y` is north, and it SAYS so, right there in the code. I'm never using a bare tuple for a pin again." },
-  { who = "Apprentice Tam", say = "Surveyor Juno is up on the compass hill. I'll lower the east bridge so you can reach her." },
+  { who = "Apprentice Tam", say = "Listen, that creak! The east bridge just snapped its planks back together. Surveyor Juno is up on the compass hill, go say hello." },
 ]
 
 lesson = '''
@@ -166,9 +166,9 @@ tests = '''
 '''
 
 hints = [
-  '''`pin` is one line: `Coord { x, y }`. For `from_tam`, destructure the tuple first: `let (y, x) = pin;` and then build the `Coord` the same way.''',
-  '''Inside a method, reach the fields through `self` and `other`: `self.x - other.x`. Integers have an `.abs()` method for the absolute value.''',
-  '''`shift` changes the coord in place and returns nothing: `self.x += dx;` and the same for `y`.''',
+  '''Every function is still `todo!()`, so each test panics with `not yet implemented`. The failing test's name tells you which function it checks. Start with `pin`: all it has to do is build a `Coord`.''',
+  '''Field init shorthand: when a variable has the same name as a field, you can write just the name. For `from_tam`, destructure the tuple first; mind which number comes first. In the methods, reach the fields through `self` and `other`. Integers have an `.abs()` method.''',
+  '''`pin`: `Coord { x, y }`. `from_tam`: `let (y, x) = pin; Coord { x, y }`. `distance_to`: `(self.x - other.x).abs() + (self.y - other.y).abs()`. `shift`: `self.x += dx; self.y += dy;`.''',
 ]
 
 solution = '''

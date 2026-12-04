@@ -114,9 +114,9 @@ tests = '''
 '''
 
 hints = [
-  '''Para `total_flashes`: `for hour in 1..=hours { ... }` y, dentro, `total += if hour % 2 == 0 { hour } else { 1 };`''',
-  '''Para `first_dark_hour`: guarda `let mut fuel = fuel;` (el sombreado crea una copia mutable) y `let mut hour = 1;`. Repite mientras quede combustible suficiente para la hora actual.''',
-  '''`while fuel >= hour { fuel -= hour; hour += 1; }` y luego devuelve `hour`.''',
+  '''Las comprobaciones que fallan dicen qué función falla: `four_hours` falla porque `total_flashes` aún no suma nada, y las de `first_dark_hour` se paran en `todo!()`. Sigue antes a mano los ejemplos de la tarea: 4 horas = 1 + 2 + 1 + 4.''',
+  '''`total_flashes` es un `for` sobre el rango inclusivo `1..=hours`; `%` distingue las horas pares de las impares, y una expresión `if` puede elegir qué sumar. `first_dark_hour` no sabe cuánto va a durar, así que es un bucle `while`. Sombrea `fuel` con una copia `let mut` para poder restarle.''',
+  '''`for hour in 1..=hours { total += if hour % 2 == 0 { hour } else { 1 }; }`. Y `let mut fuel = fuel; let mut hour = 1; while fuel >= hour { fuel -= hour; hour += 1; } hour`''',
 ]
 
 solution = '''

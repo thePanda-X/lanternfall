@@ -10,7 +10,7 @@ intro = [
 ]
 outro = [
   { who = "Cartographer Vela", say = "No copies at all. Just pointers into the original. Elegant!" },
-  { who = "Cartographer Vela", say = "The courthouse bridge is lowering now. The Warden will see you. Good luck, Keeper." },
+  { who = "Cartographer Vela", say = "Hear that creaking? The courthouse bridge is settling into place. The Warden will see you. Good luck, Keeper." },
 ]
 
 lesson = '''
@@ -108,9 +108,9 @@ tests = '''
 '''
 
 hints = [
-  '''Start with `match address.find(':') { Some(i) => ..., None => ... }`.''',
-  '''Before the colon: `&address[..i]`. After the colon: `&address[i + 1..]` (skip the colon itself).''',
-  '''With no colon, `island_name` returns `address` itself, and `berth` returns `""`.''',
+  '''Both functions stop at `todo!()`. The inputs to watch are the ones without a colon (`Wreck Shore`), and the `result_points_into_the_original` check: return a slice of `address` itself, not a new `String`.''',
+  '''`address.find(':')` returns an `Option<usize>`: the byte index of the first colon, or `None`. A range slice like `&address[..i]` borrows part of the input without copying it.''',
+  '''`island_name`: `match address.find(':') { Some(i) => &address[..i], None => address }`. `berth`: the same `match`, with `&address[i + 1..]` (skipping the colon itself) and `""` for `None`.''',
 ]
 
 solution = '''

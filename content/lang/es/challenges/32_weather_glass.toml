@@ -7,7 +7,7 @@ intro = [
 ]
 outro = [
   { say = "\"Niebla, 800 m de visibilidad. Medición: sí.\" Ay, cómo echaba de menos esa vocecita." },
-  { say = "Voy a subir el puente del norte que lleva a la Sede del Gremio. La Maestra Orla ha estado preguntando por ti." },
+  { say = "Y mira, el puente del norte que lleva a la Sede del Gremio vuelve a tener tablones. La Maestra Orla ha estado preguntando por ti." },
   { say = "Un enum cuyas variantes llevan datos... Acuérdate de este. La Red de Linternas habla exactamente con esta forma." },
 ]
 
@@ -188,9 +188,9 @@ tests = '''
 '''
 
 hints = [
-  '''Las guardas no cuentan para la exhaustividad: al compilador le preocupan la niebla espesa y la lluvia fuerte. Añade un último brazo `_ => false,` a `can_survey`.''',
-  '''Para `forecast`, un único `match` con un brazo por caso, y cada uno produce un `String`: `Weather::Fog { visibility } => format!("niebla, {visibility} m de visibilidad"),`. Usa `"despejado".to_string()` para el brazo del cielo despejado.''',
-  '''Pon primero la tormenta con rayos: `Weather::Storm { wind, lightning: true } => format!("tormenta, viento {wind}, ¡rayos!"),` y luego `Weather::Storm { wind, .. } => ...`. Para `storm_wind`: `if let Weather::Storm { wind, .. } = w { *wind } else { 0 }`.''',
+  '''`can_survey` no compila: E0004, non-exhaustive patterns, con la niebla y la lluvia sin cubrir. Los brazos con guarda solo cubren *parte* de la niebla y *parte* de la lluvia, y el compilador nunca cuenta las guardas al comprobar que se cubren todos los casos.''',
+  '''Un último brazo comodín (`_ =>`) cubre lo que dejen pasar las guardas. Para `forecast`, un `match` con un `format!` por brazo. Los brazos se prueban de arriba abajo, así que pon la tormenta con `lightning: true` antes que las demás tormentas. `storm_wind` es trabajo para `if let`.''',
+  '''`can_survey`: añade `_ => false,` al final. `forecast`: `match w { Weather::Clear => "despejado".to_string(), Weather::Fog { visibility } => format!("niebla, {visibility} m de visibilidad"), Weather::Rain(mm) => format!("lluvia, {mm} mm"), Weather::Storm { wind, lightning: true } => format!("tormenta, viento {wind}, ¡rayos!"), Weather::Storm { wind, .. } => format!("tormenta, viento {wind}") }`. `storm_wind`: `if let Weather::Storm { wind, .. } = w { *wind } else { 0 }`.''',
 ]
 
 solution = '''

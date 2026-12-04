@@ -3,7 +3,7 @@ title = "El registro del Gremio"
 intro = [
   { say = "Así que tú eres quien desenredó las chinchetas de Tam y calmó el barómetro de Juno. Te doy la bienvenida a la Sede del Gremio, Vigía." },
   { say = "Cada carta que dibujamos se anota en el registro: su nombre, su agrimensor, su revisión. Los aprendices reciben copias. Las copias viejas se cotejan con las nuevas." },
-  { say = "Pero el programa del registro no sabe copiar una carta, ni comparar dos, ni siquiera imprimir una. Desde la Estática, lo ha olvidado todo menos quejarse." },
+  { say = "Pero el programa del registro no sabe copiar una carta, ni comparar dos, ni siquiera imprimir una. Lo ha olvidado todo menos quejarse. Sospecho que tiene Estática en los engranajes." },
   { say = "Copiar, comparar, imprimir... Rust no hace nada de eso con un struct a menos que se lo pidas. Por suerte, pedirlo cuesta una línea." },
 ]
 outro = [
@@ -197,9 +197,9 @@ tests = '''
 '''
 
 hints = [
-  '''El compilador se queja de `.clone()`, `!=` y `{:?}`. Una línea encima de `struct Chart` arregla las tres cosas: `#[derive(Debug, Clone, PartialEq)]`.''',
-  '''`new`: `Self { name: name.to_string(), surveyor: surveyor.to_string(), revision: 1 }`. `revise`: `self.revision += 1;`.''',
-  '''`copy_for`: `Chart { surveyor: apprentice.to_string(), ..self.clone() }`. `is_newer_than`: `self.name == other.name && self.revision > other.revision`.''',
+  '''Lee los errores de `main`: no method named `clone` (E0599), no se puede aplicar `!=` a `Chart` (E0369), y `Chart` no implementa `Debug` (E0277). Tres errores, una sola causa: Rust no copia, compara ni imprime un struct si no se lo pides.''',
+  '''Una línea `#[derive(...)]` encima de `struct Chart` pide las tres cosas: `Debug`, `Clone`, `PartialEq`. Para `copy_for`, la sintaxis de actualización de structs (`..algo`) rellena todos los campos que no nombres tú.''',
+  '''`#[derive(Debug, Clone, PartialEq)]`. `new`: `Self { name: name.to_string(), surveyor: surveyor.to_string(), revision: 1 }`. `revise`: `self.revision += 1;`. `copy_for`: `Chart { surveyor: apprentice.to_string(), ..self.clone() }`. `is_newer_than`: `self.name == other.name && self.revision > other.revision`.''',
 ]
 
 solution = '''

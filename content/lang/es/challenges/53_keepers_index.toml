@@ -2,7 +2,7 @@ title = "El índice de los Vigías"
 
 intro = [
   { say = "Te has ganado el acceso a la sección reservada. Estas son las bitácoras de los propios Vigías: cada Vigía, cada isla, cada año de guardia." },
-  { say = "Mi motor de índices las ordena y las criba, pero recibe sus instrucciones como reglitas: «ordena por esto», «quédate solo con aquello». La Estática revolvió las reglas." },
+  { say = "Mi motor de índices las ordena y las criba, pero recibe sus instrucciones como reglitas: «ordena por esto», «quédate solo con aquello». La noche que llegó la Estática, todas las fichas de reglas del cajón se quedaron en blanco." },
   { say = "Reglitas que te pasas como valores: ¡closures! Las lambdas de Rust. Lo propio de Rust es cómo *capturan* las variables de alrededor: tomándolas prestadas, o quedándose con su propiedad con `move`." },
 ]
 outro = [
@@ -43,6 +43,15 @@ fn at_least(min: u32)
 ```
 
 Cada closure tiene su propio tipo sin nombre, así que escribimos `impl Fn(u32) -> bool`: «algún tipo al que puedes llamar con un `u32` y que devuelve un `bool`». La misma sintaxis vale para parámetros: `fn apply(rule: impl Fn(u32) -> bool)`.
+
+# `Fn`, `FnMut`, `FnOnce`
+Lo que una closure hace con lo que captura decide cuál de tres traits implementa, y por tanto dónde puedes pasarla:
+
+- `Fn`: solo **lee** lo que captura. Se puede llamar cuantas veces quieras. Nuestras reglas son `Fn`.
+- `FnMut`: **cambia** lo que captura (sube un contador, mete cosas en un `Vec`). Se puede llamar muchas veces, pero necesita acceso `&mut`, así que la guardas en un `let mut`.
+- `FnOnce`: **consume** algo que capturó (lo mueve fuera, lo suelta), así que solo se puede llamar una vez.
+
+Toda `Fn` es también `FnMut`, y toda closure es como mínimo `FnOnce`. Así que un parámetro `impl FnOnce()` acepta cualquier closure, e `impl Fn()` es lo más estricto que puedes pedir. `move` trata de *cómo* captura una closure (por valor), no de qué trait recibe: una closure `move` que solo lee sigue siendo `Fn`. Volverás a ver `FnOnce` en la Colmena: `thread::spawn` ejecuta su closure exactamente una vez.
 
 # Ordenar y elegir por clave
 ```rust
@@ -243,9 +252,9 @@ tests = '''
 '''
 
 hints = [
-  '''El `help:` del compilador lo dice: la closure toma prestado `min_pages`, pero `min_pages` muere cuando `at_least` termina. Escribe `move |log| log.pages >= min_pages` para que la closure se quede con su propia copia.''',
-  '''`count_where`: `logs.iter().filter(|l| rule(l)).count()`. `sort_by_year`: `logs.sort_by_key(|l| l.year);` (es estable). `longest_log`: `logs.iter().max_by_key(|l| (l.pages, l.year))`.''',
-  '''Agrupar: `let mut map = HashMap::new(); for l in logs { map.entry(l.island.clone()).or_default().push(l.keeper.clone()); } map`. La firma de la función le dice a `or_default` que los valores son `Vec<String>`.''',
+  '''Lee el error E0373: la closure puede vivir más que `at_least`, pero toma prestado `min_pages`, que se suelta cuando `at_least` termina. La regla que devuelves apuntaría a una variable que ya no existe.''',
+  '''Pon `move` delante de la closure para que tenga su propia copia de `min_pages`. Para lo demás: `filter` + `count` (llama a `rule` como a una función), `sort_by_key` (es estable), `max_by_key` con una tupla como clave para desempatar y `entry(...).or_default()` para agrupar.''',
+  '''`move |log| log.pages >= min_pages`. `count_where`: `logs.iter().filter(|l| rule(l)).count()`. `sort_by_year`: `logs.sort_by_key(|l| l.year);`. `longest_log`: `logs.iter().max_by_key(|l| (l.pages, l.year))`. `keepers_by_island`: `let mut map: HashMap<String, Vec<String>> = HashMap::new(); for l in logs { map.entry(l.island.clone()).or_default().push(l.keeper.clone()); } map`.''',
 ]
 
 solution = '''

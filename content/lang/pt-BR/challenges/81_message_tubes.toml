@@ -2,12 +2,12 @@ title = "Os Tubos de Mensagens"
 
 intro = [
   { say = "Então foi você, Vigia, quem acordou a Nove. Eu sou Cogsworth. Eu não colho néctar. Eu colho *relatórios*." },
-  { say = "Cada operária manda seus relatórios pelos tubos de latão até a minha câmara. Desde que a Estática chegou, os tubos entopem, ou silenciam, ou ficam esperando para sempre." },
+  { say = "Cada operária manda seus relatórios pelos tubos de latão até a minha câmara. Ultimamente os tubos entopem, ou silenciam, ou ficam esperando para sempre um relatório que nunca chega." },
   { say = "Tubos que levam mensagens de muitas operárias até uma rainha... O Rust tem exatamente isso na biblioteca padrão: canais!" },
 ]
 outro = [
   { say = "Cada relatório, de cada operária, e o tubo se fecha direitinho quando a última operária termina. Esplêndido." },
-  { say = "Vou abrir a ponte leste. A Apicultora Hazel tem um problema com o pote de mel que tubo nenhum resolve." },
+  { say = "Operárias, ergam a ponte leste até o apiário. A Apicultora Hazel tem um problema com o pote de mel que tubo nenhum resolve." },
   { say = "Viu só? Depois que você faz `send` de um valor, ele pertence ao receptor. Quem enviou não pode nem espiar. Duas threads nunca mexem na mesma mensagem." },
 ]
 
@@ -56,9 +56,11 @@ Mensagens de um mesmo remetente chegam na ordem em que foram enviadas. Mensagens
 
 task = '''
 - Conserte `relay(lines)`: uma operária manda cada linha pelo tubo, e a Rainha as recolhe na ordem em que foram enviadas. Ainda não compila: leia o erro com atenção.
-- Implemente `gather(fields)`: inicie uma operária por campo. A operária número `i` envia um relatório `(i, nectar)` para **cada** flor do seu campo. A Rainha recolhe todos os relatórios e os devolve **ordenados**.
+- Implemente `gather(fields)`: inicie uma **thread** operária por campo. A operária número `i` prova **cada** flor do seu campo com `taste(flower)` e envia o relatório `(i, nectar)`. A Rainha recolhe todos os relatórios e os devolve **ordenados**.
 
-Se o Ferrous puxar o fio depois de 5 segundos, a Rainha ainda está esperando no tubo: algum `Sender` nunca foi descartado.
+`taste` já vem pronta: devolve o néctar da flor e anota no registro de provas da Rainha qual thread provou. Deixe como está. As verificações leem o registro, então as flores de cada campo precisam ser provadas na thread operária daquele campo, não no próprio `gather`.
+
+Se o Ferrous puxar o fio depois de 15 segundos, a Rainha ainda está esperando no tubo: algum `Sender` nunca foi descartado.
 '''
 
 examples = '''
@@ -79,12 +81,32 @@ gather(vec![vec![3, 1], vec![5],
   // (ordenado; a operária 2 não envia
   //  nada, repetições são mantidas)
 gather(vec![])  // [] (retorna, sem travar)
+
+// O registro de provas depois do primeiro
+// gather: 3 threads operárias diferentes
+// (campos 0, 1 e 3; o campo vazio não prova
+// nada). Provar no próprio gather, ou todos
+// os campos numa thread só, falha.
 ```
 '''
 
 starter = '''
 use std::sync::mpsc;
-use std::thread;
+use std::sync::Mutex;
+use std::thread::{self, ThreadId};
+
+// O registro de provas da Rainha: quais threads provaram néctar. Não mexa nele.
+static TASTERS: Mutex<Vec<ThreadId>> = Mutex::new(Vec::new());
+
+// Uma operária prova uma flor para ler o néctar (e assina o registro de provas).
+fn taste(flower: u32) -> u32 {
+    let me = thread::current().id();
+    let mut tasters = TASTERS.lock().unwrap();
+    if !tasters.contains(&me) {
+        tasters.push(me);
+    }
+    flower
+}
 
 // Uma operária manda cada linha pelo tubo; a Rainha as recolhe em ordem.
 fn relay(lines: Vec<String>) -> Vec<String> {
@@ -98,7 +120,7 @@ fn relay(lines: Vec<String>) -> Vec<String> {
     rx.iter().collect()
 }
 
-// A operária i envia (i, néctar) para cada flor em fields[i].
+// A operária i prova cada flor em fields[i] e envia (i, néctar).
 // Devolva todos os relatórios, ordenados.
 fn gather(fields: Vec<Vec<u32>>) -> Vec<(usize, u32)> {
     todo!()
@@ -119,23 +141,52 @@ tests = '''
 
     #[test]
     fn a_long_relay() {
-        let lines: Vec<String> = (0..300).map(|i| format!("linha {i}")).collect();
+        let lines: Vec<String> = (0..300).map(|i| format!("line {i}")).collect();
         assert_eq!(relay(lines.clone()), lines, "linhas de um mesmo remetente precisam chegar em ordem");
+    }
+
+    use std::sync::MutexGuard;
+
+    // Uma coleta por vez: todas usam o mesmo registro de provas da Rainha.
+    static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+
+    fn my_turn() -> MutexGuard<'static, ()> {
+        let turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+        TASTERS.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        turn
+    }
+
+    fn check_tasters(fields_with_flowers: usize) {
+        let tasters = TASTERS.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        assert!(
+            !tasters.contains(&std::thread::current().id()),
+            "gather provou flores sozinho: a thread operária de cada campo deve fazer as próprias provas"
+        );
+        assert_eq!(
+            tasters.len(),
+            fields_with_flowers,
+            "cada campo com flores precisa da sua própria thread operária, que as prova com `taste`"
+        );
     }
 
     #[test]
     fn gathers_from_every_worker() {
+        let _turn = my_turn();
         let fields = vec![vec![3, 1], vec![5], vec![], vec![2, 2]];
         assert_eq!(gather(fields), vec![(0, 1), (0, 3), (1, 5), (3, 2), (3, 2)]);
+        check_tasters(3);
     }
 
     #[test]
     fn no_fields_no_reports() {
+        let _turn = my_turn();
         assert_eq!(gather(vec![]), vec![]);
+        check_tasters(0);
     }
 
     #[test]
     fn a_busy_meadow() {
+        let _turn = my_turn();
         let fields: Vec<Vec<u32>> = (0..12).map(|i| (0..50).map(|f| f * 10 + i).collect()).collect();
         let reports = gather(fields);
         assert_eq!(reports.len(), 600, "cada flor deve ser relatada uma vez");
@@ -143,18 +194,33 @@ tests = '''
             (0..12).flat_map(|i| (0..50).map(move |f| (i as usize, f * 10 + i))).collect();
         expected.sort();
         assert_eq!(reports, expected);
+        check_tasters(12);
     }
 '''
 
 hints = [
-  '''Em `relay`, a linha é *movida* para o tubo por `send`, então você não pode imprimi-la depois. Imprima antes de enviar (ou simplesmente tire o print).''',
-  '''Para `gather`: crie um canal, depois `for (i, field) in fields.into_iter().enumerate()`, e dentro do laço `let tx = tx.clone();` antes de `thread::spawn(move || ...)`. Cada operária percorre o seu campo e envia `(i, nectar)`.''',
-  '''Depois do laço, `drop(tx);` para o canal poder fechar, e então `let mut reports: Vec<(usize, u32)> = rx.iter().collect(); reports.sort(); reports`. Se o programa travar, algum `Sender` ainda está vivo em algum lugar.''',
+  '''Leia o erro em `relay` (E0382, empréstimo de valor movido): `send` *move* a linha para o tubo, e o `println!` depois tenta usar a linha de novo. Olhe a ordem dessas duas linhas.''',
+  '''Imprima antes de enviar. Para `gather`: um `mpsc::channel()`, depois um `thread::spawn(move || ...)` por campo com seu próprio clone do `Sender` (`tx.clone()`), chamando `taste` dentro da thread. O laço que recebe só termina quando **todos** os `Sender` foram descartados, inclusive o original: `drop(tx)`.''',
+  '''`let (tx, rx) = mpsc::channel(); for (i, field) in fields.into_iter().enumerate() { let tx = tx.clone(); thread::spawn(move || { for flower in field { tx.send((i, taste(flower))).unwrap(); } }); } drop(tx); let mut reports: Vec<(usize, u32)> = rx.iter().collect(); reports.sort(); reports`''',
 ]
 
 solution = '''
 use std::sync::mpsc;
-use std::thread;
+use std::sync::Mutex;
+use std::thread::{self, ThreadId};
+
+// O registro de provas da Rainha: quais threads provaram néctar. Não mexa nele.
+static TASTERS: Mutex<Vec<ThreadId>> = Mutex::new(Vec::new());
+
+// Uma operária prova uma flor para ler o néctar (e assina o registro de provas).
+fn taste(flower: u32) -> u32 {
+    let me = thread::current().id();
+    let mut tasters = TASTERS.lock().unwrap();
+    if !tasters.contains(&me) {
+        tasters.push(me);
+    }
+    flower
+}
 
 fn relay(lines: Vec<String>) -> Vec<String> {
     let (tx, rx) = mpsc::channel();
@@ -172,8 +238,8 @@ fn gather(fields: Vec<Vec<u32>>) -> Vec<(usize, u32)> {
     for (i, field) in fields.into_iter().enumerate() {
         let tx = tx.clone();
         thread::spawn(move || {
-            for nectar in field {
-                tx.send((i, nectar)).unwrap();
+            for flower in field {
+                tx.send((i, taste(flower))).unwrap();
             }
         });
     }

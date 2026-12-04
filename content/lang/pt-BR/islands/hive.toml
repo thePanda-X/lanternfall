@@ -30,7 +30,7 @@ idle = [
   { say = "BZZT. Operária Nove: operacional. Operária Nove: solitária. Todas as outras operárias: aguardando ordens." },
 ]
 done = [
-  { say = "Todas as operárias criadas, todas as operárias reunidas. Nenhuma operária para trás. BZZT! A ponte para a corte da Rainha está baixada." },
+  { say = "Todas as operárias criadas, todas as operárias reunidas. Nenhuma operária para trás. BZZT! A passarela para a corte da Rainha aguenta peso de novo." },
   { say = "Operária Nove tem uma palavra favorita nova. É 'move'. Operária Nove agora se move para todo lado." },
 ]
 
@@ -57,7 +57,7 @@ idle = [
   { say = "Abelhas de verdade e abelhas mecânicas, lado a lado. As de verdade dividem melhor, sinto dizer." },
 ]
 done = [
-  { say = "Um pote, uma tampa, muitas operárias, e nem uma gota derramada. Baixei a ponte oeste até o Tear de Favos." },
+  { say = "Um pote, uma tampa, muitas operárias, e nem uma gota derramada. A ponte oeste até o Tear de Favos também está consertada." },
 ]
 
 [[npc]]
@@ -66,7 +66,7 @@ idle = [
   { say = "CLAC. CLAC. Tecendo favo. Tecendo favo. Muitas lançadeiras. Um favo. CLAC." },
 ]
 done = [
-  { say = "CLAC-CLAC-CLAC! Todas as lançadeiras num só escopo! A ponte norte está aberta... CLAC... algo frio espera lá." },
+  { say = "CLAC-CLAC-CLAC! Todas as lançadeiras num só escopo! Ponte norte: tecida inteira... CLAC... algo frio espera lá." },
 ]
 
 [[npc]]

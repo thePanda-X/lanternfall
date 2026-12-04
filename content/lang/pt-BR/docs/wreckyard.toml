@@ -14,9 +14,9 @@ doc = "Transforma o valor lá dentro, sem mexer no formato. Em `Option`/`Result`
 ["map_err"]
 doc = "Transforma o **erro** dentro de um `Result` e deixa o `Ok` em paz: `text.parse::<u32>().map_err(|e| format!(\"peso inválido: {e}\"))`. Útil logo antes de um `?`."
 ["ok_or"]
-doc = "Transforma um `Option` num `Result`: `Some(v)` vira `Ok(v)`, `None` vira `Err(err)`. `name.ok_or(ParseError::MissingField(\"name\"))?`"
+doc = "Transforma um `Option` num `Result`: `Some(v)` vira `Ok(v)`, `None` vira `Err(err)`. `name.ok_or(ParseError::MissingField(\"name\"))?`. O valor de erro é montado mesmo quando há um `Some`; se ele for caro (`format!`, `to_string()`), use `ok_or_else`."
 ["ok_or_else"]
-doc = "Como `ok_or`, mas monta o erro com uma closure só quando precisa: `.ok_or_else(|| format!(\"falta {key}\"))`. Use quando criar o erro for caro."
+doc = "Como `ok_or`, mas monta o erro com uma closure só quando precisa: `.ok_or_else(|| format!(\"falta {key}\"))`. É preguiçoso: com um `Some` a closure nunca roda. Use quando criar o erro custar algo, como uma alocação."
 ["unwrap_or_else"]
 doc = "Tira o valor de um `Option`/`Result`, ou calcula um substituto com uma closure: `x.unwrap_or_else(|| default_weight())`."
 ["unwrap_err"]

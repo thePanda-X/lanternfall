@@ -14,7 +14,7 @@ intro = [
 
 complete = [
   { who = "Guildmaster Orla", say = "The beacon of the Guild is lit. Listen: it's sending its first report in a year." },
-  { who = "Guildmaster Orla", say = "I've lowered the old bridge to the west lookout. On a clear day you can see the Wreckyard from there. Clear days are rare now." },
+  { who = "Guildmaster Orla", say = "And the old bridge to the west lookout has mended itself. On a clear day you can see the Wreckyard from there. Clear days are rare now." },
   { who = "Ferrous", say = "Four beacons! And we carry the Guild's chart with us. Next stop: the Wreckyard, where nothing is guaranteed to be where it should be." },
 ]
 

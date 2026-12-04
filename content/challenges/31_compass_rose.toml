@@ -182,9 +182,9 @@ tests = '''
 '''
 
 hints = [
-  '''The error says pattern `Direction::West` is not covered. Add the missing arm: `Direction::West => 'W',`. Then write `turn_right` and `step` the same way: a `match self` with four arms.''',
-  '''In `walk`, keep `let mut x = 0;` and `let mut y = 0;`, and loop over `route.chars()`. Turn each char into a direction with a `match`: `'N' => Direction::North,` ... and `_ => continue,` for everything else.''',
-  '''Then take the step: `let (dx, dy) = dir.step(); x += dx; y += dy;`. After the loop, return `(x, y)`.''',
+  '''Read the error on `match self` in `letter`: E0004, non-exhaustive patterns, `Direction::West` not covered. A `match` on an enum must handle every variant, and this one forgot a direction.''',
+  '''Add the missing arm, then write `turn_right` and `step` the same way: a `match self` with one arm per direction. In `walk`, loop over `route.chars()` and turn each letter into a `Direction` with a `match`; a catch-all `_` arm can `continue` past the Static's marks.''',
+  '''`letter` needs `Direction::West => 'W',`. `walk`: `let (mut x, mut y) = (0, 0); for c in route.chars() { let dir = match c { 'N' => Direction::North, 'E' => Direction::East, 'S' => Direction::South, 'W' => Direction::West, _ => continue }; let (dx, dy) = dir.step(); x += dx; y += dy; } (x, y)`.''',
 ]
 
 solution = '''

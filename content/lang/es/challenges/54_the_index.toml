@@ -298,9 +298,9 @@ tests = '''
 '''
 
 hints = [
-  '''`summarize`: recorre con `for msg in log` y luego `if let Message::Report { island, wind, tide } = msg`. Saca el resumen de la isla con `index.entry(island.clone()).or_insert(IslandSummary { reports: 0, max_wind: 0, high_tides: 0 })` y actualiza sus campos: `s.max_wind = s.max_wind.max(*wind);` y `if *tide == Tide::High { ... }`.''',
-  '''`windiest`: `let mut v: Vec<(&String, &IslandSummary)> = summaries.iter().collect();` ya está en orden alfabético. `v.sort_by_key(|(_, s)| std::cmp::Reverse(s.max_wind));` mantiene los empates en orden alfabético (¡es estable!). Luego `v.into_iter().take(n).map(|(name, _)| name.as_str()).collect()`.''',
-  '''`top_words`: cuenta en un `HashMap<String, usize>` con `entry(word).or_insert(0)`, donde `word` es `raw.trim_matches(|c: char| !c.is_alphanumeric()).to_lowercase()` (sáltala si está vacía). Después `let mut v: Vec<(String, usize)> = counts.into_iter().collect();`, `v.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));` y `v.truncate(n);`.''',
+  '''Todo compila, así que lee qué comprobaciones fallan: cada función sigue siendo un `todo!()`. Empieza por `summarize`. Solo importa la variante `Report`, y cada isla necesita un `IslandSummary`, creado la primera vez que aparece la isla y actualizado después.''',
+  '''`if let Message::Report { island, wind, tide } = msg` saca los informes, y `entry(...).or_insert(...)` te da un `&mut IslandSummary` para actualizarlo. Para `windiest`: un `BTreeMap` se recorre en orden alfabético y `sort_by_key` es estable, así que ordenar por `Reverse(max_wind)` deja los empates en orden alfabético. Para `top_words`: `trim_matches`, `to_lowercase`, y luego `sort_by` con `cmp(...).then(...)` y `truncate`.''',
+  '''`summarize`: para cada `if let Message::Report { island, wind, tide } = msg`, `let s = index.entry(island.clone()).or_insert(IslandSummary { reports: 0, max_wind: 0, high_tides: 0 }); s.reports += 1; s.max_wind = s.max_wind.max(*wind);` y `if *tide == Tide::High { s.high_tides += 1; }`. `windiest`: `let mut v: Vec<(&String, &IslandSummary)> = summaries.iter().collect(); v.sort_by_key(|(_, s)| Reverse(s.max_wind)); v.into_iter().take(n).map(|(name, _)| name.as_str()).collect()`. `top_words`: cuenta cada `raw.trim_matches(|c: char| !c.is_alphanumeric()).to_lowercase()` que no quede vacía con `*counts.entry(word).or_insert(0) += 1`, y luego `let mut v: Vec<(String, usize)> = counts.into_iter().collect(); v.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0))); v.truncate(n); v`.''',
 ]
 
 solution = '''

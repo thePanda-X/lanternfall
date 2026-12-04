@@ -7,7 +7,7 @@ intro = [
 ]
 outro = [
   { say = "Elas agarram, elas soltam, e nunca seguram uma ficha que já foi parar no fogo. Belas tenazes." },
-  { say = "A Linha de Montagem fica do outro lado da ponte norte, no grande salão. Já baixei a ponte. Ela é o coração deste lugar, e está emperrada desde que a Estática chegou." },
+  { say = "A ponte norte está parafusada de volta no lugar. Do outro lado, no grande salão, fica a Linha de Montagem. O coração deste lugar, e faz meses que não gira uma engrenagem." },
   { say = "Lifetimes são só a terceira lei do Guardião com nomes. Referências não podem viver mais que o seu dono." },
 ]
 
@@ -171,9 +171,9 @@ tests = '''
 '''
 
 hints = [
-  '''Siga as linhas `help:` do compilador: `fn longer<'a>(a: &'a str, b: &'a str) -> &'a str`, `struct WorkOrder<'a> { part: &'a str, ... }`, `impl<'a> WorkOrder<'a>` e `-> Option<WorkOrder<'_>>` (ou `<'a>` em todo lugar) para `parse_order`.''',
-  '''Em `part()`, devolva `&'a str` em vez de `&str`. Assim o resultado fica ligado à ficha, não à `WorkOrder`. Para analisar: `let (part, rest) = line.split_once(' ')?;` e depois `let qty = rest.strip_prefix('x')?.parse().ok()?;`.''',
-  '''`fn parse_order(line: &str) -> Option<WorkOrder<'_>> { let (part, rest) = line.split_once(' ')?; let qty = rest.strip_prefix('x')?.parse().ok()?; Some(WorkOrder { part, qty }) }`''',
+  '''Leia o primeiro erro, E0106 `missing lifetime specifier`, em `longer`: o resultado pode pegar emprestado de `a` ou de `b`, então o compilador não sabe por quanto tempo ele continua válido. `WorkOrder` dá o mesmo erro: um campo que guarda uma referência precisa dizer quanto tempo dura o empréstimo.''',
+  '''Declare um parâmetro de lifetime como se fosse um genérico, `<'a>`, e coloque-o em cada referência que precisa viver junto: as entradas e o resultado de `longer`, o campo `part`, o próprio struct e o `impl` dele. Em `part()`, devolva o lifetime da ficha, não o da ordem. Para analisar, `split_once`, `strip_prefix` e `?` num `Option` fazem quase todo o trabalho.''',
+  '''`fn longer<'a>(a: &'a str, b: &'a str) -> &'a str`, `struct WorkOrder<'a> { part: &'a str, qty: u32 }`, `impl<'a> WorkOrder<'a> { fn part(&self) -> &'a str { self.part } }`, and `fn parse_order(line: &str) -> Option<WorkOrder<'_>> { let (part, rest) = line.split_once(' ')?; let qty = rest.strip_prefix('x')?.parse().ok()?; Some(WorkOrder { part, qty }) }`.''',
 ]
 
 solution = '''

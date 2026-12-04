@@ -63,6 +63,21 @@ for (title, shelf) in &shelves { }
 // just the values:
 for shelf in shelves.values() { }
 ```
+
+# `HashSet<T>`: just the keys
+A `HashSet` is a `HashMap` without values: a collection of unique items with a fast `contains`.
+
+```rust
+use std::collections::HashSet;
+
+let mut seen = HashSet::new();
+seen.insert("fog");    // true: it's new
+seen.insert("fog");    // false: already there
+seen.contains("fog")   // true
+seen.len()             // 1
+```
+
+`insert` tells you whether the value was new, which turns "have I seen this before?" into one line. `Vec::contains` would work too, but it checks every item, every time. A set goes straight to it.
 '''
 
 task = '''
@@ -72,6 +87,7 @@ Rebuild Moth's catalog:
 - `find_shelf(catalog, title)`: the shelf for `title`, or `None`.
 - `count_loans(loans)`: how many times each title appears in the loan book.
 - `shelf_load(catalog)`: how many titles live on each shelf (shelf number -> count).
+- `first_repeat(loans)`: the first title in the loan book that turns up a **second** time, or `None` if no title repeats. Keep a `HashSet` of the titles seen so far.
 
 Start by making the program compile. Read the compiler's `help:` line!
 '''
@@ -102,6 +118,16 @@ count_loans(&[])  // {}
 //       "Knot Lore": 4, "Fog Almanac": 4}
 shelf_load(&big)  // {4: 3, 9: 1}
 shelf_load(&cat)  // {2: 1, 3: 1}
+
+first_repeat(&["Tide Tables", "Knot Lore",
+               "Star Charts", "Knot Lore",
+               "Tide Tables"])
+  // Some("Knot Lore")
+  // (Knot Lore comes back before
+  //  Tide Tables does)
+first_repeat(&["Knot Lore", "Fog Almanac"])
+  // None (no title repeats)
+first_repeat(&[])  // None
 ```
 '''
 
@@ -126,11 +152,17 @@ fn shelf_load(catalog: &HashMap<String, u32>) -> HashMap<u32, u32> {
     todo!()
 }
 
+// The first title borrowed a second time, or None if no title repeats.
+fn first_repeat(loans: &[&str]) -> Option<String> {
+    todo!()
+}
+
 fn main() {
     let catalog = build_catalog(&[("Tide Tables", 4), ("Star Charts", 9), ("Knot Lore", 4)]);
     println!("Knot Lore is on shelf {:?}", find_shelf(&catalog, "Knot Lore"));
     println!("loans: {:?}", count_loans(&["Knot Lore", "Star Charts", "Knot Lore"]));
     println!("load: {:?}", shelf_load(&catalog));
+    println!("first repeat: {:?}", first_repeat(&["Knot Lore", "Star Charts", "Knot Lore"]));
 }
 '''
 
@@ -195,16 +227,29 @@ tests = '''
         assert_eq!(load.get(&9), Some(&1));
         assert_eq!(catalog.len(), 4, "the catalog is only borrowed");
     }
+
+    #[test]
+    fn finds_the_first_repeat() {
+        let loans = ["Tide Tables", "Knot Lore", "Star Charts", "Knot Lore", "Tide Tables"];
+        assert_eq!(first_repeat(&loans), Some("Knot Lore".to_string()), "Knot Lore comes back before Tide Tables does");
+        assert_eq!(first_repeat(&["Fog Almanac", "Fog Almanac"]), Some("Fog Almanac".to_string()));
+    }
+
+    #[test]
+    fn no_repeats() {
+        assert_eq!(first_repeat(&["Knot Lore", "Fog Almanac"]), None);
+        assert_eq!(first_repeat(&[]), None);
+    }
 '''
 
 hints = [
-  '''Add `use std::collections::HashMap;` at the very top. Then `build_catalog`: `let mut catalog = HashMap::new();`, loop with `for &(title, shelf) in cards`, and `catalog.insert(title.to_string(), shelf);`. Inserting again simply replaces the old value.''',
-  '''`find_shelf` is one line: `catalog.get(title).copied()`.''',
-  '''Counting: `*loans.entry(title.to_string()).or_insert(0) += 1;` inside a loop. `shelf_load` is the same idea over `for &shelf in catalog.values()`, with `entry(shelf)`.''',
+  '''Read the first error, E0425 `cannot find type HashMap in this scope`. `HashMap` is in the standard library but not in the prelude, so the compiler doesn't know the name until you import it. The `help:` line shows the import.''',
+  '''Import both collections: `use std::collections::{HashMap, HashSet};`. `insert` replaces an old value; `get` returns an `Option<&u32>` (`.copied()` again); counting is the entry API, `entry(key).or_insert(0)`. For `first_repeat`, remember that `HashSet::insert` returns `false` when the value was already there.''',
+  '''`build_catalog`: `let mut catalog = HashMap::new(); for &(title, shelf) in cards { catalog.insert(title.to_string(), shelf); } catalog`. `find_shelf`: `catalog.get(title).copied()`. Counting: `*counts.entry(title.to_string()).or_insert(0) += 1;` in a loop (`shelf_load` does the same over `catalog.values()`). `first_repeat`: `let mut seen = HashSet::new(); for &title in loans { if !seen.insert(title) { return Some(title.to_string()); } } None`.''',
 ]
 
 solution = '''
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 fn build_catalog(cards: &[(&str, u32)]) -> HashMap<String, u32> {
     let mut catalog = HashMap::new();
@@ -234,10 +279,21 @@ fn shelf_load(catalog: &HashMap<String, u32>) -> HashMap<u32, u32> {
     load
 }
 
+fn first_repeat(loans: &[&str]) -> Option<String> {
+    let mut seen = HashSet::new();
+    for &title in loans {
+        if !seen.insert(title) {
+            return Some(title.to_string());
+        }
+    }
+    None
+}
+
 fn main() {
     let catalog = build_catalog(&[("Tide Tables", 4), ("Star Charts", 9), ("Knot Lore", 4)]);
     println!("Knot Lore is on shelf {:?}", find_shelf(&catalog, "Knot Lore"));
     println!("loans: {:?}", count_loans(&["Knot Lore", "Star Charts", "Knot Lore"]));
     println!("load: {:?}", shelf_load(&catalog));
+    println!("first repeat: {:?}", first_repeat(&["Knot Lore", "Star Charts", "Knot Lore"]));
 }
 '''

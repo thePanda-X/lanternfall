@@ -48,7 +48,7 @@ Parameters are immutable by default too. To change one locally, write `fn f(mut 
 '''
 
 task = '''
-- `steps_to_calm(height)`: if the height is even, halve it; if it's odd, triple it and add 1. Count the steps until the height reaches 1. Use `loop` and `break` with a value.
+- `steps_to_calm(height)`: if the height is even, halve it; if it's odd, triple it and add 1. Count the steps until the height reaches 1. You can't know the number of steps up front, which is exactly what `loop` with `break steps;` is for (a `break` that hands back a value). A `while` would work too, but try the new tool.
 - `launch_index(waves)`: find the first index `i` where `waves[i]` and `waves[i + 1]` are both less than 3. Return `-1` if there's no such place.
 '''
 
@@ -123,9 +123,9 @@ tests = '''
 '''
 
 hints = [
-  '''Change the parameter to `mut height: u64` so you can update it, and keep a `let mut steps = 0;`.''',
-  '''Inside `loop`: if `height <= 1`, `break steps;`. Otherwise update the height with an `if` expression and add 1 to `steps`. Make the `loop` the last expression of the function.''',
-  '''For `launch_index`: `for i in 0..waves.len() - 1` and inside, `if waves[i] < 3 && waves[i + 1] < 3 { return i as i32; }`. After the loop, return `-1`.''',
+  '''Both functions stop at `todo!()`. In `steps_to_calm` the number of steps isn't known up front, and `height` can't change yet because the parameter isn't `mut`. In `launch_index`, mind the last index: `waves[i + 1]` must stay inside the array.''',
+  '''`loop` runs until a `break`, and `break steps;` makes the whole `loop` evaluate to `steps`, so the `loop` can be the function's last expression. For `launch_index`, a `for` over `0..waves.len() - 1` with an early `return`; `as i32` converts the index.''',
+  '''`fn steps_to_calm(mut height: u64) -> u32 { let mut steps = 0; loop { if height <= 1 { break steps; } height = if height % 2 == 0 { height / 2 } else { height * 3 + 1 }; steps += 1; } }`. `launch_index`: `for i in 0..waves.len() - 1 { if waves[i] < 3 && waves[i + 1] < 3 { return i as i32; } }`, then `-1`.''',
 ]
 
 solution = '''

@@ -10,7 +10,7 @@ intro = [
 ]
 outro = [
   { who = "Worker Nine", say = "Rows counted: all. Workers: awake. Workers that crashed: politely ignored. BZZT!" },
-  { who = "Worker Nine", say = "Worker Nine lowers the bridge to the Queen's court. Queen Cogsworth will want to meet the one who woke us." },
+  { who = "Worker Nine", say = "Worker Nine slots the last planks into the walkway to the Queen's court. Queen Cogsworth will want to meet the one who woke us." },
   { who = "Ferrous", say = "Notice what the compiler did there? It refused to let a thread borrow something that might vanish under it. That's a whole class of bugs, gone before the program runs." },
 ]
 
@@ -44,15 +44,23 @@ thread::spawn(move || row.len());
 
 `move` transfers ownership of everything the closure uses into the thread. After that, the original function can't use `row` any more, which is exactly the point: only one owner, so nobody else can touch it while the thread works.
 
+# Why: `FnOnce + Send + 'static`
+Hover `spawn` and you'll see what it asks of the closure: `F: FnOnce() -> T + Send + 'static`.
+- `FnOnce() -> T`: a closure the thread calls exactly **once**, so it may use up what it captured. (Closures come in three kinds: `Fn` only reads its captures, `FnMut` changes them, `FnOnce` may consume them.)
+- `Send`: everything it carries is safe to hand to another thread.
+- `'static`: it borrows nothing that could disappear while the thread still runs. A closure that borrows a local fails this; a `move` closure that owns its data passes.
+
 # Order
 Threads run in whatever order the OS likes. To get results in a predictable order, spawn them all first, keep the handles in a `Vec`, then join the handles in order.
+
+Careful with one tempting chain: `rows.into_iter().map(spawn_counter).map(|h| h.join())` is **lazy**: it spawns one worker, joins it, then spawns the next. One at a time again! `collect` the handles into a `Vec` first, so every worker is running before you wait on any.
 '''
 
 task = '''
 - Fix `spawn_counter(row)`: it should start a worker thread that runs `inspect` on the row, and return the thread's `JoinHandle`.
 - Implement `count_all(rows)`: start one worker **per row** (spawn them all before waiting on any), then join them in order. A worker that panicked gives `None`, every other worker gives `Some(total)`.
 
-`inspect` is the workers' own routine. Leave it as it is.
+`inspect` is the workers' own routine, and the Queen keeps a roll call of how many workers count at the same time (the two `static` counters). Leave both as they are: the checks read the roll call to make sure your workers really run side by side.
 '''
 
 examples = '''
@@ -71,16 +79,33 @@ count_all(vec![vec![1, 0], vec![5],
   // [None, Some(5), None, Some(8)]
   // (rows with a 0 crash their worker)
 count_all(vec![])   // []
+
+// Every worker counts for a moment, so with
+// 6 rows started before any join, several
+// count at once: MOST_AT_ONCE ends up >= 2.
+// Spawning and joining one at a time leaves
+// it at 1, and the check fails.
 ```
 '''
 
 starter = '''
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 use std::thread::JoinHandle;
+use std::time::Duration;
 
-// A worker's routine: total the nectar in a row of cells.
+// The Queen's roll call: how many workers are counting right now,
+// and the most that were ever counting at the same time. Leave these alone.
+static COUNTING: AtomicUsize = AtomicUsize::new(0);
+static MOST_AT_ONCE: AtomicUsize = AtomicUsize::new(0);
+
+// A worker's routine: total the nectar in a row of cells. Counting takes a moment.
 // Cells scrambled by the Static read 0, and the worker seizes up.
 fn inspect(row: &[u32]) -> u32 {
+    let now = COUNTING.fetch_add(1, Ordering::SeqCst) + 1;
+    MOST_AT_ONCE.fetch_max(now, Ordering::SeqCst);
+    thread::sleep(Duration::from_millis(100));
+    COUNTING.fetch_sub(1, Ordering::SeqCst);
     if row.contains(&0) {
         panic!("kkkrrsh! scrambled cell");
     }
@@ -100,14 +125,27 @@ fn count_all(rows: Vec<Vec<u32>>) -> Vec<Option<u32>> {
 '''
 
 tests = '''
+    use std::sync::{Mutex, MutexGuard};
+
+    // One check at a time: they all share the Queen's roll call.
+    static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+
+    fn my_turn() -> MutexGuard<'static, ()> {
+        let turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+        MOST_AT_ONCE.store(0, Ordering::SeqCst);
+        turn
+    }
+
     #[test]
     fn one_worker_counts_a_row() {
+        let _turn = my_turn();
         let handle = spawn_counter(vec![1, 2, 3]);
         assert_eq!(handle.join().unwrap(), 6);
     }
 
     #[test]
     fn the_worker_runs_on_its_own_thread() {
+        let _turn = my_turn();
         let here = std::thread::current().id();
         let handle = spawn_counter(vec![5]);
         assert_ne!(handle.thread().id(), here, "spawn_counter should start a new thread");
@@ -116,24 +154,40 @@ tests = '''
 
     #[test]
     fn a_scrambled_row_crashes_only_its_worker() {
+        let _turn = my_turn();
         let handle = spawn_counter(vec![4, 0, 4]);
         assert!(handle.join().is_err(), "the worker should have panicked on the 0");
     }
 
     #[test]
     fn counts_every_row_in_order() {
+        let _turn = my_turn();
         let rows = vec![vec![1, 2], vec![10], vec![], vec![3, 3, 3]];
         assert_eq!(count_all(rows), vec![Some(3), Some(10), Some(0), Some(9)]);
     }
 
     #[test]
     fn crashed_workers_give_none() {
+        let _turn = my_turn();
         let rows = vec![vec![1, 0], vec![5], vec![0], vec![7, 1]];
         assert_eq!(count_all(rows), vec![None, Some(5), None, Some(8)]);
     }
 
     #[test]
+    fn workers_count_at_the_same_time() {
+        let _turn = my_turn();
+        let rows: Vec<Vec<u32>> = (1..=6).map(|n| vec![n]).collect();
+        let expected: Vec<Option<u32>> = (1..=6).map(Some).collect();
+        assert_eq!(count_all(rows), expected);
+        assert!(
+            MOST_AT_ONCE.load(Ordering::SeqCst) >= 2,
+            "only one worker was ever counting at a time: start every worker before you join any of them"
+        );
+    }
+
+    #[test]
     fn a_big_swarm() {
+        let _turn = my_turn();
         let rows: Vec<Vec<u32>> = (1..=40).map(|n| vec![n; n as usize]).collect();
         let expected: Vec<Option<u32>> = (1..=40).map(|n| Some(n * n)).collect();
         assert_eq!(count_all(rows), expected);
@@ -141,21 +195,31 @@ tests = '''
 
     #[test]
     fn no_rows_no_workers() {
+        let _turn = my_turn();
         assert_eq!(count_all(vec![]), vec![]);
     }
 '''
 
 hints = [
-  '''The first error (E0373) says the closure borrows `row`, but the thread may outlive `spawn_counter`. Write `move ||` so the thread takes ownership of `row`.''',
-  '''For `count_all`, first build the handles: `let handles: Vec<JoinHandle<u32>> = rows.into_iter().map(spawn_counter).collect();` Only then join them.''',
-  '''Then `handles.into_iter().map(|h| h.join().ok()).collect()`. `join()` gives `Err` for a panicked thread, and `.ok()` turns that into `None`.''',
+  '''Start with the first compiler error, E0373: it says the closure in `spawn_counter` *borrows* `row`, but a spawned thread may outlive the function that owns `row`. The thread needs a `row` of its own, not a loan.''',
+  '''Put the `move` keyword in front of the closure, so the thread owns what it captures (that's the `'static` in `spawn`'s signature). For `count_all`, two steps: first spawn every worker and `collect` the `JoinHandle`s into a `Vec`, then join them. `join()` returns a `Result`, and `.ok()` turns it into an `Option`.''',
+  '''`thread::spawn(move || inspect(&row))` in `spawn_counter`. Then `let handles: Vec<JoinHandle<u32>> = rows.into_iter().map(spawn_counter).collect();` and `handles.into_iter().map(|h| h.join().ok()).collect()`.''',
 ]
 
 solution = '''
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 use std::thread::JoinHandle;
+use std::time::Duration;
+
+static COUNTING: AtomicUsize = AtomicUsize::new(0);
+static MOST_AT_ONCE: AtomicUsize = AtomicUsize::new(0);
 
 fn inspect(row: &[u32]) -> u32 {
+    let now = COUNTING.fetch_add(1, Ordering::SeqCst) + 1;
+    MOST_AT_ONCE.fetch_max(now, Ordering::SeqCst);
+    thread::sleep(Duration::from_millis(100));
+    COUNTING.fetch_sub(1, Ordering::SeqCst);
     if row.contains(&0) {
         panic!("kkkrrsh! scrambled cell");
     }

@@ -7,7 +7,7 @@ intro = [
 ]
 outro = [
   { say = "Ni una sola copia. Solo punteros al original. ¡Qué elegante!" },
-  { say = "El puente del tribunal ya está bajando. El Guardián te recibirá. Mucha suerte, Vigía." },
+  { say = "¿Oyes ese crujido? El puente del tribunal vuelve a su sitio. El Guardián te recibirá. Mucha suerte, Vigía." },
 ]
 
 lesson = '''
@@ -106,9 +106,9 @@ tests = '''
 '''
 
 hints = [
-  '''Empieza con `match address.find(':') { Some(i) => ..., None => ... }`.''',
-  '''Antes de los dos puntos: `&address[..i]`. Después: `&address[i + 1..]` (sáltate los propios dos puntos).''',
-  '''Sin dos puntos, `island_name` devuelve el propio `address`, y `berth` devuelve `""`.''',
+  '''Las dos funciones se paran en `todo!()`. Ojo con las entradas sin dos puntos (`Wreck Shore`) y con la comprobación `result_points_into_the_original`: devuelve un slice del propio `address`, no un `String` nuevo.''',
+  '''`address.find(':')` devuelve un `Option<usize>`: el índice en bytes de los primeros dos puntos, o `None`. Un slice con rango como `&address[..i]` toma prestada una parte de la entrada sin copiarla.''',
+  '''`island_name`: `match address.find(':') { Some(i) => &address[..i], None => address }`. `berth`: el mismo `match`, con `&address[i + 1..]` (saltándote los dos puntos) y `""` para `None`.''',
 ]
 
 solution = '''

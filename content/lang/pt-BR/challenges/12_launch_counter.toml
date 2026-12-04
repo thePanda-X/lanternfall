@@ -45,7 +45,7 @@ Parâmetros também são imutáveis por padrão. Para mudar um localmente, escre
 '''
 
 task = '''
-- `steps_to_calm(height)`: se a altura for par, divida por dois; se for ímpar, triplique e some 1. Conte os passos até a altura chegar a 1. Use `loop` e `break` com um valor.
+- `steps_to_calm(height)`: se a altura for par, divida por dois; se for ímpar, triplique e some 1. Conte os passos até a altura chegar a 1. Não dá para saber de antemão quantos passos serão, e é justamente para isso que serve `loop` com `break steps;` (um `break` que devolve um valor). Um `while` também funcionaria, mas experimente a ferramenta nova.
 - `launch_index(waves)`: encontre o primeiro índice `i` em que `waves[i]` e `waves[i + 1]` sejam ambos menores que 3. Retorne `-1` se não houver esse lugar.
 '''
 
@@ -120,9 +120,9 @@ tests = '''
 '''
 
 hints = [
-  '''Mude o parâmetro para `mut height: u64` para poder atualizá-lo, e mantenha um `let mut steps = 0;`.''',
-  '''Dentro do `loop`: se `height <= 1`, `break steps;`. Senão, atualize a altura com uma expressão `if` e some 1 a `steps`. Deixe o `loop` como a última expressão da função.''',
-  '''Para `launch_index`: `for i in 0..waves.len() - 1` e, dentro, `if waves[i] < 3 && waves[i + 1] < 3 { return i as i32; }`. Depois do laço, retorne `-1`.''',
+  '''As duas funções param em `todo!()`. Em `steps_to_calm` não dá para saber de antemão quantos passos serão, e `height` ainda não pode mudar porque o parâmetro não é `mut`. Em `launch_index`, cuidado com o último índice: `waves[i + 1]` tem que ficar dentro do array.''',
+  '''`loop` roda até um `break`, e `break steps;` faz o `loop` inteiro valer `steps`, então o `loop` pode ser a última expressão da função. Para `launch_index`, um `for` sobre `0..waves.len() - 1` com um `return` antecipado; `as i32` converte o índice.''',
+  '''`fn steps_to_calm(mut height: u64) -> u32 { let mut steps = 0; loop { if height <= 1 { break steps; } height = if height % 2 == 0 { height / 2 } else { height * 3 + 1 }; steps += 1; } }`. `launch_index`: `for i in 0..waves.len() - 1 { if waves[i] < 3 && waves[i + 1] < 3 { return i as i32; } }` e depois `-1`.''',
 ]
 
 solution = '''

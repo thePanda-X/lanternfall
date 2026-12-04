@@ -70,9 +70,9 @@ Mi caldera tiene 3 galones.
 '''
 
 hints = [
-  '''Pon `{}` en la cadena allí donde deba ir un valor y luego escribe la variable después de la cadena: `println!("Soy {}", name);`''',
-  '''También puedes poner el nombre de la variable dentro de las llaves: `println!("Soy {name}");`''',
-  '''Necesitas dos llamadas a `println!`, una por línea. Ojo con la puntuación: la primera línea termina en punto.''',
+  '''Compara la salida con las dos frases de Ferrous: ahora mismo el programa imprime el texto provisional `...`, y escribir los valores tú en las cadenas se rechaza. Las cadenas necesitan huecos donde van las variables.''',
+  '''En una cadena de `println!`, `{}` marca un hueco, que se rellena con los valores escritos después de la cadena, en orden. También puedes poner el nombre de una variable dentro de las llaves: `{name}`.''',
+  '''Dos llamadas a `println!`, una por línea: `println!("Soy {name}, fabricado en {year}.");` y `println!("Mi caldera tiene {gallons} galones.");`. Ojo con el punto al final de la primera línea.''',
 ]
 
 forbid = [

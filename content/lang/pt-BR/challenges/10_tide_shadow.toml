@@ -106,9 +106,9 @@ tests = '''
 '''
 
 hints = [
-  '''`raw.trim()` retorna um `&str` sem os espaços em branco do começo e do fim.''',
-  '''`raw.trim().parse().unwrap_or(0)` -- como a função retorna `u32`, o Rust infere para qual tipo converter.''',
-  '''Para o relatório: `let depth = parse_depth(raw);`, escolha o estado com uma expressão `if` e depois `format!("Profundidade {depth}m: {status}")`.''',
+  '''As duas funções param em `todo!()`. Comece por `parse_depth`: as leituras trazem espaços soltos, que fazem o `parse` falhar, e os exemplos de lixo devem virar `0`, não um pânico.''',
+  '''`str::trim` tira os espaços das duas pontas; `parse()` dá um `Result`, e `unwrap_or(0)` pega o número ou recorre a `0`. O tipo de retorno da função diz ao `parse` que tipo de número criar.''',
+  '''`raw.trim().parse().unwrap_or(0)`. Para o relatório: `let depth = parse_depth(raw);`, escolha o status com uma expressão `if` e depois `format!("Profundidade {depth}m: {status}")`.''',
 ]
 
 solution = '''

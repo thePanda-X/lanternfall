@@ -72,93 +72,56 @@ As mensagens do `Display` de `ParseError` ficam em inglês: elas viajam pelo Pro
 '''
 
 task = '''
-As linhas do manifesto são assim: `ITEM name=âncora weight=120 tide=LOW` (campos em qualquer ordem).
+As linhas do manifesto são assim: `ITEM name=âncora weight=120 tide=LOW` (campos em qualquer ordem). `ParseError` e o seu `Display` já vêm escritos: têm o mesmo formato do `TagError` que você fez para o Pell. (Os textos são os motivos de erro do Protocolo Lanterna, então ficam em inglês.)
 
-1. `Display` para `ParseError`: `empty line`, `unknown command: X`, `missing field: X`, `bad number: X`, `bad tide: X`, `unknown field: X`.
-2. `parse_tide(text)`: `"HIGH"` ou `"LOW"` (exatamente), senão `BadTide(text)`.
-3. `parse_item(line)`, verificando nesta ordem:
-   - nenhuma palavra: `Empty`
-   - a primeira palavra não é `ITEM`: `UnknownCommand(palavra)`
-   - cada campo, da esquerda para a direita: sem `=` dá `UnknownField(campo inteiro)`, uma chave desconhecida dá `UnknownField(chave)`, um peso ruim dá `BadNumber(valor)`, uma maré ruim dá `BadTide(valor)`
-   - depois os campos que faltam, na ordem `name`, `weight`, `tide`: `MissingField("name")`...
-4. `parse_manifest(text)`: converta cada linha num `Vec<Item>`, **pulando linhas em branco**. Retorne o primeiro erro, se alguma linha for ruim.
-5. `share_per_boat(items, boats)`: o peso total dividido por `boats`. Zero barcos é um bug de quem chama: `panic!` com uma mensagem que contenha `sem barcos`.
+1. `parse_tide(text)`: `"HIGH"` ou `"LOW"` (exatamente), senão `BadTide(text)`.
+2. `parse_item(line)`. Vá da esquerda para a direita e retorne o **primeiro** problema que encontrar:
+   - uma linha em branco: `Empty`. Uma primeira palavra que não seja `ITEM`: `UnknownCommand(palavra)`.
+   - cada campo: sem `=` dá `UnknownField(campo inteiro)`, uma chave desconhecida `UnknownField(chave)`, um peso ruim `BadNumber(valor)`, uma maré ruim `BadTide(valor)`.
+   - depois do último campo: `MissingField("name")`, `"weight"` ou `"tide"` para o primeiro (nessa ordem) que não apareceu.
+3. `parse_manifest(text)`: cada linha num `Vec<Item>`, **pulando linhas em branco**. Retorne o primeiro erro, se alguma linha for ruim.
+4. `share_per_boat(items, boats)`: o peso total dividido por `boats`. Zero barcos é um bug de quem chama: `panic!` com uma mensagem que contenha `sem barcos`.
 '''
 
 examples = '''
 ```
-// Display (.to_string()):
-Empty                  // "empty line"
-UnknownCommand("FLY")  // "unknown command: FLY"
-MissingField("tide")   // "missing field: tide"
-BadNumber("12x")       // "bad number: 12x"
-BadTide("MID")         // "bad tide: MID"
-UnknownField("color")  // "unknown field: color"
-
 parse_tide("HIGH")  // Ok(High)
-parse_tide("LOW")   // Ok(Low)
 parse_tide("low")   // Err(BadTide("low"))
                     // (só maiúsculas)
-parse_tide("MID")   // Err(BadTide("MID"))
 
 parse_item("ITEM name=âncora weight=120 tide=LOW")
   // Ok(Item { name: "âncora",
   //           weight: 120, tide: Low })
 parse_item(" ITEM tide=HIGH weight=7  name=sino ")
-  // Ok(Item { name: "sino",
-  //           weight: 7, tide: High })
-  // (qualquer ordem, espaços extras tudo bem)
-parse_item("")     // Err(Empty)
-parse_item("   ")  // Err(Empty)
-parse_item("FLY name=gaivota")
-  // Err(UnknownCommand("FLY"))
-parse_item("item name=remo weight=1 tide=LOW")
-  // Err(UnknownCommand("item"))
+  // Ok(sino, 7, High): qualquer ordem e espaços
+parse_item("   ")               // Err(Empty)
+parse_item("FLY name=gaivota")  // Err(UnknownCommand("FLY"))
 parse_item("ITEM name=remo weight=12x tide=LOW")
   // Err(BadNumber("12x"))
-parse_item("ITEM name=remo weight=-4 tide=LOW")
-  // Err(BadNumber("-4"))
 parse_item("ITEM name=remo weight=1 tide=MID")
   // Err(BadTide("MID"))
 parse_item("ITEM name=remo color=red weight=1 tide=LOW")
   // Err(UnknownField("color"))
 parse_item("ITEM name=remo weight12 tide=LOW")
   // Err(UnknownField("weight12")) (sem =)
-parse_item("ITEM weight=1 tide=LOW")
-  // Err(MissingField("name"))
 parse_item("ITEM name=remo tide=LOW")
   // Err(MissingField("weight"))
-parse_item("ITEM name=remo weight=3")
-  // Err(MissingField("tide"))
-parse_item("ITEM")
-  // Err(MissingField("name"))
 parse_item("ITEM weight=lots")
-  // Err(BadNumber("lots"))
-  // (erros nos campos antes dos que faltam)
+  // Err(BadNumber("lots")): o campo ruim
+  // vem antes do name que falta
 
-// text tem estas linhas:
-//   ITEM name=âncora weight=120 tide=LOW
-//   (linha vazia)
-//   (linha de espaços)
-//   ITEM name=sino weight=40 tide=HIGH
-parse_manifest(text)
-  // Ok([item âncora, item sino])
-  // (linhas em branco puladas)
-parse_manifest("")  // Ok([])
-// text tem estas linhas:
-//   ITEM name=âncora weight=120 tide=LOW
-//   ITEM name=?? weight=?? tide=LOW
-//   STATIC
-parse_manifest(text)
-  // Err(BadNumber("??")) (o primeiro erro)
+// linhas: item âncora, linha vazia, item sino
+parse_manifest(text)  // Ok([âncora, sino])
+parse_manifest("")    // Ok([])
+// linhas: item âncora,
+//         "ITEM name=?? weight=?? tide=LOW",
+//         "STATIC"
+parse_manifest(text)  // Err(BadNumber("??"))
 
 // items: âncora (120), sino (40)
-share_per_boat(&items, 2)  // 80
-share_per_boat(&items, 3)  // 53 (arredonda
-                           //  para baixo)
+share_per_boat(&items, 3)  // 53 (arredonda para baixo)
 share_per_boat(&[], 4)     // 0
-share_per_boat(&items, 0)  // pânico, a mensagem
-                           // contém "sem barcos"
+share_per_boat(&items, 0)  // pânico: "sem barcos..."
 ```
 '''
 
@@ -189,9 +152,17 @@ enum ParseError {
     UnknownField(String),
 }
 
+// Já pronto: os motivos de erro do Protocolo Lanterna.
 impl fmt::Display for ParseError {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        todo!()
+        match self {
+            ParseError::Empty => write!(f, "empty line"),
+            ParseError::UnknownCommand(c) => write!(f, "unknown command: {c}"),
+            ParseError::MissingField(name) => write!(f, "missing field: {name}"),
+            ParseError::BadNumber(s) => write!(f, "bad number: {s}"),
+            ParseError::BadTide(s) => write!(f, "bad tide: {s}"),
+            ParseError::UnknownField(k) => write!(f, "unknown field: {k}"),
+        }
     }
 }
 
@@ -203,9 +174,12 @@ fn parse_tide(text: &str) -> Result<Tide, ParseError> {
 // "ITEM name=âncora weight=120 tide=LOW"
 fn parse_item(line: &str) -> Result<Item, ParseError> {
     let mut words = line.split_whitespace();
-    // 1. o comando: words.next()
+    // 1. o comando: words.next() é None numa linha em branco
+    let mut name: Option<String> = None;
+    let mut weight: Option<u32> = None;
+    let mut tide: Option<Tide> = None;
     // 2. os campos: for field in words { ... }
-    // 3. os campos que faltam
+    // 3. os campos que faltam: ok_or + ?
     todo!()
 }
 
@@ -320,9 +294,9 @@ tests = '''
 '''
 
 hints = [
-  '''Comece pequeno. O `Display` é um `match self` com um `write!(f, "bad number: {s}")` por variante. `parse_tide` é um `match text { "HIGH" => Ok(Tide::High), "LOW" => Ok(Tide::Low), other => Err(ParseError::BadTide(other.to_string())) }`.''',
-  '''Em `parse_item`: `let command = words.next().ok_or(ParseError::Empty)?;` e depois confira `command != "ITEM"`. Mantenha `let mut name = None;` (e weight, tide), e para cada campo: `let (key, value) = field.split_once('=').ok_or(ParseError::UnknownField(field.to_string()))?;` e depois `match key { "name" => ..., "weight" => ..., "tide" => ..., _ => return Err(ParseError::UnknownField(key.to_string())) }`.''',
-  '''Termine `parse_item` com `Ok(Item { name: name.ok_or(ParseError::MissingField("name"))?, ... })`. `parse_manifest`: percorra `text.lines()`, `continue` se `line.trim().is_empty()`, senão `items.push(parse_item(line)?)`. `share_per_boat`: `if boats == 0 { panic!("sem barcos para carregar"); }`, depois some `item.weight` num laço e divida.''',
+  '''Todas as funções ainda estão em `todo!()`; comece pela pequena, `parse_tide`, e depois `parse_item`. Quando um teste falhar, a mensagem mostra a linha que ele passou e o erro que esperava: compare com as regras da tarefa, de cima para baixo.''',
+  '''`words.next()` dá um `Option`, e `ok_or(ParseError::Empty)?` transforma uma linha em branco num erro. Em cada campo, `split_once('=')` separa chave e valor; faça `match` na chave e guarde o valor no seu `Option`. `map_err` transforma um `parse` que falhou em `BadNumber`. Depois do laço, `ok_or(ParseError::MissingField("name"))?` exige cada campo.''',
+  '''`parse_item`: `let command = words.next().ok_or(ParseError::Empty)?; if command != "ITEM" { return Err(ParseError::UnknownCommand(command.to_string())); } for field in words { let (key, value) = field.split_once('=').ok_or(ParseError::UnknownField(field.to_string()))?; match key { "name" => name = Some(value.to_string()), "weight" => weight = Some(value.parse().map_err(|_| ParseError::BadNumber(value.to_string()))?), "tide" => tide = Some(parse_tide(value)?), _ => return Err(ParseError::UnknownField(key.to_string())) } } Ok(Item { name: name.ok_or(ParseError::MissingField("name"))?, weight: weight.ok_or(ParseError::MissingField("weight"))?, tide: tide.ok_or(ParseError::MissingField("tide"))? })`. `parse_manifest`: percorra `text.lines()`, `continue` nas linhas em branco, `items.push(parse_item(line)?)`. `share_per_boat`: `if boats == 0 { panic!("sem barcos para carregar"); }`, depois some os pesos e divida.''',
 ]
 
 solution = '''

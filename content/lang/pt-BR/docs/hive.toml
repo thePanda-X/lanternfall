@@ -69,3 +69,14 @@ doc = "`slice.chunks(n)` produz pedaços de até `n` itens (o último pode ser m
 doc = "`slice.chunks_mut(n)` produz pedaços `&mut` sem sobreposição. Entregue um a cada thread com escopo: todas podem escrever em paralelo, sem trava."
 ["div_ceil"]
 doc = "Divisão que arredonda para cima: `10usize.div_ceil(3)` é `4`. Útil para tamanhos de pedaço."
+
+["AtomicUsize"]
+doc = "Um `usize` que muitas threads podem alterar ao mesmo tempo sem `Mutex`: `static COUNT: AtomicUsize = AtomicUsize::new(0);`. Leia e altere com métodos como `load`, `fetch_add` e `fetch_max`, que recebem uma ordenação de memória (`Ordering::SeqCst` é o padrão seguro)."
+["fetch_add"]
+doc = "Num atômico: soma ao valor num único passo indivisível e devolve o valor de **antes** da soma: `COUNT.fetch_add(1, Ordering::SeqCst)`. `fetch_sub` subtrai do mesmo jeito."
+["fetch_max"]
+doc = "Num atômico: guarda o maior entre o valor atual e o argumento, num único passo indivisível. Ótimo para lembrar um pico."
+["ThreadId"]
+doc = "Um identificador único de uma thread, vindo de `thread::current().id()`. Identificadores nunca são reutilizados enquanto o programa roda, então dá para compará-los e distinguir threads."
+["thread::sleep"]
+doc = "`thread::sleep(Duration::from_millis(100))` pausa a thread atual por pelo menos esse tempo. As outras threads continuam rodando."

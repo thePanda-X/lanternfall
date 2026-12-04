@@ -8,7 +8,7 @@ intro = [
 ]
 outro = [
   { say = "M5x40, M6x10, M6x20. Ordenados, etiquetados y cada arandela medida con la misma regla. Precioso." },
-  { say = "He bajado el puente del este, que lleva directo a la forja de Brann. Lleva un rato refunfuñando algo de unas tenazas." },
+  { say = "El puente del este vuelve a estar en sus goznes, directo a la forja de Brann. Lleva un rato refunfuñando algo de unas tenazas." },
   { say = "Me ha vuelto a medir al salir. Sigo en cero coma tres." },
 ]
 
@@ -35,7 +35,7 @@ El cuerpo por defecto puede llamar a los otros métodos del trait, incluso a los
 # Derives
 `#[derive(...)]` le pide al compilador que escriba por ti implementaciones de traits estándar:
 
-- `Debug` te deja imprimir con `{:?}`, `Clone` da `.clone()` y `Copy` hace que el valor se copie en vez de moverse (solo para datos pequeños y simples).
+- `Debug` te deja imprimir con `{:?}`, `Clone` da `.clone()` y `Copy` hace que el valor se copie bit a bit en vez de moverse. Un tipo solo puede ser `Copy` si **todos sus campos son `Copy`** y no implementa `Drop`, así que nada que sea dueño de datos en el heap (un `String`, un `Vec`, un `Box`) puede serlo. `Copy` también exige `Clone`.
 - `PartialEq`/`Eq` dan `==`. `PartialOrd`/`Ord` dan `<`, `>`, `max` y `.sort()`.
 
 El orden derivado compara los campos **en el orden en que están declarados**, como cuando comparas palabras letra a letra. Así que con `struct Bolt { size_mm, length_mm }`, un tamaño menor siempre va primero, y la longitud solo desempata.
@@ -57,6 +57,20 @@ impl fmt::Display for Bolt {
 
 `write!` funciona como `format!`, pero escribe en el formatter. En cuanto un tipo tiene `Display`, también recibe `.to_string()` gratis: la biblioteca estándar implementa `ToString` para todo tipo que implemente `Display`.
 
+# Aritmética en los bordes
+Un `u32` va de `0` a `u32::MAX` (4294967295). Si te pasas de cualquiera de los dos extremos, una compilación de depuración **entra en pánico** ("attempt to subtract with overflow"), y una de release da la vuelta en silencio. Cuando un borde es una posibilidad real, di qué debe pasar ahí:
+
+```rust
+let zero: u32 = 0;
+zero.checked_sub(1)         // None: se desbordaría
+5u32.checked_sub(1)         // Some(4)
+zero.saturating_sub(1)      // 0: se para en el borde
+u32::MAX.saturating_add(1)  // u32::MAX
+u32::MAX.checked_add(1)     // None
+```
+
+`checked_*` devuelve un `Option`, así que tú decides qué significa un desbordamiento. `saturating_*` se queda en el borde más cercano, que muchas veces es justo la regla que quieres. (`wrapping_*` da la vuelta a propósito, para hashes y sumas de control.)
+
 # La regla del huérfano
 Solo puedes implementar un trait para un tipo si **tu crate define el trait o el tipo**. `impl Display for Bolt` está bien, porque `Bolt` es tuyo. `impl Display for Vec<u32>` no, porque ninguno de los dos es tuyo. Esta regla (llamada **coherencia**) garantiza que dos bibliotecas nunca puedan aportar impls que choquen.
 '''
@@ -64,7 +78,7 @@ Solo puedes implementar un trait para un tipo si **tu crate define el trait o el
 task = '''
 - Haz que `Bolt` se pueda comparar, ordenar y copiar: deriva `Clone, Copy, PartialEq, Eq, PartialOrd, Ord` (junto a `Debug`).
 - `impl Display for Bolt`: un perno se imprime como `M<tamaño>x<longitud>`, por ejemplo `M6x20`.
-- `Washer` sobrescribe `fits`: las arandelas ceden, así que una arandela encaja en cualquier agujero de hasta **1 mm menos** que ella. Una arandela de 7 mm encaja en un agujero de 6 mm, pero no en uno de 5 mm. Cuidado con una arandela de **0 mm**: `size - 1` desbordaría un `u32` por abajo (prueba con `size <= hole + 1`).
+- `Washer` sobrescribe `fits`: las arandelas ceden, así que una arandela encaja en cualquier agujero de hasta **1 mm menos** que ella. Una arandela de 7 mm encaja en un agujero de 6 mm, pero no en uno de 5 mm. Tiene que funcionar en **los dos bordes** de un `u32`: una arandela de 0 mm y un agujero de `u32::MAX` mm. Un `- 1` o un `+ 1` a secas se desborda en uno u otro borde.
 - `sorted_rack(bolts)`: ordena los pernos (primero el tamaño más pequeño, luego el más corto) y devuelve sus etiquetas.
 
 Los pernos usan los `fits` y `standard` por defecto.
@@ -101,6 +115,13 @@ washer(7).fits(5)     // false
 washer(7).standard()  // "STD-7"
 washer(0).fits(0)     // true (sin desbordamiento)
 washer(1).fits(0)     // true
+washer(5).fits(u32::MAX)  // true (sin desbordamiento)
+washer(u32::MAX).fits(u32::MAX - 1)  // true
+washer(u32::MAX).fits(u32::MAX - 2)  // false
+
+// las herramientas seguras en los bordes:
+0u32.saturating_sub(1)   // 0
+u32::MAX.checked_add(1)  // None
 
 sorted_rack(vec![bolt(6, 20), bolt(8, 16),
                  bolt(5, 40), bolt(6, 10)])
@@ -217,6 +238,13 @@ tests = '''
     }
 
     #[test]
+    fn washer_at_the_top() {
+        assert!(Washer { size_mm: 5 }.fits(u32::MAX), "un agujero enorme: sin desbordamiento");
+        assert!(Washer { size_mm: u32::MAX }.fits(u32::MAX - 1));
+        assert!(!Washer { size_mm: u32::MAX }.fits(u32::MAX - 2));
+    }
+
+    #[test]
     fn racks_in_order() {
         let rack = sorted_rack(vec![bolt(6, 20), bolt(8, 16), bolt(5, 40), bolt(6, 10)]);
         assert_eq!(rack, vec!["M5x40", "M6x10", "M6x20", "M8x16"]);
@@ -229,9 +257,9 @@ tests = '''
 '''
 
 hints = [
-  '''El error en `bolts.sort()` dice que `Bolt` no implementa `Ord`. Amplía el derive: `#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]`.''',
-  '''Display: `write!(f, "M{}x{}", self.size_mm, self.length_mm)`. La arandela: escribe tu propio `fn fits(&self, hole_mm: u32) -> bool` dentro de su impl. Cuidado: `hole_mm - 1` en un `u32` puede desbordarse por abajo, así que compara `self.size_mm <= hole_mm + 1`.''',
-  '''Después de ordenar: `bolts.iter().map(|b| b.to_string()).collect()`.''',
+  '''Empieza por el primer error, en `bolts.sort()`: el trait `Ord` no está implementado para `Bolt`. Ordenar necesita un orden total, y ahora mismo `Bolt` no sabe compararse, copiarse ni imprimirse. La tarea enumera todo lo que le falta.''',
+  '''Los derives van en familias: `Ord` necesita `Eq` y `PartialOrd`, que necesitan `PartialEq`; `Copy` necesita `Clone`. Para `Display`, usa `write!` sobre el formatter. Para la arandela, sobrescribe `fits` en su propio impl y usa `saturating_sub` (o `checked_add`) para que ningún borde del `u32` se desborde.''',
+  '''`#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]`. Display: `write!(f, "M{}x{}", self.size_mm, self.length_mm)`. Arandela: `fn fits(&self, hole_mm: u32) -> bool { self.size_mm.saturating_sub(1) <= hole_mm }`. Estante: después de ordenar, `bolts.iter().map(|b| b.to_string()).collect()`.''',
 ]
 
 solution = '''
@@ -270,7 +298,7 @@ impl Fitting for Washer {
         self.size_mm
     }
     fn fits(&self, hole_mm: u32) -> bool {
-        self.size_mm <= hole_mm + 1
+        self.size_mm.saturating_sub(1) <= hole_mm
     }
 }
 

@@ -7,7 +7,7 @@ intro = [
 ]
 outro = [
   { say = "Olha só. Separados, pesados, e os pequenos de volta no mar, que é o lugar deles." },
-  { say = "Vou baixar a passarela para o lado norte. O Capitão Brine está preso lá faz semanas." },
+  { say = "Vou pôr tábuas novas na passarela do norte. O Capitão Brine está preso lá faz semanas." },
 ]
 
 lesson = '''
@@ -102,9 +102,9 @@ tests = '''
 '''
 
 hints = [
-  '''Para `heaviest`, comece com `let mut best = (0, catch[0]);` e depois faça o laço com `for (i, &w) in catch.iter().enumerate()`.''',
-  '''Só substitua `best` quando `w > best.1`. Usar `>` em vez de `>=` mantém o primeiro peixe nos empates.''',
-  '''Para `split_catch`: dois totais com `let mut`, um laço com um `if` e, no fim, retorne `(keep, back)`.''',
+  '''As duas funções param em `todo!()`. Repare nos casos-limite dos testes: em `heaviest`, no empate vence o **primeiro** peixe (dois peixes de 9 kg no primeiro exemplo), e em `split_catch` um peixe de exatamente 10 kg fica.''',
+  '''`.iter().enumerate()` dá o índice de cada peixe junto com o peso. Guarde a melhor tupla `(índice, peso)` até agora e só troque por um peixe estritamente mais pesado. `split_catch` precisa de dois totais acumulados, devolvidos juntos numa tupla.''',
+  '''`heaviest`: `let mut best = (0, catch[0]); for (i, &w) in catch.iter().enumerate() { if w > best.1 { best = (i, w); } } best`. `split_catch`: dois totais `let mut`, um `for w in catch` com um `if w >= 10` e depois `(keep, back)`.''',
 ]
 
 solution = '''

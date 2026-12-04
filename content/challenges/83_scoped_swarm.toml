@@ -10,7 +10,7 @@ intro = [
 ]
 outro = [
   { who = "The Comb Loom", say = "CLACK-CLACK-CLACK-CLACK! All shuttles weaving! The comb stays home! The ledger flows!" },
-  { who = "The Comb Loom", say = "North bridge: open. Beacon platform: ahead. Something cold stands there. CLACK. Loom does not like it." },
+  { who = "The Comb Loom", say = "North bridge: woven shut. Woven WHOLE. Beacon platform: ahead. Something cold stands there. CLACK. Loom does not like it." },
   { who = "Ferrous", say = "Rust stopped every data race at compile time. But deadlocks are logic bugs: no language can rule those out for you. Keep guards short-lived, and you rarely meet one." },
 ]
 
@@ -57,7 +57,7 @@ task = '''
 
 `chunk_size` is given. It never returns 0, even for an empty comb.
 
-If Ferrous pulls the plug after 5 seconds, that's the freeze: look at the last check that started and never finished.
+If Ferrous pulls the plug after 15 seconds, that's the freeze: look at the last check that started and never finished.
 '''
 
 examples = '''
@@ -180,9 +180,9 @@ tests = '''
 '''
 
 hints = [
-  '''`comb_total` borrows `cells`, but `thread::spawn` demands data that can live forever. Wrap the loop in `thread::scope(|s| { ... })` and use `s.spawn(...)` instead of `thread::spawn(...)`. Keep the `move` (it moves the `chunk` reference into the thread) and return the sum from the scope's closure.''',
-  '''For `cap_cells`: `let size = chunk_size(cells.len(), shuttles); thread::scope(|s| { for chunk in cells.chunks_mut(size) { s.spawn(move || { for c in chunk.iter_mut() { *c = (*c).min(100); } }); } });`''',
-  '''The ledger: `entries` is a lock guard, and it stays locked until the end of the function. The shuttles wait for the lock, and the scope waits for the shuttles. Add `drop(entries);` right after the `println!`.''',
+  '''Read the error on `comb_total` (E0521, borrowed data escapes the function): each `chunk` borrows from `cells`, which belongs to the caller, but `thread::spawn` wants data that can outlive the function. Then `ledger_total`: it compiles, but freezes. Ask yourself how long `entries` keeps the ledger locked.''',
+  '''`thread::scope(|s| { ... })` joins every thread started with `s.spawn` before it returns, so those threads may borrow `cells`. `chunks_mut` hands each shuttle its own `&mut` piece for `cap_cells`. And a `MutexGuard` holds its lock until it's dropped: `drop(...)` ends it early.''',
+  '''`comb_total`: put the loop inside `thread::scope(|s| { ... })`, use `s.spawn(move || chunk.iter().sum::<u32>())`, and return the joined sum from the scope. `cap_cells`: `let size = chunk_size(cells.len(), shuttles); thread::scope(|s| { for chunk in cells.chunks_mut(size) { s.spawn(move || { for c in chunk.iter_mut() { *c = (*c).min(100); } }); } });`. `ledger_total`: add `drop(entries);` right after the `println!`.''',
 ]
 
 solution = '''

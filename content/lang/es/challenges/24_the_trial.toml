@@ -95,9 +95,9 @@ recuerdo: concha espiral
 '''
 
 hints = [
-  '''Cargo 1: `first` sigue en uso cuando se ejecuta `push_str`. O imprimes `first` antes del push, o haces que `first` sea una copia con propietario usando `.clone()`.''',
-  '''Cargo 2: termina de usar `a` antes de crear `b`. Sube `a.push_str("alba ");` justo después de `let a`.''',
-  '''Cargo 3: `shell` se libera en la `}` interior. Haz que `keepsake` sea propietario del String: `let keepsake: String;` y `keepsake = shell;` (un movimiento, no un préstamo).''',
+  '''Ve cargo por cargo y lee cada error: el cargo 1 es E0502 (`first` sigue tomando prestado `manifest` cuando `push_str` lo cambia), el cargo 2 es E0499 (dos préstamos `&mut` de `log` vivos a la vez), el cargo 3 es E0597 (`shell` no vive lo suficiente).''',
+  '''Un préstamo dura hasta su último uso. Cargo 1: dale a `first` su propia copia. Cargo 2: termina con `a` antes de crear `b`. Cargo 3: una referencia no puede sobrevivir a su propietario, así que haz que `keepsake` sea dueño del `String` en vez de tomarlo prestado.''',
+  '''Cargo 1: `let first = manifest.clone();`. Cargo 2: sube `a.push_str("alba ");` justo después de `let a = &mut log;`. Cargo 3: `let keepsake: String;` y `keepsake = shell;` (un movimiento, no un préstamo).''',
 ]
 
 forbid = [

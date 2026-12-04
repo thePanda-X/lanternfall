@@ -11,7 +11,7 @@ intro = [
 ]
 outro = [
   { who = "Inspector Gauge", say = "M5x40, M6x10, M6x20. Sorted, labelled, and every washer measured by the same rule. Beautiful." },
-  { who = "Inspector Gauge", say = "I've lowered the east bridge, straight back to Brann's forge. He's been muttering about tongs." },
+  { who = "Inspector Gauge", say = "The east bridge is back on its pins, straight across to Brann's forge. He's been muttering about tongs." },
   { who = "Ferrous", say = "She measured me again on the way out. Still nought point three." },
 ]
 
@@ -38,7 +38,7 @@ The default body can call the trait's other methods, even the required ones.
 # Derives
 `#[derive(...)]` asks the compiler to write standard trait impls for you:
 
-- `Debug` lets you print with `{:?}`, `Clone` gives `.clone()`, and `Copy` lets the value be copied instead of moved (only for small, plain data).
+- `Debug` lets you print with `{:?}`, `Clone` gives `.clone()`, and `Copy` lets the value be copied bit for bit instead of moved. A type can be `Copy` only if **all its fields are `Copy`** and it doesn't implement `Drop`, so anything that owns heap data (a `String`, a `Vec`, a `Box`) can't be. `Copy` also requires `Clone`.
 - `PartialEq`/`Eq` give `==`. `PartialOrd`/`Ord` give `<`, `>`, `max` and `.sort()`.
 
 Derived ordering compares the fields **in the order they are declared**, like comparing words letter by letter. So with `struct Bolt { size_mm, length_mm }`, a smaller size always comes first, and the length only breaks ties.
@@ -60,6 +60,20 @@ impl fmt::Display for Bolt {
 
 `write!` works like `format!`, but writes into the formatter. Once a type has `Display`, it also gets `.to_string()` for free: the standard library implements `ToString` for every type that implements `Display`.
 
+# Arithmetic at the edges
+A `u32` runs from `0` to `u32::MAX` (4294967295). Step past either end and a debug build **panics** ("attempt to subtract with overflow"), while a release build silently wraps around. When an edge is a real possibility, say what should happen there:
+
+```rust
+let zero: u32 = 0;
+zero.checked_sub(1)         // None: would underflow
+5u32.checked_sub(1)         // Some(4)
+zero.saturating_sub(1)      // 0: stops at the edge
+u32::MAX.saturating_add(1)  // u32::MAX
+u32::MAX.checked_add(1)     // None
+```
+
+`checked_*` returns an `Option`, so you decide what an overflow means. `saturating_*` clamps to the nearest edge, which is often exactly the rule you want. (`wrapping_*` wraps on purpose, for hashes and checksums.)
+
 # The orphan rule
 You may implement a trait for a type only if **your crate defines the trait or the type**. `impl Display for Bolt` is fine, because `Bolt` is yours. `impl Display for Vec<u32>` is not, because neither is yours. This rule (called **coherence**) means two libraries can never provide clashing impls.
 '''
@@ -67,7 +81,7 @@ You may implement a trait for a type only if **your crate defines the trait or t
 task = '''
 - Make `Bolt` comparable, sortable and copyable: derive `Clone, Copy, PartialEq, Eq, PartialOrd, Ord` (next to `Debug`).
 - `impl Display for Bolt`: a bolt prints as `M<size>x<length>`, for example `M6x20`.
-- `Washer` overrides `fits`: washers flex, so a washer fits any hole up to **1 mm smaller** than itself. A 7 mm washer fits a 6 mm hole, but not a 5 mm one. Careful with a **0 mm** washer: `size - 1` would underflow a `u32` (try `size <= hole + 1`).
+- `Washer` overrides `fits`: washers flex, so a washer fits any hole up to **1 mm smaller** than itself. A 7 mm washer fits a 6 mm hole, but not a 5 mm one. It must work at **both edges** of a `u32`: a 0 mm washer, and a hole of `u32::MAX` mm. A plain `- 1` or `+ 1` overflows at one edge or the other.
 - `sorted_rack(bolts)`: sort the bolts (smallest size first, then shortest), and return their labels.
 
 Bolts use the default `fits` and `standard`.
@@ -104,6 +118,13 @@ washer(7).fits(5)     // false
 washer(7).standard()  // "STD-7"
 washer(0).fits(0)     // true (no underflow)
 washer(1).fits(0)     // true
+washer(5).fits(u32::MAX)  // true (no overflow)
+washer(u32::MAX).fits(u32::MAX - 1)  // true
+washer(u32::MAX).fits(u32::MAX - 2)  // false
+
+// the edge-safe tools:
+0u32.saturating_sub(1)   // 0
+u32::MAX.checked_add(1)  // None
 
 sorted_rack(vec![bolt(6, 20), bolt(8, 16),
                  bolt(5, 40), bolt(6, 10)])
@@ -220,6 +241,13 @@ tests = '''
     }
 
     #[test]
+    fn washer_at_the_top() {
+        assert!(Washer { size_mm: 5 }.fits(u32::MAX), "a huge hole: no overflow");
+        assert!(Washer { size_mm: u32::MAX }.fits(u32::MAX - 1));
+        assert!(!Washer { size_mm: u32::MAX }.fits(u32::MAX - 2));
+    }
+
+    #[test]
     fn racks_in_order() {
         let rack = sorted_rack(vec![bolt(6, 20), bolt(8, 16), bolt(5, 40), bolt(6, 10)]);
         assert_eq!(rack, vec!["M5x40", "M6x10", "M6x20", "M8x16"]);
@@ -232,9 +260,9 @@ tests = '''
 '''
 
 hints = [
-  '''The error on `bolts.sort()` says `Bolt` doesn't implement `Ord`. Extend the derive: `#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]`.''',
-  '''Display: `write!(f, "M{}x{}", self.size_mm, self.length_mm)`. The washer: write your own `fn fits(&self, hole_mm: u32) -> bool` inside its impl. Careful: `hole_mm - 1` on a `u32` can underflow, so compare `self.size_mm <= hole_mm + 1` instead.''',
-  '''After sorting: `bolts.iter().map(|b| b.to_string()).collect()`.''',
+  '''Start with the first error, on `bolts.sort()`: the trait `Ord` is not implemented for `Bolt`. Sorting needs a total order, and right now `Bolt` can't compare, copy or print itself. The task lists everything it's missing.''',
+  '''Derives come in families: `Ord` needs `Eq` and `PartialOrd`, which need `PartialEq`; `Copy` needs `Clone`. For `Display`, `write!` into the formatter. For the washer, override `fits` in its own impl and use `saturating_sub` (or `checked_add`) so neither edge of a `u32` overflows.''',
+  '''`#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]`. Display: `write!(f, "M{}x{}", self.size_mm, self.length_mm)`. Washer: `fn fits(&self, hole_mm: u32) -> bool { self.size_mm.saturating_sub(1) <= hole_mm }`. Rack: after sorting, `bolts.iter().map(|b| b.to_string()).collect()`.''',
 ]
 
 solution = '''
@@ -273,7 +301,7 @@ impl Fitting for Washer {
         self.size_mm
     }
     fn fits(&self, hole_mm: u32) -> bool {
-        self.size_mm <= hole_mm + 1
+        self.size_mm.saturating_sub(1) <= hole_mm
     }
 }
 

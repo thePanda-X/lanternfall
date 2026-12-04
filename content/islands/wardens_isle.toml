@@ -91,7 +91,7 @@ idle = [
   { who = "Cartographer Vela", say = "Every address points somewhere. A slice of a string is just the same: it points into the original." },
 ]
 done = [
-  { who = "Cartographer Vela", say = "I've lowered the courthouse bridge. The Warden is waiting for you. Good luck." },
+  { who = "Cartographer Vela", say = "The way to the courthouse is open. The Warden is waiting for you. Good luck." },
 ]
 
 [[npc]]

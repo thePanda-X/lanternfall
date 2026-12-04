@@ -8,7 +8,7 @@ intro = [
 ]
 outro = [
   { say = "Un solo tipo de caja para todo. ¡Engranajes, muelles, hasta palabras sueltas! Voy a borrar TANTÍSIMO código." },
-  { say = "La Inspectora Gauge está al norte, en la sala de normas. Ahora te bajo el puente. Que no te mida, que siempre lo hace." },
+  { say = "La Inspectora Gauge está al norte, en la sala de normas. Te bajo el puente con la manivela; no hagas caso del chirrido. Que no te mida, que siempre lo hace." },
 ]
 
 lesson = '''
@@ -247,9 +247,9 @@ tests = '''
 '''
 
 hints = [
-  '''`heaviest` llama a `.weight()` sobre un `T`, pero nada dice que un `T` lo tenga. Añade la restricción: `fn heaviest<T: Part>(parts: &[T]) -> Option<&T>`.''',
-  '''`total_weight` puede recorrer `&self.items` y sumar `item.weight()`. O usa iteradores: `self.items.iter().map(|p| p.weight()).sum()`.''',
-  '''`fn same_weight<A, B>(a: &A, b: &B) -> bool where A: Part, B: Part { a.weight() == b.weight() }`''',
+  '''Lee el error en `heaviest`: no se encuentra ningún método `weight` para `&T`. Dentro de una función genérica `T` podría ser cualquier tipo, así que el compilador solo te deja llamar a lo que prometen los bounds, y aún no hay ninguno. `same_weight` tampoco existe aún: la tarea la describe.''',
+  '''Añade un trait bound para que `T` tenga que implementar `Part`. `total_weight` está en un bloque `impl<T: Part>`, así que ya puede llamar a `.weight()` en cada elemento: súmalos con un bucle o con `iter().map(...).sum()`. Para `same_weight`, usa dos parámetros de tipo y escribe sus bounds en una cláusula `where`.''',
+  '''`fn heaviest<T: Part>(parts: &[T]) -> Option<&T>` (el cuerpo no cambia). `total_weight`: `self.items.iter().map(|p| p.weight()).sum()`. `fn same_weight<A, B>(a: &A, b: &B) -> bool where A: Part, B: Part { a.weight() == b.weight() }`.''',
 ]
 
 solution = '''

@@ -198,9 +198,9 @@ tests = '''
 '''
 
 hints = [
-  '''`shelve`: `if !shelf.contains(&volume) { shelf.push(volume); }`. `contains` wants a reference, hence the `&`.''',
-  '''`tidy`: `shelf.sort();` then `shelf.dedup();` -- in that order, since `dedup` only removes neighbors. `volume_at`: `shelf.get(pos)` returns `Option<&u32>`; add `.copied()`.''',
-  '''`middle`: `if shelf.len() < 3 { &[] } else { &shelf[1..shelf.len() - 1] }`. The range end is exclusive, so `len() - 1` leaves out the last volume.''',
+  '''The starter compiles, so read the failing checks. `volume_at` panics with `index out of bounds`: `shelf[pos]` crashes when `pos` is past the end, and the shelving machine needs a `None` instead. The other functions are still `todo!()`.''',
+  '''`Vec` already has the tools: `contains` (it takes a reference) and `push` for `shelve`; `sort` then `dedup` for `tidy` (`dedup` only removes neighbors); `get` returns an `Option<&u32>`, and `.copied()` makes it an `Option<u32>`; a range slice `&shelf[a..b]` for `middle`.''',
+  '''`shelve`: `if !shelf.contains(&volume) { shelf.push(volume); }`. `tidy`: `shelf.sort(); shelf.dedup();`. `volume_at`: `shelf.get(pos).copied()`. `middle`: `if shelf.len() < 3 { &[] } else { &shelf[1..shelf.len() - 1] }` (the range end is exclusive).''',
 ]
 
 solution = '''

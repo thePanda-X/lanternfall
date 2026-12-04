@@ -34,7 +34,7 @@ say = "Um requisito de trait não foi cumprido. Os suspeitos de sempre: (1) `?` 
 say = "Número errado de argumentos: a função espera uma quantidade diferente da que você passou. Compare a sua chamada com a assinatura da função."
 
 [E0106]
-say = "O compilador precisa saber de onde vem uma referência retornada. Se você retorna um `&str`, ele precisa apontar para dentro de uma das entradas. Normalmente dá para retornar uma `String` própria, ou receber um parâmetro `&str` e retornar um slice dele."
+say = "Falta o lifetime de uma referência: o compilador não sabe por quanto tempo ela continua válida. Se uma função retorna uma referência e recebe várias, dê nome a um lifetime e amarre o resultado às entradas de onde ele pode pegar emprestado: `fn longer<'a>(a: &'a str, b: &'a str) -> &'a str`. Um struct que guarda uma referência também declara um: `struct WorkOrder<'a> { part: &'a str }`, e depois `impl<'a> WorkOrder<'a>`. Se o valor não precisa pegar nada emprestado, retornar ou guardar uma `String` própria também funciona."
 
 [E0381]
 say = "Uma variável é usada antes de receber qualquer valor. O Rust não tem 'undefined' nem valor padrão: dê um valor à variável em todos os caminhos antes de lê-la."

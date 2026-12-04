@@ -69,3 +69,15 @@ doc = "`slice.chunks(n)` yields pieces of up to `n` items (the last may be short
 doc = "`slice.chunks_mut(n)` yields non-overlapping `&mut` pieces. Hand one to each scoped thread: they can all write in parallel, no lock needed."
 ["div_ceil"]
 doc = "Division that rounds up: `10usize.div_ceil(3)` is `4`. Handy for chunk sizes."
+
+# ---------------------------------------------------------------- the Queen's roll call (given code)
+["AtomicUsize"]
+doc = "A `usize` that many threads can update at once without a `Mutex`: `static COUNT: AtomicUsize = AtomicUsize::new(0);`. Read and change it with methods like `load`, `fetch_add`, `fetch_max`, each taking an ordering (`Ordering::SeqCst` is the safe default)."
+["fetch_add"]
+doc = "On an atomic: adds to the value in one indivisible step and returns the value **before** the add: `COUNT.fetch_add(1, Ordering::SeqCst)`. `fetch_sub` subtracts the same way."
+["fetch_max"]
+doc = "On an atomic: stores the larger of the current value and the argument, in one indivisible step. Handy to remember a high-water mark."
+["ThreadId"]
+doc = "A unique id for a thread, from `thread::current().id()`. Ids are never reused while the program runs, so you can compare them to tell threads apart."
+["thread::sleep"]
+doc = "`thread::sleep(Duration::from_millis(100))` pauses the current thread for at least that long. Other threads keep running."

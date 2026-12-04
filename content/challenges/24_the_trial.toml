@@ -98,9 +98,9 @@ keepsake: spiral shell
 '''
 
 hints = [
-  '''Charge 1: `first` is still in use when `push_str` runs. Either print `first` before the push, or make `first` an owned copy with `.clone()`.''',
-  '''Charge 2: finish using `a` before creating `b`. Move `a.push_str("dawn ");` up to right after `let a`.''',
-  '''Charge 3: `shell` is dropped at the inner `}`. Make `keepsake` own the String: `let keepsake: String;` and `keepsake = shell;` (a move, not a borrow).''',
+  '''Take the charges in order and read each error: charge 1 is E0502 (`first` still borrows `manifest` when `push_str` changes it), charge 2 is E0499 (two `&mut` borrows of `log` alive at once), charge 3 is E0597 (`shell` does not live long enough).''',
+  '''A borrow lasts until its last use. Charge 1: give `first` a copy of its own. Charge 2: finish with `a` before `b` is created. Charge 3: a reference can't outlive its owner, so let `keepsake` own the `String` instead of borrowing it.''',
+  '''Charge 1: `let first = manifest.clone();`. Charge 2: move `a.push_str("dawn ");` up to right after `let a = &mut log;`. Charge 3: `let keepsake: String;` and `keepsake = shell;` (a move, not a borrow).''',
 ]
 
 forbid = [

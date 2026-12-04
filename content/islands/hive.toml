@@ -77,7 +77,7 @@ idle = [
   { who = "Worker Nine", say = "BZZT. Worker Nine: operational. Worker Nine: lonely. All other workers: waiting for orders." },
 ]
 done = [
-  { who = "Worker Nine", say = "All workers spawned, all workers joined. No worker left behind. BZZT! The bridge to the Queen's court is down." },
+  { who = "Worker Nine", say = "All workers spawned, all workers joined. No worker left behind. BZZT! The walkway to the Queen's court holds weight again." },
   { who = "Worker Nine", say = "Worker Nine has a new favorite word. It is 'move'. Worker Nine moves everywhere now." },
 ]
 
@@ -116,7 +116,7 @@ idle = [
   { who = "Beekeeper Hazel", say = "Real bees and clockwork bees, side by side. The real ones are better at sharing, I'm sorry to say." },
 ]
 done = [
-  { who = "Beekeeper Hazel", say = "One jar, one lid, many workers, and not a drop spilled. I've lowered the west bridge to the Comb Loom." },
+  { who = "Beekeeper Hazel", say = "One jar, one lid, many workers, and not a drop spilled. The west bridge to the Comb Loom is mended, too." },
 ]
 
 [[npc]]
@@ -128,7 +128,7 @@ idle = [
   { who = "The Comb Loom", say = "CLACK. CLACK. Weaving comb. Weaving comb. Many shuttles. One comb. CLACK." },
 ]
 done = [
-  { who = "The Comb Loom", say = "CLACK-CLACK-CLACK! All shuttles in one scope! The north bridge is open... CLACK... something cold waits there." },
+  { who = "The Comb Loom", say = "CLACK-CLACK-CLACK! All shuttles in one scope! North bridge: woven whole... CLACK... something cold waits there." },
 ]
 
 [[npc]]

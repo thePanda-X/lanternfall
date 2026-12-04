@@ -69,3 +69,14 @@ doc = "`slice.chunks(n)` produce trozos de hasta `n` elementos (el último puede
 doc = "`slice.chunks_mut(n)` produce trozos `&mut` que no se solapan. Dale uno a cada hilo con ámbito: todos pueden escribir en paralelo, sin cerrojo."
 ["div_ceil"]
 doc = "División que redondea hacia arriba: `10usize.div_ceil(3)` es `4`. Muy práctica para el tamaño de los trozos."
+
+["AtomicUsize"]
+doc = "Un `usize` que muchos hilos pueden modificar a la vez sin `Mutex`: `static COUNT: AtomicUsize = AtomicUsize::new(0);`. Se lee y se cambia con métodos como `load`, `fetch_add` o `fetch_max`, que reciben un orden de memoria (`Ordering::SeqCst` es la opción segura por defecto)."
+["fetch_add"]
+doc = "En un atómico: suma al valor en un solo paso indivisible y devuelve el valor de **antes** de sumar: `COUNT.fetch_add(1, Ordering::SeqCst)`. `fetch_sub` resta igual."
+["fetch_max"]
+doc = "En un atómico: guarda el mayor entre el valor actual y el argumento, en un solo paso indivisible. Muy práctico para recordar un máximo."
+["ThreadId"]
+doc = "Un identificador único de un hilo, de `thread::current().id()`. Los identificadores no se reutilizan mientras el programa se ejecuta, así que puedes compararlos para distinguir hilos."
+["thread::sleep"]
+doc = "`thread::sleep(Duration::from_millis(100))` detiene el hilo actual al menos ese tiempo. Los demás hilos siguen trabajando."

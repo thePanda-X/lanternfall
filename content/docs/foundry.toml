@@ -42,7 +42,7 @@ doc = "A total order: any two values can be compared. Required by `.sort()`, `.m
 ["Clone"]
 doc = "The trait behind `.clone()`: an explicit, possibly expensive copy. Derive it with `#[derive(Clone)]` when every field is `Clone`."
 ["Copy"]
-doc = "Marker trait: values are copied bit-for-bit instead of moved, so the old variable stays usable. Only for small plain data (numbers, `bool`, `char`, structs of those). Requires `Clone`."
+doc = "Marker trait: values are copied bit-for-bit instead of moved, so the old variable stays usable. A type can be `Copy` only if all its fields are `Copy` and it doesn't implement `Drop`, so nothing that owns heap data (`String`, `Vec`, `Box`). Size doesn't matter: `[u8; 4096]` is `Copy`. Requires `Clone`."
 ["ToString"]
 doc = "Provides `.to_string()`. You never implement it directly: every type with `Display` gets it automatically."
 
@@ -55,3 +55,11 @@ doc = "Splits a string at the first match, returning both sides: `\"cog x3\".spl
 doc = "Removes a prefix if it's there: `\"x3\".strip_prefix('x')` is `Some(\"3\")`; without the prefix you get `None`."
 ["max_by_key"]
 doc = "Iterator method: the item with the largest key: `parts.iter().max_by_key(|p| p.weight())`. On a tie it returns the **last** maximum."
+["checked_add"]
+doc = "Addition that can't overflow: `a.checked_add(b)` is `Some(sum)`, or `None` if the result doesn't fit the type. `u32::MAX.checked_add(1)` is `None`. Also `checked_sub`, `checked_mul`, `checked_div`."
+["checked_sub"]
+doc = "Subtraction that can't underflow: `5u32.checked_sub(1)` is `Some(4)`, `0u32.checked_sub(1)` is `None`. You decide what the `None` means."
+["saturating_sub"]
+doc = "Subtraction that stops at the type's edge instead of overflowing: `0u32.saturating_sub(1)` is `0`. Handy when 'at least zero' is the rule you want."
+["saturating_add"]
+doc = "Addition that stops at the type's edge: `u32::MAX.saturating_add(1)` is `u32::MAX`."

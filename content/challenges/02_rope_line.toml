@@ -117,9 +117,9 @@ tests = '''
 '''
 
 hints = [
-  '''Read the compiler's `help:` line on the first error. It points right at the problem in `rope_needed`.''',
-  '''`is_safe` can be one expression: `depth <= 30`. No `if` needed!''',
-  '''For `crate_for`, chain them: `if kg < 10 { 1 } else if kg < 50 { 2 } else { 3 }`. Remember: no semicolons inside the branches.''',
+  '''Read the first error, E0308 `mismatched types`, on `rope_needed`: the function promises a `u32`, but its body produces `()`, nothing. The `help:` line points at the character to blame.''',
+  '''A block's value is its last expression, and a `;` turns an expression into a statement that produces nothing. `is_safe` is a single comparison, and `crate_for` is an `if` / `else if` / `else` expression.''',
+  '''`rope_needed`: drop the `;` after `depth * 2 + knots`. `is_safe`: `depth <= 30`. `crate_for`: `if kg < 10 { 1 } else if kg < 50 { 2 } else { 3 }`, with no semicolons inside the branches.''',
 ]
 
 solution = '''

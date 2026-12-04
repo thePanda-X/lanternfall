@@ -95,9 +95,9 @@ lembrança: concha espiral
 '''
 
 hints = [
-  '''Acusação 1: `first` ainda está em uso quando `push_str` roda. Imprima `first` antes do push, ou faça de `first` uma cópia própria com `.clone()`.''',
-  '''Acusação 2: termine de usar `a` antes de criar `b`. Suba `a.push_str("aurora ");` para logo depois do `let a`.''',
-  '''Acusação 3: `shell` é descartada no `}` interno. Faça `keepsake` ser dona da String: `let keepsake: String;` e `keepsake = shell;` (um movimento, não um empréstimo).''',
+  '''Vá acusação por acusação e leia cada erro: a 1 é E0502 (`first` ainda empresta `manifest` quando `push_str` o altera), a 2 é E0499 (dois empréstimos `&mut` de `log` vivos ao mesmo tempo), a 3 é E0597 (`shell` não vive o bastante).''',
+  '''Um empréstimo dura até o seu último uso. Acusação 1: dê a `first` uma cópia própria. Acusação 2: termine de usar `a` antes de criar `b`. Acusação 3: uma referência não pode viver mais que o dono, então faça `keepsake` ser dono da `String` em vez de pegá-la emprestada.''',
+  '''Acusação 1: `let first = manifest.clone();`. Acusação 2: suba `a.push_str("aurora ");` para logo depois de `let a = &mut log;`. Acusação 3: `let keepsake: String;` e `keepsake = shell;` (um movimento, não um empréstimo).''',
 ]
 
 forbid = [

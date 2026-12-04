@@ -43,7 +43,7 @@ idle = [
   { say = "Toda dirección apunta a algún sitio. Un slice de una cadena es igual: apunta dentro de la original." },
 ]
 done = [
-  { say = "He bajado el puente del tribunal. El Guardián te espera. Mucha suerte." },
+  { say = "El camino al tribunal está abierto. El Guardián te espera. Mucha suerte." },
 ]
 
 [[npc]]

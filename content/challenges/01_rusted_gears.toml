@@ -82,9 +82,9 @@ Teeth passed: 36
 '''
 
 hints = [
-  '''Fix one error at a time, starting with the first one. The compiler often tells you exactly what to change in the `help:` lines.''',
-  '''`turns` changes, so it needs `let mut`.''',
-  '''`teeth * turns` is a `u8`, but `total_teeth` is a `u32`. Convert `teeth` before multiplying: `teeth as u32 * turns`.''',
+  '''Fix one error at a time, starting with the first: E0384, `cannot assign twice to immutable variable`. `turns` is changed with `+=`, but Rust variables can't change unless you say so. Read the `help:` line under it.''',
+  '''The next error is E0308, `mismatched types`: `teeth` is a `u8`, `total_teeth` is a `u32`, and Rust never converts numbers silently. The `as` keyword converts one number type into another.''',
+  '''`let mut turns = 0;` and `let total_teeth: u32 = teeth as u32 * turns;`. Converting `teeth` (not the product) makes the whole multiplication happen in `u32`.''',
 ]
 
 forbid = [
