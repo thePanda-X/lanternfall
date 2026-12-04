@@ -96,15 +96,20 @@ pub fn init() {
     ASSETS.with(|a| *a.borrow_mut() = Rc::new(assets));
 }
 
+/// The assets folder: next to the executable first (an unrelated `assets/` folder in the
+/// directory the game was started from mustn't win), then the working directory, then (debug
+/// builds, `cargo run`) the crate root. A folder counts only if it has the game's sprites.
 fn find_root() -> Option<PathBuf> {
-    let mut candidates = vec![PathBuf::from("assets")];
+    let mut candidates = vec![];
     if let Ok(exe) = std::env::current_exe() {
         if let Some(dir) = exe.parent() {
             candidates.push(dir.join("assets"));
         }
     }
+    candidates.push(PathBuf::from("assets"));
+    #[cfg(debug_assertions)]
     candidates.push(Path::new(env!("CARGO_MANIFEST_DIR")).join("assets"));
-    candidates.into_iter().find(|p| p.is_dir())
+    candidates.into_iter().find(|p| p.join("sprites").join("beacon.png").is_file())
 }
 
 fn load_png(path: &Path) -> Result<Image, String> {

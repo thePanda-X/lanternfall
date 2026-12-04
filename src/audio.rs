@@ -11,7 +11,7 @@ use macroquad::audio::{PlaySoundParams, Sound, load_sound_from_bytes, play_sound
 use macroquad::rand::gen_range;
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Category {
@@ -72,15 +72,19 @@ thread_local! {
     static AUDIO: RefCell<Audio> = RefCell::new(Audio::default());
 }
 
+/// The audio folder: next to the executable first, then the working directory, then (debug
+/// builds, `cargo run`) the crate root. A folder counts only if it has the game's sounds.
 fn find_root() -> Option<PathBuf> {
-    let mut candidates = vec![PathBuf::from("assets/audio")];
+    let mut candidates = vec![];
     if let Ok(exe) = std::env::current_exe() {
         if let Some(dir) = exe.parent() {
             candidates.push(dir.join("assets/audio"));
         }
     }
-    candidates.push(Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/audio"));
-    candidates.into_iter().find(|p| p.is_dir())
+    candidates.push(PathBuf::from("assets/audio"));
+    #[cfg(debug_assertions)]
+    candidates.push(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/audio"));
+    candidates.into_iter().find(|p| p.join("sfx_run.wav").is_file())
 }
 
 /// Check a file before handing it to the decoder (which panics on bad input).

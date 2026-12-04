@@ -1,5 +1,9 @@
 //! Lanternfall: a pixel-art adventure that teaches Rust.
 
+// Release builds are a windowed app on Windows: no console window behind the game. Problems go
+// to lanternfall.log (see log.rs), panics included.
+#![cfg_attr(all(windows, not(debug_assertions), not(test)), windows_subsystem = "windows")]
+
 mod assets;
 mod audio;
 mod clipboard;
@@ -46,15 +50,50 @@ const FOLLOW_GAP: f32 = 18.0;
 const STEP_EVERY: f32 = 14.0;
 
 fn window_conf() -> Conf {
+    // High DPI: draw at the screen's real resolution so text is sharp on scaled displays
+    // (Windows at 125%+, Retina Macs). Positions stay in logical pixels (macroquad divides the
+    // framebuffer size and the mouse by the DPI scale), so layout and the interface-size setting
+    // work as before. Off on Linux, where window sizes would come out in physical pixels.
+    let high_dpi = cfg!(any(windows, target_os = "macos"));
+    let dpi = if high_dpi { system_dpi_scale() } else { 1.0 };
     Conf {
         window_title: "Lanternfall".to_owned(),
-        window_width: 1280,
-        window_height: 720,
-        high_dpi: false,
+        window_width: (1280.0 * dpi).round() as i32,
+        window_height: (720.0 * dpi).round() as i32,
+        high_dpi,
         fullscreen: save::load_settings().fullscreen,
         window_resizable: true,
+        // The lantern, made from assets/sprites/icon_lantern_theme.png by build.rs.
+        icon: Some(macroquad::miniquad::conf::Icon {
+            small: *include_bytes!(concat!(env!("OUT_DIR"), "/icon_16.rgba")),
+            medium: *include_bytes!(concat!(env!("OUT_DIR"), "/icon_32.rgba")),
+            big: *include_bytes!(concat!(env!("OUT_DIR"), "/icon_64.rgba")),
+        }),
         ..Default::default()
     }
+}
+
+/// The Windows display scale (1.5 at 150%). With high DPI on, miniquad creates the window at the
+/// size asked in real pixels, so it's scaled up here to stay 1280x720 logical, like before.
+#[cfg(windows)]
+fn system_dpi_scale() -> f32 {
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn SetProcessDPIAware() -> i32;
+        fn GetDpiForSystem() -> u32;
+    }
+    // miniquad makes the same call when the window opens; until then Windows reports 96 DPI.
+    let dpi = unsafe {
+        SetProcessDPIAware();
+        GetDpiForSystem()
+    };
+    if dpi == 0 { 1.0 } else { (dpi as f32 / 96.0).clamp(1.0, 4.0) }
+}
+
+#[cfg(not(windows))]
+fn system_dpi_scale() -> f32 {
+    // macOS sizes windows in points already.
+    1.0
 }
 
 struct Actor {
@@ -1366,6 +1405,8 @@ impl Game {
         };
         ui::text_centered(&msg, sw / 2.0, sh - 40.0, UI_FONT, color);
         ui::text_centered(tr("F11 fullscreen   H Rust setup help   L language"), sw / 2.0, sh - 18.0, 16, pal::FAINT);
+        // The version, for bug reports (it's in the log too).
+        ui::text_at(concat!("v", env!("CARGO_PKG_VERSION")), 12.0, sh - 22.0, 14, pal::FAINT);
     }
 
     /// Where the title menu's first button starts.
@@ -1663,6 +1704,9 @@ fn spawn_toolchain_check(slot: &Arc<Mutex<Option<runner::Toolchain>>>, recheck: 
         // Debug hook (LF_TOOLCHAIN=missing|old|nolinker) to see the setup help screen.
         let t = match std::env::var("LF_TOOLCHAIN").as_deref() {
             Ok("missing") => runner::Toolchain::Missing,
+            Ok("nodefault") => runner::Toolchain::NoDefault {
+                detail: "error: rustup could not choose a version of rustc to run, because one wasn't specified explicitly, and no default is configured.\nhelp: run 'rustup default stable' to download the latest stable release of Rust and set it as your default toolchain.".into(),
+            },
             Ok("old") => runner::Toolchain::TooOld { version: "rustc 1.70.0 (90c541806 2023-05-31)".into() },
             Ok("nolinker") => runner::Toolchain::NoLinker {
                 version: "rustc 1.99.1".into(),
@@ -1707,6 +1751,13 @@ fn setup_text(tc: Option<&runner::Toolchain>) -> (&'static str, String) {
                 &[("maj", &maj), ("min", &min), ("linker_help", &linker_help)],
             ),
         ),
+        Some(runner::Toolchain::NoDefault { detail }) => (
+            tr("Rust needs one more step"),
+            // One line, so the translation check finds it (see i18n.rs).
+            trf("rustup is installed, but it hasn't downloaded a Rust version to use yet.\n\nOpen a terminal (on Windows: Command Prompt or PowerShell) and run:\n\n```\nrustup default stable\n```\n\nWhen it finishes, press R to check again. What rustup said:\n\n```\n{detail}\n```", &[(
+                "detail", detail,
+            )]),
+        ),
         Some(runner::Toolchain::TooOld { version }) => (
             tr("Your Rust is too old"),
             trf(
@@ -1729,7 +1780,8 @@ fn setup_text(tc: Option<&runner::Toolchain>) -> (&'static str, String) {
 /// Open a web page in the player's browser.
 fn open_url(url: &str) {
     let r = if cfg!(windows) {
-        std::process::Command::new("cmd").args(["/C", "start", "", url]).spawn()
+        // No console window: `cmd` would otherwise flash one.
+        runner::command("cmd").args(["/C", "start", "", url]).spawn()
     } else if cfg!(target_os = "macos") {
         std::process::Command::new("open").arg(url).spawn()
     } else {
@@ -1841,6 +1893,8 @@ fn apply_debug_env(game: &mut Game) -> Debug {
 #[macroquad::main(window_conf)]
 async fn main() {
     log::init();
+    // Old build files (the build cache's old folder, challenges not built in weeks).
+    std::thread::spawn(save::clean_build_cache);
     // The interface language must be set before the content (and any text) loads.
     let lang = i18n::Lang::from_code(&save::load_settings().language).unwrap_or(i18n::Lang::En);
     if let Some(root) = Content::find_root() {
@@ -1882,10 +1936,16 @@ async fn main() {
         }
 
         if is_quit_requested() || game.quit {
+            // Keep the last few seconds of typing (the editor autosaves every 2 s).
+            if let Mode::Coding(c) = &mut game.mode {
+                c.save_now();
+            }
             save::save_settings(&game.progress.settings);
             if !game.in_menus() {
                 game.progress.save();
             }
+            // Don't leave a player's program (or rustc) running after the game is gone.
+            runner::shutdown();
             break;
         }
         next_frame().await;

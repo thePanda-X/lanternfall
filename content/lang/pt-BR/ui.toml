@@ -230,3 +230,8 @@
 "{n} days ago" = "há {n} dias"
 "{n} hours ago" = "há {n} horas"
 "{n} minutes ago" = "há {n} minutos"
+
+# Runtime fixes: stale run results, rustup without a default toolchain.
+"(You edited the code while it ran, so these results aren't marked in the editor. Run again to see them there.)" = "(Você editou o código enquanto ele executava, então estes resultados não aparecem marcados no editor. Execute de novo para vê-los lá.)"
+"Rust needs one more step" = "O Rust precisa de mais um passo"
+"rustup is installed, but it hasn't downloaded a Rust version to use yet.\n\nOpen a terminal (on Windows: Command Prompt or PowerShell) and run:\n\n```\nrustup default stable\n```\n\nWhen it finishes, press R to check again. What rustup said:\n\n```\n{detail}\n```" = "O rustup está instalado, mas ainda não baixou nenhuma versão do Rust.\n\nAbra um terminal (no Windows: Prompt de Comando ou PowerShell) e execute:\n\n```\nrustup default stable\n```\n\nQuando terminar, aperte R para verificar de novo. O que o rustup disse:\n\n```\n{detail}\n```"
