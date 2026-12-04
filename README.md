@@ -6,6 +6,11 @@ you'll build a TCP server and client from scratch.
 
 See [DESIGN.md](DESIGN.md) for the story, curriculum and architecture.
 
+**Licence:** the source code is MIT OR Apache-2.0 ([LICENSE-MIT](LICENSE-MIT),
+[LICENSE-APACHE](LICENSE-APACHE)). Art, audio and content (`assets/`, `audio/`, `art/`,
+`content/`) are all rights reserved -- see [ASSETS-LICENSE.md](ASSETS-LICENSE.md).
+Dependencies: [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt). Copyright (c) 2026 Panda Studios.
+
 ## Running
 
 Requires a Rust toolchain, 1.85 or newer (the game compiles your code with `rustc`). If it's missing, the title screen offers setup help (H).

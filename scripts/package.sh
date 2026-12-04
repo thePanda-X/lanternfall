@@ -1,11 +1,17 @@
 #!/usr/bin/env bash
-# Build a release and package it as dist/lanternfall-<version>-<platform>.tar.gz
-# (binary + assets/ + content/ + README-PLAYERS.txt + LICENSE*).
+# Build a release and package it into dist/.
 #
-# Usage: scripts/package.sh [--target <rust target triple>] [--platform <name>] [--no-build]
-#   --target    cross-compile for this triple (e.g. x86_64-apple-darwin)
-#   --platform  archive suffix (default: guessed from the OS/arch, e.g. linux-x86_64)
-#   --no-build  package an existing build instead of running cargo build
+#   Linux / other:  dist/lanternfall-<version>-<platform>.tar.gz
+#                   (binary + assets/ + content/ + README-PLAYERS.txt + licences + CHANGELOG.md)
+#   macOS:          dist/lanternfall-<version>-<platform>.zip holding Lanternfall.app
+#                   (+ README-PLAYERS.txt, licences, CHANGELOG.md next to it)
+#
+# Usage: scripts/package.sh [--target <triple>] [--universal] [--platform <name>] [--no-build]
+#   --target     cross-compile for this triple (e.g. x86_64-apple-darwin)
+#   --universal  macOS only: build aarch64 + x86_64 and merge them with lipo (platform
+#                defaults to macos-universal)
+#   --platform   archive suffix (default: guessed from the OS/arch, e.g. linux-x86_64)
+#   --no-build   package an existing build instead of running cargo build
 # Env: VERSION overrides the version (default: Cargo.toml's package version).
 set -euo pipefail
 
@@ -13,22 +19,31 @@ cd "$(dirname "$0")/.."
 
 target=""
 platform=""
+universal=0
 build=1
 while [ $# -gt 0 ]; do
     case "$1" in
         --target) target="$2"; shift 2 ;;
+        --universal) universal=1; shift ;;
         --platform) platform="$2"; shift 2 ;;
         --no-build) build=0; shift ;;
-        -h|--help) sed -n '2,10p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,16p' "$0"; exit 0 ;;
         *) echo "unknown argument: $1" >&2; exit 1 ;;
     esac
 done
 
 version="${VERSION:-$(sed -n 's/^version *= *"\(.*\)"/\1/p' Cargo.toml | head -n1)}"
 version="${version#v}"
+os="$(uname -s)"
+
+if [ "$universal" = 1 ]; then
+    if [ "$os" != Darwin ]; then echo "--universal needs macOS (lipo)" >&2; exit 1; fi
+    if [ -n "$target" ]; then echo "--universal and --target don't mix" >&2; exit 1; fi
+    platform="${platform:-macos-universal}"
+fi
 
 if [ -z "$platform" ]; then
-    os="$(uname -s)"; arch="$(uname -m)"
+    arch="$(uname -m)"
     if [ -n "$target" ]; then arch="${target%%-*}"; fi
     case "$arch" in arm64) arch="aarch64" ;; amd64) arch="x86_64" ;; esac
     case "$os" in
@@ -39,47 +54,150 @@ if [ -z "$platform" ]; then
     esac
 fi
 
-if [ -n "$target" ]; then
-    bin_dir="target/$target/release"
-    target_args=(--target "$target")
-else
-    bin_dir="target/release"
-    target_args=()
-fi
+# Build (unless --no-build) and print the path of the built binary for one target ("" = host).
+built_binary() {
+    local t="$1" dir args=()
+    if [ -n "$t" ]; then dir="target/$t/release"; args=(--target "$t"); else dir="target/release"; fi
+    if [ "$build" = 1 ]; then
+        cargo build --release --locked ${args[@]+"${args[@]}"} >&2
+    fi
+    if [ -f "$dir/lanternfall.exe" ]; then echo "$dir/lanternfall.exe"; return; fi
+    if [ ! -f "$dir/lanternfall" ]; then echo "binary not found: $dir/lanternfall" >&2; exit 1; fi
+    echo "$dir/lanternfall"
+}
 
-if [ "$build" = 1 ]; then
-    cargo build --release ${target_args[@]+"${target_args[@]}"}
-fi
+# The game data, copied into $1: assets/ and content/, without the writer-only docs
+# (content/STORY.md, content/lang/TRANSLATING.md, content/lang/*/GLOSSARY.md -- the game
+# never reads Markdown files).
+copy_data() {
+    cp -R assets content "$1/"
+    find "$1/content" -name '*.md' -type f -delete
+}
 
-exe="lanternfall"
-if [ -f "$bin_dir/lanternfall.exe" ]; then exe="lanternfall.exe"; fi
-if [ ! -f "$bin_dir/$exe" ]; then
-    echo "binary not found: $bin_dir/$exe" >&2
-    exit 1
-fi
+# What the player gets to read: README, licences, notices, changelog. Copied into $1.
+copy_docs() {
+    cp README-PLAYERS.txt CHANGELOG.md THIRD-PARTY-NOTICES.txt ASSETS-LICENSE.md "$1/"
+    for f in LICENSE*; do
+        [ -e "$f" ] && cp "$f" "$1/"
+    done
+}
 
 name="lanternfall-$version-$platform"
 stage="dist/$name"
 rm -rf "$stage"
 mkdir -p "$stage"
-cp "$bin_dir/$exe" "$stage/"
-cp -R assets content "$stage/"
-cp README-PLAYERS.txt "$stage/"
-for f in LICENSE*; do
-    [ -e "$f" ] && cp "$f" "$stage/"
-done
 
-case "$platform" in
-    windows-*)
-        archive="dist/$name.zip"
-        rm -f "$archive"
-        (cd dist && zip -qr "$name.zip" "$name")
-        ;;
-    *)
-        archive="dist/$name.tar.gz"
-        rm -f "$archive"
-        tar -C dist -czf "$archive" "$name"
-        ;;
-esac
+if [ "$os" = Darwin ]; then
+    # Lanternfall.app/Contents/
+    #   Info.plist
+    #   MacOS/lanternfall           (universal binary with --universal)
+    #   MacOS/assets -> ../Resources/assets, MacOS/content -> ../Resources/content
+    #   Resources/assets/, Resources/content/, Resources/lanternfall.icns
+    # The game looks for assets/ and content/ next to its executable; the symlinks keep the
+    # data in Resources/, where codesign expects it (it rejects folders in MacOS/).
+    app="$stage/Lanternfall.app"
+    mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+    exe="$app/Contents/MacOS/lanternfall"
+    if [ "$universal" = 1 ]; then
+        arm="$(built_binary aarch64-apple-darwin)"
+        x86="$(built_binary x86_64-apple-darwin)"
+        lipo -create "$arm" "$x86" -output "$exe"
+        lipo -info "$exe"
+    else
+        bin="$(built_binary "$target")"
+        cp "$bin" "$exe"
+    fi
+    chmod +x "$exe"
+    copy_data "$app/Contents/Resources"
+    ln -s ../Resources/assets "$app/Contents/MacOS/assets"
+    ln -s ../Resources/content "$app/Contents/MacOS/content"
+
+    icon_key=""
+    if [ -f store/icon_1024.png ] && command -v iconutil >/dev/null && command -v sips >/dev/null; then
+        iconset="$(mktemp -d)/lanternfall.iconset"
+        mkdir -p "$iconset"
+        for s in 16 32 128 256 512; do
+            sips -z "$s" "$s" store/icon_1024.png --out "$iconset/icon_${s}x${s}.png" >/dev/null
+            sips -z "$((s * 2))" "$((s * 2))" store/icon_1024.png --out "$iconset/icon_${s}x${s}@2x.png" >/dev/null
+        done
+        iconutil -c icns "$iconset" -o "$app/Contents/Resources/lanternfall.icns"
+        rm -rf "$(dirname "$iconset")"
+        icon_key="	<key>CFBundleIconFile</key>
+	<string>lanternfall</string>"
+    else
+        echo "note: no icon (needs store/icon_1024.png, sips and iconutil)" >&2
+    fi
+
+    # CFBundleVersion must be numbers and dots only.
+    bundle_version="${version%%[-+]*}"
+    cat > "$app/Contents/Info.plist" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>en</string>
+	<key>CFBundleDisplayName</key>
+	<string>Lanternfall</string>
+	<key>CFBundleExecutable</key>
+	<string>lanternfall</string>
+	<key>CFBundleIdentifier</key>
+	<string>com.pandastudios.lanternfall</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>Lanternfall</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>$version</string>
+	<key>CFBundleVersion</key>
+	<string>$bundle_version</string>
+$icon_key
+	<key>LSApplicationCategoryType</key>
+	<string>public.app-category.educational-games</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>10.12</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>NSHumanReadableCopyright</key>
+	<string>Copyright (c) 2026 Panda Studios</string>
+</dict>
+</plist>
+EOF
+    plutil -lint "$app/Contents/Info.plist"
+
+    # Ad-hoc sign the whole bundle (no Apple Developer ID): Apple Silicon refuses unsigned
+    # code, and a bundle whose signature doesn't cover its Info.plist/resources is reported
+    # as "damaged" instead of offering System Settings > Privacy & Security > Open Anyway.
+    if codesign --force --sign - --timestamp=none "$app"; then
+        codesign --verify --strict --verbose=2 "$app"
+    else
+        echo "warning: ad-hoc codesign of $app failed; shipping it unsigned" >&2
+    fi
+    copy_docs "$stage"
+
+    archive="dist/$name.zip"
+    rm -f "$archive"
+    # ditto keeps the executable bit, symlinks and the signature's extended attributes.
+    ditto -c -k --keepParent "$stage" "$archive"
+else
+    bin="$(built_binary "$target")"
+    cp "$bin" "$stage/"
+    copy_data "$stage"
+    copy_docs "$stage"
+    case "$platform" in
+        windows-*)
+            archive="dist/$name.zip"
+            rm -f "$archive"
+            (cd dist && zip -qr "$name.zip" "$name")
+            ;;
+        *)
+            archive="dist/$name.tar.gz"
+            rm -f "$archive"
+            tar -C dist -czf "$archive" "$name"
+            ;;
+    esac
+fi
 rm -rf "$stage"
 echo "$archive"

@@ -1,5 +1,5 @@
 # Build a release and package it as dist\lanternfall-<version>-<platform>.zip
-# (lanternfall.exe + assets\ + content\ + README-PLAYERS.txt + LICENSE*).
+# (lanternfall.exe + assets\ + content\ + README-PLAYERS.txt + licences + notices + CHANGELOG.md).
 #
 # Usage: powershell -ExecutionPolicy Bypass -File scripts\package.ps1 [-Target <triple>] [-Platform <name>] [-NoBuild] [-Version <x.y.z>]
 #   -Target    Rust target triple (default: host; e.g. x86_64-pc-windows-msvc)
@@ -49,7 +49,10 @@ New-Item -ItemType Directory -Force $stage | Out-Null
 Copy-Item $exe $stage
 Copy-Item -Recurse assets (Join-Path $stage "assets")
 Copy-Item -Recurse content (Join-Path $stage "content")
-Copy-Item README-PLAYERS.txt $stage
+# Writer-only docs (content\STORY.md, content\lang\TRANSLATING.md, content\lang\*\GLOSSARY.md)
+# stay out: the game never reads Markdown files.
+Get-ChildItem -Recurse -File -Filter "*.md" (Join-Path $stage "content") | Remove-Item -Force
+Copy-Item README-PLAYERS.txt, CHANGELOG.md, THIRD-PARTY-NOTICES.txt, ASSETS-LICENSE.md $stage
 Get-ChildItem -File -Filter "LICENSE*" | ForEach-Object { Copy-Item $_.FullName $stage }
 
 $archive = Join-Path "dist" "$name.zip"

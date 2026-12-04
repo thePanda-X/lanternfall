@@ -20,24 +20,37 @@ jobs:
       matrix:
         include:
           - os: windows-latest
-            target: x86_64-pc-windows-msvc
+            targets: x86_64-pc-windows-msvc
+            toolchain_targets: x86_64-pc-windows-msvc
             platform: windows-x86_64
-            test: true
+          # One universal Lanternfall.app: both slices are built on the Apple Silicon
+          # runner and merged with lipo.
           - os: macos-latest
-            target: aarch64-apple-darwin
-            platform: macos-aarch64
-            test: true
-          # Cross-compiled on the Apple Silicon runner; the tests run in the aarch64 job.
-          - os: macos-latest
-            target: x86_64-apple-darwin
-            platform: macos-x86_64
-            test: false
+            targets: aarch64-apple-darwin x86_64-apple-darwin
+            toolchain_targets: aarch64-apple-darwin,x86_64-apple-darwin
+            platform: macos-universal
           - os: ubuntu-latest
-            target: x86_64-unknown-linux-gnu
+            targets: x86_64-unknown-linux-gnu
+            toolchain_targets: x86_64-unknown-linux-gnu
             platform: linux-x86_64
-            test: true
     steps:
       - uses: actions/checkout@v4
+
+      - name: Version
+        id: version
+        shell: bash
+        run: |
+          cargo_version="$(sed -n 's/^version *= *"\(.*\)"/\1/p' Cargo.toml | head -n1)"
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            v="${GITHUB_REF_NAME#v}"
+            if [[ "$v" != "$cargo_version" ]]; then
+              echo "::error::Tag $GITHUB_REF_NAME doesn't match Cargo.toml version $cargo_version. Bump Cargo.toml (and CHANGELOG.md) or retag."
+              exit 1
+            fi
+          else
+            v="$cargo_version"
+          fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
 
       - name: Install Linux dependencies
         if: runner.os == 'Linux'
@@ -47,42 +60,82 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.target }}
+          targets: ${{ matrix.toolchain_targets }}
           components: rustfmt
 
       - uses: Swatinem/rust-cache@v2
         with:
-          key: ${{ matrix.target }}
-
-      - name: Version
-        id: version
-        shell: bash
-        run: |
-          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
-            v="${GITHUB_REF_NAME#v}"
-          else
-            v="$(sed -n 's/^version *= *"\(.*\)"/\1/p' Cargo.toml | head -n1)"
-          fi
-          echo "version=$v" >> "$GITHUB_OUTPUT"
+          key: ${{ matrix.platform }}
 
       - name: Test
-        if: matrix.test
         run: cargo test --release --locked
 
+      # The Intel slice can't run its tests on the Apple Silicon runner, but they must compile.
+      - name: Compile tests (macOS x86_64)
+        if: runner.os == 'macOS'
+        run: cargo test --release --locked --no-run --target x86_64-apple-darwin
+
       - name: Build
-        run: cargo build --release --locked --target ${{ matrix.target }}
+        shell: bash
+        run: |
+          for t in ${{ matrix.targets }}; do
+            cargo build --release --locked --target "$t"
+          done
 
       - name: Package (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
-        run: ./scripts/package.ps1 -NoBuild -Target ${{ matrix.target }} -Platform ${{ matrix.platform }} -Version ${{ steps.version.outputs.version }}
+        run: ./scripts/package.ps1 -NoBuild -Target ${{ matrix.targets }} -Platform ${{ matrix.platform }} -Version ${{ steps.version.outputs.version }}
 
-      - name: Package (macOS / Linux)
-        if: runner.os != 'Windows'
+      - name: Package (macOS)
+        if: runner.os == 'macOS'
         shell: bash
         env:
           VERSION: ${{ steps.version.outputs.version }}
-        run: ./scripts/package.sh --no-build --target ${{ matrix.target }} --platform ${{ matrix.platform }}
+        run: ./scripts/package.sh --no-build --universal --platform ${{ matrix.platform }}
+
+      - name: Package (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: ./scripts/package.sh --no-build --target ${{ matrix.targets }} --platform ${{ matrix.platform }}
+
+      - name: Check the archive
+        shell: bash
+        run: |
+          shopt -s nullglob
+          archives=(dist/*.zip dist/*.tar.gz)
+          [[ ${#archives[@]} -eq 1 ]] || { echo "::error::expected one archive, got: ${archives[*]}"; exit 1; }
+          py="$(command -v python3 || command -v python)"
+          "$py" scripts/check_package.py "${archives[0]}"
+
+      - name: Check the app bundle (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          mkdir -p /tmp/unpacked
+          ditto -x -k dist/*.zip /tmp/unpacked
+          app="$(echo /tmp/unpacked/*/Lanternfall.app)"
+          lipo -verify_arch "$app/Contents/MacOS/lanternfall" arm64 x86_64
+          plutil -p "$app/Contents/Info.plist"
+          codesign --verify --strict --verbose=2 "$app"
+          ls -l "$app/Contents/MacOS" "$app/Contents/Resources"
+
+      # Best effort: the runner's VM may have no usable OpenGL. Starts the bundled binary from /
+      # (so content must be found inside the app), screenshots the title after 45 frames, exits.
+      - name: Launch the app (macOS, best effort)
+        if: runner.os == 'macOS'
+        continue-on-error: true
+        shell: bash
+        run: |
+          app="$(echo /tmp/unpacked/*/Lanternfall.app)"
+          cd /
+          status=0
+          LF_SCENE=title LF_SHOT=/tmp/lf_title.png LF_SAVE_DIR=/tmp/lf_save \
+            perl -e 'alarm 120; exec @ARGV' "$app/Contents/MacOS/lanternfall" || status=$?
+          tail -n 20 /tmp/lf_save/lanternfall.log 2>/dev/null || true
+          [[ $status -eq 0 ]] && test -s /tmp/lf_title.png
 
       - uses: actions/upload-artifact@v4
         with:

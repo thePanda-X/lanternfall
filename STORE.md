@@ -55,33 +55,53 @@ objects, and points you at what to learn next (Cargo, `serde`, `async`/`tokio`).
 - A Codex that collects every lesson you've learned
 - Ends with a real, concurrent TCP server and client speaking a text protocol you designed
 - Cozy hand-made pixel art, music and sound; adjustable volumes and dialogue speed
+- Fully translated into English, Spanish (Spain) and Brazilian Portuguese -- story,
+  lessons, challenges and interface (switch any time)
+- 3 save slots
+- Roughly 15-25 hours to finish (an estimate: it depends on how much Rust you already know)
+- Fully offline, no telemetry: your code is compiled and run locally by your own `rustc`
 
 ## System requirements
 
 - **A Rust toolchain is required.** Install it from https://rustup.rs (the default
-  install includes `rustc` and `rustfmt`, which the game uses). On Windows, rustup will
-  also ask for the Visual Studio C++ Build Tools.
-- Windows 10/11 (x86_64), macOS (Apple Silicon or Intel), or Linux (x86_64, X11)
-- OpenGL-capable graphics, 1280x720 or larger display
+  install includes `rustc` and `rustfmt`, which the game uses). The toolchain takes about
+  1-1.5 GB of disk space; on Windows, rustup also asks for the Visual Studio C++ Build
+  Tools, which need a few GB more.
+- **Windows** 10/11 (x86_64)
+- **macOS** 11 Big Sur or later: one universal download (`Lanternfall.app`) that runs natively
+  on Apple Silicon and Intel
+- **Linux** (x86_64): X11, or Wayland through XWayland; OpenGL 2.1; ALSA (`libasound2`),
+  `libGL`, `libX11`, `libXi` (already present on most desktops)
+- OpenGL 2.1-capable graphics, 1280x720 or larger display
+- Disk: about 35 MB for the game (27 MB download), plus the Rust toolchain and a small
+  cache of your compiled solutions
 - Keyboard and mouse
 - Familiarity with at least one other programming language is assumed
-- The networking chapter only runs servers on 127.0.0.1; no internet connection needed
+- Fully offline: no internet connection or account needed, no telemetry. The networking
+  chapters only run servers on 127.0.0.1
+
+## Languages
+
+English, Spanish (Spain), Brazilian Portuguese (interface, story, lessons and
+challenges; code identifiers stay in English, as in real-world Rust).
 
 ## Screenshot shot list
 
-Captured with the debug hooks (`LF_SCENE`, `LF_ISLAND`, `LF_DONE`, `LF_SHOT`,
-`LF_FRAMES`); current captures are in `store/screenshots/`.
+Captured at 1280x720 with the debug hooks (see DESIGN.md); current captures are in
+`store/screenshots/`. Every capture uses `LF_SAVE_DIR=<empty temp folder> LF_LANG=en
+LF_UI_SCALE=100` plus the variables below (`PRIOR` = the ids of every challenge before
+`lantern_protocol`, in story order).
 
-| # | File | Shows |
-|---|---|---|
-| 1 | `01_title.png` | Title screen: night sea, sailboat, the dark Lighthouse |
-| 2 | `02_explore_hive.png` | Exploring the Hive (ch8) with Ferrous; an automaton with a `!` quest marker |
-| 3 | `03_explore_signal_tower.png` | Signal Tower (ch7) village and dock |
-| 4 | `04_dialogue.png` | Dialogue box with Ferrous's portrait on Warden's Isle |
-| 5 | `05_coding_ferrous_explains_error.png` | Coding screen: lesson on ownership, a moved-value error, Ferrous's explanation above the real E0382 output |
-| 6 | `06_coding_tests_pass.png` | The Lantern Protocol capstone: enum code, "All 18 checks passed!" |
-| 7 | `07_unlock_card.png` | "NEW ITEM UNLOCKED" card for the Navigator's Compass (go to definition) |
-| 8 | `08_credits.png` | Credits: every beacon lit, the Lighthouse beam sweeping |
+| # | File | Shows | Variables |
+|---|---|---|---|
+| 1 | `01_title.png` | Title: night sea, sailboat, the dark Lighthouse, Play / Settings / Quit, language picker | `LF_SCENE=title LF_FRAMES=90` |
+| 2 | `02_explore_hive.png` | Exploring the Hive (ch8) with Ferrous; an automaton with a `!` quest marker | `LF_ISLAND=hive LF_SCENE=explore` |
+| 3 | `03_explore_signal_tower.png` | Signal Tower (ch7) village and dock | `LF_ISLAND=signal_tower LF_SCENE=explore` |
+| 4 | `04_dialogue.png` | Dialogue box with Ferrous's portrait on Warden's Isle | `LF_ISLAND=wardens_isle LF_SCENE=dialogue LF_FRAMES=400` |
+| 5 | `05_coding_ferrous_explains_error.png` | Coding screen: lesson on ownership, a moved-value error, Ferrous's explanation above the real E0382 output | `LF_ISLAND=wardens_isle LF_SCENE=coding:moved_lantern LF_RUN=1` |
+| 6 | `06_coding_tests_pass.png` | The Lantern Protocol capstone: enum code, "All 18 checks passed!" | `LF_DONE=PRIOR LF_ISLAND=signal_tower LF_SCENE=coding:lantern_protocol LF_SOLVE=1 LF_RUN=1` |
+| 7 | `07_unlock_card.png` | "NEW ITEM UNLOCKED" card for the Navigator's Compass (go to definition) | `LF_ISLAND=cartographers LF_SCENE=unlock:goto_def LF_FRAMES=90` |
+| 8 | `08_credits.png` | Credits: every beacon lit, the Lighthouse beam sweeping | `LF_ISLAND=lighthouse LF_DONE=all LF_SCENE=credits LF_FRAMES=1200` |
 
 Still wanted (need manual setup or a capture of live interaction):
 
@@ -90,3 +110,12 @@ Still wanted (need manual setup or a capture of live interaction):
 - The Lighthouse finale challenge with a passing server test run
 - The Codex screen
 - A short GIF: run code -> beacon relights
+- The title or a coding screen in Spanish / Portuguese (`LF_LANG=es`, `LF_LANG=pt-BR`)
+- The save slot picker (`LF_SCENE=slots`) and the Panda Studios splash (`LF_SCENE=splash`)
+
+## App icon
+
+`store/icon_1024.png` (Ferrous on a night-sea tile, made from the crab sprite) is the macOS app
+icon -- `scripts/package.sh` turns it into `Lanternfall.app/Contents/Resources/lanternfall.icns`
+-- and can serve as the itch.io cover/thumbnail source. Replace it with a designed icon at
+the same size to change both.
