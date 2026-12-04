@@ -680,14 +680,12 @@ mod tests {
     use super::*;
     use crate::content::Content;
     use std::collections::VecDeque;
-    use std::path::Path;
 
     /// Every NPC must be reachable from the spawn point once all gates are open,
     /// and every challenge giver must be reachable with only *earlier* gates open.
     #[test]
     fn islands_are_connected() {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
-        let content = Content::load_from(&root).expect("content");
+        let content = Content::load_from(&crate::content::test_root(), crate::i18n::Lang::En).expect("content");
         let only: Vec<String> = std::env::var("LF_ONLY").map(|v| v.split(',').map(|s| s.trim().to_string()).collect()).unwrap_or_default();
         for island in content.islands.iter().filter(|i| only.is_empty() || only.contains(&i.id)) {
             let map = Map::parse(&island.map);

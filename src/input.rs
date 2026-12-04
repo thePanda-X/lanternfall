@@ -35,6 +35,13 @@ pub fn is_ctrl(m: KeyMods) -> bool {
     (m.ctrl && !m.alt) || m.logo
 }
 
+/// Debug aid (LF_KEYLOG=1): write every raw key and character event to the log file, to
+/// diagnose shortcuts that don't arrive as expected on some keyboards.
+pub fn keylog() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("LF_KEYLOG").is_some())
+}
+
 #[derive(Default)]
 struct Collector {
     frame: FrameInput,
@@ -45,11 +52,17 @@ impl EventHandler for Collector {
     fn draw(&mut self) {}
 
     fn key_down_event(&mut self, keycode: KeyCode, keymods: KeyMods, _repeat: bool) {
+        if keylog() {
+            crate::log::info(&format!("key down {keycode:?} {keymods:?}"));
+        }
         self.frame.keys.push((keycode, keymods));
         self.frame.events.push(Ev::Key(keycode, keymods));
     }
 
     fn char_event(&mut self, character: char, keymods: KeyMods, _repeat: bool) {
+        if keylog() {
+            crate::log::info(&format!("char {character:?} {keymods:?}"));
+        }
         if character.is_control() || is_ctrl(keymods) {
             return;
         }

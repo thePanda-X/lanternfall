@@ -10,3 +10,10 @@ serde_json = "1.0.154"
 toml = "1.2.3"
 # Reads installed fonts' names and weights (same version macroquad's fontdue uses).
 ttf-parser = "0.25"
+# The system language, to pick the game's language on first launch.
+sys-locale = "0.3"
+
+# Optimize dependencies (image/audio decoding) even in dev builds; the game itself stays
+# quick to rebuild. Without this, decoding the splash logo adds seconds to debug startup.
+[profile.dev.package."*"]
+opt-level = 3

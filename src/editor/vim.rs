@@ -2,6 +2,7 @@
 //! (`d c y > <`) with motions and text objects, counts, a yank register, `f/t` finds,
 //! `/` search, `.` repeat, and a few `:` commands (`:w :q :wq :run :<line>`).
 
+use crate::i18n::{tr, trf};
 use super::{Batch, EditKind, Editor, Pos, Request, char_class, set_clipboard};
 use crate::input::{Ev, is_ctrl};
 use macroquad::prelude::KeyCode;
@@ -1164,7 +1165,7 @@ impl Editor {
             self.vim.search = Some(rest.to_string());
             match self.search(self.cur, rest, kind == "/") {
                 Some(p) => self.cur = p,
-                None => self.set_status(format!("Pattern not found: {rest}")),
+                None => self.set_status(trf("Pattern not found: {pattern}", &[("pattern", &rest)])),
             }
             if self.vim.is_visual() {
                 return;
@@ -1179,7 +1180,7 @@ impl Editor {
             "" => {}
             "w" => {
                 self.requests.push(Request::Save);
-                self.set_status("written".into());
+                self.set_status(tr("written").into());
             }
             "q" | "q!" | "quit" => self.requests.push(Request::Close),
             "wq" | "x" | "wq!" => {
@@ -1193,7 +1194,7 @@ impl Editor {
                     let row = line.saturating_sub(1).min(self.lines.len() - 1);
                     self.cur = self.first_nonblank(row);
                 } else {
-                    self.set_status(format!("Not an editor command: {rest}  (try :w :q :run :<line>)"));
+                    self.set_status(trf("Not an editor command: {cmd}  (try :w :q :run :<line>)", &[("cmd", &rest)]));
                 }
             }
         }

@@ -2,6 +2,7 @@
 //! a fanfare, the item's icon popping in over golden rays, its name and what it does,
 //! then the player presses a key to continue. Several unlocks are shown one after another.
 
+use crate::i18n::tr;
 use crate::assets;
 use crate::audio;
 use crate::content::UpgradeDef;
@@ -117,10 +118,10 @@ impl UnlockCard {
         }
 
         // Header, with a little shimmer sweeping across.
-        let header = "NEW ITEM UNLOCKED";
+        let header = tr("NEW ITEM UNLOCKED");
         let hy = r.y + 24.0;
-        let start = hx - cwid * header.len() as f32 / 2.0;
-        let sweep = ((t * 0.9) % 2.0) * (header.len() as f32 + 8.0) - 4.0;
+        let start = hx - cwid * header.chars().count() as f32 / 2.0;
+        let sweep = ((t * 0.9) % 2.0) * (header.chars().count() as f32 + 8.0) - 4.0;
         for (i, ch) in header.chars().enumerate() {
             let glow = (1.0 - ((i as f32 - sweep).abs() / 3.0)).max(0.0);
             let c = Color::new(
@@ -154,9 +155,8 @@ impl UnlockCard {
         let ready = t >= INPUT_DELAY;
         if ready {
             let blink = 0.55 + 0.45 * (t * 4.0).sin().abs();
-            let more = if self.idx + 1 < self.items.len() { "  (next item)" } else { "" };
-            let prompt = format!("Press E / Enter to continue{more}");
-            ui::text_centered(&prompt, hx, r.y + r.h - 40.0, UI_FONT, Color::new(pal::ACCENT.r, pal::ACCENT.g, pal::ACCENT.b, blink));
+            let prompt = if self.idx + 1 < self.items.len() { tr("Press E / Enter to continue  (next item)") } else { tr("Press E / Enter to continue") };
+            ui::text_centered(prompt, hx, r.y + r.h - 40.0, UI_FONT, Color::new(pal::ACCENT.r, pal::ACCENT.g, pal::ACCENT.b, blink));
         }
         if ready && continue_pressed {
             audio::play("ui_select");

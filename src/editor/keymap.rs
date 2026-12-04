@@ -7,20 +7,21 @@
 //! waits up to a second, like vim's `timeoutlen`.
 
 use super::{Editor, Request};
+use crate::i18n::n_;
 use crate::input::{Ev, is_ctrl};
 use macroquad::prelude::KeyCode;
 
 /// (action id, label, editor feature that unlocks it, default mapping).
 pub const VIM_ACTIONS: &[(&str, &str, Option<&str>, &str)] = &[
-    ("run", "Run the code", None, "<leader>x"),
-    ("goto_def", "Go to definition", Some("goto_def"), "<leader>gd"),
-    ("jump_back", "Jump back", Some("goto_def"), "<C-o>"),
-    ("hover", "Show docs under cursor", Some("hover_docs"), "K"),
-    ("outline", "Symbol outline", Some("outline"), "<leader>o"),
-    ("rename", "Rename symbol", Some("rename"), "<leader>rn"),
-    ("quick_fix", "Apply quick fix", Some("quick_fix"), "<leader>ca"),
-    ("my_tests", "Run my tests", Some("test_runner"), "<leader>t"),
-    ("format", "Format file", Some("format_on_save"), "<leader>f"),
+    ("run", n_("Run the code"), None, "<leader>x"),
+    ("goto_def", n_("Go to definition"), Some("goto_def"), "<leader>gd"),
+    ("jump_back", n_("Jump back"), Some("goto_def"), "<C-o>"),
+    ("hover", n_("Show docs under cursor"), Some("hover_docs"), "K"),
+    ("outline", n_("Symbol outline"), Some("outline"), "<leader>o"),
+    ("rename", n_("Rename symbol"), Some("rename"), "<leader>rn"),
+    ("quick_fix", n_("Apply quick fix"), Some("quick_fix"), "<leader>ca"),
+    ("my_tests", n_("Run my tests"), Some("test_runner"), "<leader>t"),
+    ("format", n_("Format file"), Some("format_on_save"), "<leader>f"),
 ];
 
 const TIMEOUT: f64 = 1.0;

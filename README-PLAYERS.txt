@@ -73,6 +73,9 @@ a USB stick), create an empty file called portable.txt beside the executable.
 ------------------
   - The title screen tells you whether Rust was found. Press H there for
     setup help (it also checks that Rust can build programs).
+  - Language: English, Español (Spain) or Português (Brasil). Press L on the
+    title screen, or Pause menu > Settings > Language. Code you already
+    started keeps its language until you press "Reset code".
   - Text too small or too big? Pause menu > Settings > Display > Interface
     size. F11 toggles fullscreen.
   - Want your own coding font (Fira Code, JetBrains Mono...)? Settings >

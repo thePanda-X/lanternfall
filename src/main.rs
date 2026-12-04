@@ -2,6 +2,7 @@
 
 mod assets;
 mod audio;
+mod clipboard;
 mod coding;
 mod credits;
 mod codex;
@@ -10,6 +11,7 @@ mod dialogue;
 mod editor;
 mod fonts;
 mod highlight;
+mod i18n;
 mod input;
 mod log;
 mod pause;
@@ -25,6 +27,7 @@ use codex::Codex;
 use content::{ChallengeDef, Content, IslandDef, Line, NpcDef};
 use dialogue::{After, Dialogue, Speaker};
 use pause::{PauseEvent, PauseMenu};
+use i18n::{tr, trf};
 use input::Input;
 use macroquad::prelude::*;
 use save::Progress;
@@ -102,6 +105,8 @@ impl IslandState {
 }
 
 enum Mode {
+    /// The splash shown at startup; the time since it began.
+    Splash(f32),
     Title,
     Explore,
     Dialogue(Dialogue),
@@ -120,6 +125,54 @@ struct Transition {
 }
 
 const TRANSITION_TIME: f32 = 2.4;
+
+/// Splash timing (seconds). First each studio logo (the PNGs in `assets/splash/`) for
+/// SPLASH_LOGO_TIME, then the lantern scene: the lantern lights at SPLASH_LIGHT_AT and
+/// everything fades into the title at SPLASH_TIME (both relative to the scene's start).
+const SPLASH_LOGO_TIME: f32 = 2.8;
+const SPLASH_LIGHT_AT: f32 = 0.9;
+const SPLASH_TIME: f32 = 3.4;
+const SPLASH_FADE: f32 = 0.6;
+
+/// The save-slot picker on the title screen.
+struct SlotMenu {
+    /// Highlighted slot (0-based).
+    sel: usize,
+    /// When erasing a slot was first asked for: (slot, time). A second press erases it.
+    confirm_erase: Option<(usize, f64)>,
+}
+
+impl SlotMenu {
+    fn new() -> Self {
+        // Start on the slot played last.
+        SlotMenu { sel: save::slot() - 1, confirm_erase: None }
+    }
+
+    fn confirming(&self, i: usize) -> bool {
+        self.confirm_erase.is_some_and(|(s, t)| s == i && get_time() - t < 4.0)
+    }
+}
+
+/// Where each slot card is drawn.
+fn slot_rects() -> Vec<Rect> {
+    let (sw, sh) = (ui::sw(), ui::sh());
+    let w = (sw - 80.0).min(620.0);
+    let h = 74.0;
+    let gap = 12.0;
+    let top = (sh * 0.42).max(190.0);
+    (0..save::SLOTS).map(|i| Rect::new(((sw - w) / 2.0).round(), top + i as f32 * (h + gap), w, h)).collect()
+}
+
+/// "just now", "5 minutes ago", "3 days ago"...
+fn ago(secs: u64) -> String {
+    let (n, one, many) = match secs {
+        0..60 => return tr("just now").into(),
+        60..3600 => (secs / 60, tr("1 minute ago"), tr("{n} minutes ago")),
+        3600..86_400 => (secs / 3600, tr("1 hour ago"), tr("{n} hours ago")),
+        _ => (secs / 86_400, tr("1 day ago"), tr("{n} days ago")),
+    };
+    if n == 1 { one.to_string() } else { i18n::fill(many, &[("n", &n)]) }
+}
 
 struct Game {
     content: Content,
@@ -143,10 +196,26 @@ struct Game {
     time: f32,
     /// Exploring is the active screen this frame (the HUD's talk prompt and key hints).
     exploring: bool,
-    /// When N was first pressed on the title ("press N again to erase your progress").
-    confirm_new: Option<f64>,
+    /// The save-slot picker is open over the title.
+    slots: Option<SlotMenu>,
     /// The player chose Quit on the title screen.
     quit: bool,
+    /// The highlighted title menu item (see TITLE_ITEMS).
+    title_sel: usize,
+    /// The title's language list is open, with this language highlighted.
+    lang_menu: Option<usize>,
+    /// Settings opened from the title screen.
+    title_settings: Option<PauseMenu>,
+}
+
+/// The title screen's menu.
+const TITLE_ITEMS: [&str; 3] = [i18n::n_("Play"), i18n::n_("Settings"), i18n::n_("Quit")];
+
+/// What the player picked on the title screen.
+enum TitleChoice {
+    Play,
+    Settings,
+    Quit,
 }
 
 impl Game {
@@ -170,7 +239,7 @@ impl Game {
             player: Actor::new(spawn),
             ferrous: Actor::new(spawn + vec2(-14.0, 0.0)),
             trail: VecDeque::new(),
-            mode: Mode::Title,
+            mode: Mode::Splash(0.0),
             input: Input::new(),
             rt,
             transition: None,
@@ -181,8 +250,11 @@ impl Game {
             step_dist: 0.0,
             time: 0.0,
             exploring: false,
-            confirm_new: None,
+            slots: None,
             quit: false,
+            title_sel: 0,
+            lang_menu: None,
+            title_settings: None,
             content,
         }
     }
@@ -192,7 +264,7 @@ impl Game {
     fn new_game(&mut self) {
         // Preferences (audio, display, editor) survive a new game.
         let settings = self.progress.settings.clone();
-        save::wipe();
+        save::wipe_slot(save::slot());
         let first = self.content.first_island().id.clone();
         self.progress = Progress { island: first.clone(), settings, ..Default::default() };
         self.progress.seen.insert("tracked:complete".into());
@@ -279,6 +351,38 @@ impl Game {
             .cloned()
     }
 
+    /// Switch to the language chosen in settings, if it changed: reload the content in it and
+    /// swap the texts of whatever is on screen.
+    fn sync_language(&mut self) {
+        let want = i18n::Lang::from_code(&self.progress.settings.language).unwrap_or(i18n::Lang::En);
+        if want == self.content.lang {
+            return;
+        }
+        let Some(root) = i18n::root() else { return };
+        match Content::load_from(root, want) {
+            Ok(content) => {
+                i18n::set(want, root);
+                self.content = content;
+                if let Some(def) = self.content.island(&self.island.def.id).cloned() {
+                    for n in &mut self.island.npcs {
+                        if let Some(d) = def.npcs.iter().find(|d| d.id == n.def.id) {
+                            n.def = d.clone();
+                        }
+                    }
+                    self.island.def = def;
+                }
+                if let Mode::Coding(c) = &mut self.mode {
+                    c.relocalize(&self.content);
+                }
+                log::info(&format!("language: {}", want.code()));
+            }
+            Err(e) => {
+                log::error(&format!("content in {} failed to load: {e}", want.code()));
+                self.progress.settings.language = self.content.lang.code().into();
+            }
+        }
+    }
+
     fn speaker_name(&self, id: &str) -> String {
         if id == "ferrous" {
             return "Ferrous".into();
@@ -299,7 +403,7 @@ impl Game {
             .map(|n| (n.def.name.clone(), n.def.sprite, n.tint, n.def.voice_name()))
             .chain([
                 ("Ferrous".to_string(), SpriteKind::Crab, None, Some("voice_ferrous".to_string())),
-                ("You".to_string(), SpriteKind::Keeper, None, Some("voice_keeper".to_string())),
+                (self.content.speaker("You"), SpriteKind::Keeper, None, Some("voice_keeper".to_string())),
             ])
             .collect();
         let speaker = move |who: &str| match cast.iter().find(|(n, ..)| n == who) {
@@ -326,7 +430,7 @@ impl Game {
             After::Sail(to) => {
                 audio::play("sfx_sail");
                 let name = self.content.island(&to).map(|i| i.name.clone()).unwrap_or_default();
-                self.transition = Some(Transition { t: 0.0, to, text: format!("Sailing to {name}..."), switched: false });
+                self.transition = Some(Transition { t: 0.0, to, text: trf("Sailing to {name}...", &[("name", &name)]), switched: false });
             }
             After::Unlock(ids, next) => {
                 let items: Vec<_> = ids.iter().filter_map(|id| self.content.upgrades.iter().find(|u| &u.id == id).cloned()).collect();
@@ -334,7 +438,7 @@ impl Game {
             }
             After::IslandComplete => {
                 audio::play("sfx_beacon");
-                self.toast = Some((format!("The beacon of {} burns again!", self.island.def.name), get_time()));
+                self.toast = Some((trf("The beacon of {island} burns again!", &[("island", &self.island.def.name)]), get_time()));
                 self.progress.seen.insert(format!("complete:{}", self.island.def.id));
                 self.progress.save();
                 let lines = self.island.def.complete.clone();
@@ -412,19 +516,19 @@ impl Game {
             if self.island_complete() {
                 if let Some(next) = self.island.def.next.clone() {
                     let name = self.content.island(&next).map(|i| i.name.clone()).unwrap_or_default();
-                    lines = vec![Self::line("Ferrous", format!("All aboard! Next stop: {name}."))];
+                    lines = vec![Self::line("Ferrous", trf("All aboard! Next stop: {name}.", &[("name", &name)]))];
                     after = After::Sail(next);
                 } else {
                     lines = vec![
-                        Self::line("Ferrous", "Every beacon in the archipelago is lit, Keeper. There's nowhere left on the charts..."),
-                        Self::line("Ferrous", "...so I suppose we'll have to draw new ones. Together."),
-                        Self::line("Ferrous", "(Thank you for playing Lanternfall! Your codex holds every lesson -- press C to revisit them.)"),
+                        Self::line("Ferrous", tr("Every beacon in the archipelago is lit, Keeper. There's nowhere left on the charts...")),
+                        Self::line("Ferrous", tr("...so I suppose we'll have to draw new ones. Together.")),
+                        Self::line("Ferrous", tr("(Thank you for playing Lanternfall! Your codex holds every lesson -- press C to revisit them.)")),
                     ];
                 }
             } else {
                 lines = vec![Self::line(
                     "Ferrous",
-                    "We can't leave until this island's beacon is lit. Folks need to see that someone is coming.",
+                    tr("We can't leave until this island's beacon is lit. Folks need to see that someone is coming."),
                 )];
             }
             self.start_dialogue(lines, after);
@@ -435,7 +539,7 @@ impl Game {
             if c.giver == id {
                 let key = format!("intro:{}", c.id);
                 let lines = if self.progress.seen.contains(&key) || c.intro.is_empty() {
-                    vec![Self::line(&self.speaker_name(id), format!("Ready to get back to \"{}\"?", c.title))]
+                    vec![Self::line(&self.speaker_name(id), trf("Ready to get back to \"{title}\"?", &[("title", &c.title)]))]
                 } else {
                     self.progress.seen.insert(key);
                     c.intro.clone()
@@ -447,13 +551,13 @@ impl Game {
 
         if id == "ferrous" {
             let say = if self.island_complete() && self.island.def.next.is_none() {
-                "Every light in the archipelago is talking again. Take your time, Keeper -- the codex (C) remembers every lesson.".to_string()
+                tr("Every light in the archipelago is talking again. Take your time, Keeper -- the codex (C) remembers every lesson.").to_string()
             } else if self.island_complete() {
-                "The beacon burns! Let's find the boat and move on.".to_string()
+                tr("The beacon burns! Let's find the boat and move on.").to_string()
             } else if let Some(c) = self.next_challenge() {
-                format!("Our next job is with {}. Look for the \"!\" above their head.", self.speaker_name(&c.giver))
+                trf("Our next job is with {name}. Look for the \"!\" above their head.", &[("name", &self.speaker_name(&c.giver))])
             } else {
-                "*happy clicking*".to_string()
+                tr("*happy clicking*").to_string()
             };
             self.start_dialogue(vec![Self::line("Ferrous", say)], After::Nothing);
             return;
@@ -484,16 +588,17 @@ impl Game {
 
     fn update_explore(&mut self, dt: f32) {
         let mut dir = Vec2::ZERO;
-        if is_key_down(KeyCode::W) || is_key_down(KeyCode::Z) || is_key_down(KeyCode::Up) {
+        // Arrows, WASD (ZQSD on AZERTY) and, as a little easter egg for vim users, hjkl.
+        if is_key_down(KeyCode::W) || is_key_down(KeyCode::Z) || is_key_down(KeyCode::Up) || is_key_down(KeyCode::K) {
             dir.y -= 1.0;
         }
-        if is_key_down(KeyCode::S) || is_key_down(KeyCode::Down) {
+        if is_key_down(KeyCode::S) || is_key_down(KeyCode::Down) || is_key_down(KeyCode::J) {
             dir.y += 1.0;
         }
-        if is_key_down(KeyCode::A) || is_key_down(KeyCode::Q) || is_key_down(KeyCode::Left) {
+        if is_key_down(KeyCode::A) || is_key_down(KeyCode::Q) || is_key_down(KeyCode::Left) || is_key_down(KeyCode::H) {
             dir.x -= 1.0;
         }
-        if is_key_down(KeyCode::D) || is_key_down(KeyCode::Right) {
+        if is_key_down(KeyCode::D) || is_key_down(KeyCode::Right) || is_key_down(KeyCode::L) {
             dir.x += 1.0;
         }
         self.player.moving = dir != Vec2::ZERO;
@@ -594,12 +699,15 @@ impl Game {
         let dt = get_frame_time();
         self.time += dt;
         let input = self.input.poll();
+        // A copy is written once Ctrl+C/X are released (see clipboard.rs).
+        clipboard::flush();
         ui::begin_frame(self.progress.settings.ui_scale);
         fonts::apply(&self.progress.settings);
+        self.sync_language();
         if is_key_pressed(KeyCode::F11) {
             self.progress.settings.fullscreen = !self.progress.settings.fullscreen;
             set_fullscreen(self.progress.settings.fullscreen);
-            if matches!(self.mode, Mode::Title) {
+            if self.in_menus() {
                 save::save_settings(&self.progress.settings);
             } else {
                 self.progress.save();
@@ -624,6 +732,26 @@ impl Game {
         self.exploring = matches!(self.mode, Mode::Explore);
         let mode = std::mem::replace(&mut self.mode, Mode::Explore);
         self.mode = match mode {
+            Mode::Splash(t) => {
+                let logo = assets::get().logos.len() as f32 * SPLASH_LOGO_TIME;
+                // Capped: the first frames' time includes loading, which would skip the splash.
+                let t2 = t + dt.min(1.0 / 30.0);
+                if t - logo < SPLASH_LIGHT_AT && t2 - logo >= SPLASH_LIGHT_AT {
+                    audio::play("sfx_beacon");
+                }
+                if t2 < logo {
+                    self.draw_logo(t2);
+                } else {
+                    self.draw_splash(t2 - logo);
+                }
+                // The studio logos always play in full; a key or click skips the lantern scene.
+                let skip = t2 >= logo && (!input.keys.is_empty() || is_mouse_button_pressed(MouseButton::Left));
+                if skip || t2 >= logo + SPLASH_TIME {
+                    Mode::Title
+                } else {
+                    Mode::Splash(t2)
+                }
+            }
             Mode::Title if self.setup => {
                 self.draw_title();
                 self.draw_setup();
@@ -642,42 +770,68 @@ impl Game {
                 if is_key_pressed(KeyCode::Enter) {
                     // Play anyway (or Rust is ready now).
                     self.setup = false;
-                    if Progress::exists() { self.continue_game() } else { self.new_game() }
+                    self.slots = Some(SlotMenu::new());
+                    audio::play("ui_select");
+                }
+                Mode::Title
+            }
+            Mode::Title if self.slots.is_some() => {
+                self.draw_title();
+                self.draw_slots();
+                if self.update_slots() {
+                    // A game started: continue_game/new_game set self.mode themselves.
                     return;
+                }
+                Mode::Title
+            }
+            Mode::Title if self.title_settings.is_some() => {
+                self.draw_title();
+                let mut pm = self.title_settings.take().unwrap();
+                match pm.frame(&input, &self.content, &mut self.progress) {
+                    // Back / Esc: close the panel.
+                    PauseEvent::Resume | PauseEvent::Title => {}
+                    PauseEvent::SettingsChanged => {
+                        save::save_settings(&self.progress.settings);
+                        audio::set_settings(&self.progress.settings);
+                        self.title_settings = Some(pm);
+                    }
+                    PauseEvent::None | PauseEvent::Codex => self.title_settings = Some(pm),
                 }
                 Mode::Title
             }
             Mode::Title => {
                 self.draw_title();
-                let ready = matches!(*self.toolchain.lock().unwrap(), Some(runner::Toolchain::Ready { .. }));
-                let known = self.toolchain.lock().unwrap().is_some();
-                if is_key_pressed(KeyCode::H) || (known && !ready && (is_key_pressed(KeyCode::Enter) || is_key_pressed(KeyCode::Space))) {
-                    // Rust isn't usable: explain how to fix it before playing.
-                    self.setup = true;
-                    audio::play("ui_select");
-                    return;
-                }
-                // continue_game/new_game set self.mode themselves.
-                if is_key_pressed(KeyCode::Enter) || is_key_pressed(KeyCode::Space) {
-                    if Progress::exists() { self.continue_game() } else { self.new_game() }
-                    return;
-                }
-                if is_key_pressed(KeyCode::N) && Progress::exists() {
-                    // Erasing progress takes a second press.
-                    if self.confirm_new.is_some_and(|t| get_time() - t < 4.0) {
-                        self.confirm_new = None;
-                        self.new_game();
+                // Keys go to the language list while it's open (Esc closes it, not the game).
+                let list_open = self.lang_menu.is_some();
+                let choice = self.title_menu();
+                if !list_open && self.lang_menu.is_none() {
+                    if is_key_pressed(KeyCode::H) {
+                        self.setup = true;
+                        audio::play("ui_select");
                         return;
                     }
-                    self.confirm_new = Some(get_time());
-                    audio::play("ui_select");
-                }
-                if is_key_pressed(KeyCode::Escape) {
-                    if self.confirm_new.take().is_some() {
-                        audio::play("ui_back");
-                    } else {
+                    if is_key_pressed(KeyCode::Escape) {
                         self.quit = true;
                     }
+                }
+                match choice {
+                    Some(TitleChoice::Play) => {
+                        let ready = matches!(*self.toolchain.lock().unwrap(), Some(runner::Toolchain::Ready { .. }));
+                        let known = self.toolchain.lock().unwrap().is_some();
+                        if known && !ready {
+                            // Rust isn't usable: explain how to fix it before playing.
+                            self.setup = true;
+                        } else {
+                            self.slots = Some(SlotMenu::new());
+                        }
+                        audio::play("ui_select");
+                    }
+                    Some(TitleChoice::Settings) => {
+                        self.title_settings = Some(PauseMenu::title_settings());
+                        audio::play("ui_pause");
+                    }
+                    Some(TitleChoice::Quit) => self.quit = true,
+                    None => {}
                 }
                 Mode::Title
             }
@@ -736,7 +890,7 @@ impl Game {
                                     first.sound.get_or_insert_with(|| "sfx_gate".into());
                                 }
                             }
-                            let toast = format!("Solved: {}", def.title);
+                            let toast = trf("Solved: {title}", &[("title", &def.title)]);
                             let mut after = after;
                             let unlocked: Vec<String> =
                                 self.content.upgrades.iter().filter(|u| u.after == def.id).map(|u| u.id.clone()).collect();
@@ -788,7 +942,7 @@ impl Game {
                     || is_mouse_button_pressed(MouseButton::Left);
                 if cr.frame(pressed) {
                     if let Some(name) = self.island.def.next.as_ref().and_then(|n| self.content.island(n)).map(|i| i.name.clone()) {
-                        self.toast = Some((format!("The boat is ready to sail to {name}."), get_time()));
+                        self.toast = Some((trf("The boat is ready to sail to {name}.", &[("name", &name)]), get_time()));
                     }
                     Mode::Explore
                 } else {
@@ -824,6 +978,12 @@ impl Game {
         audio::set_ducked(matches!(self.mode, Mode::Dialogue(_)));
         audio::update(get_frame_time());
         let (music, amb) = match self.mode {
+            Mode::Splash(_) => {
+                // Quiet; the title music starts when the splash ends.
+                audio::set_music(None);
+                audio::set_ambience(None);
+                return;
+            }
             Mode::Title => ("music_title", Some("amb_waves")),
             Mode::Coding(_) => ("music_workshop", None),
             Mode::Credits(_) => ("music_credits", Some("amb_waves")),
@@ -998,7 +1158,7 @@ impl Game {
         let total = self.island.def.challenges.len();
         let longest = self.island.def.name.len().max(self.island.def.chapter.len()) as f32 * ui::char_w(UI_FONT);
         let pips = total as f32 * 14.0 + 24.0;
-        let r = Rect::new(12.0, 12.0, (longest + 24.0).max(340.0).max(self.island.def.name.len() as f32 * ui::char_w(UI_FONT) + pips + 24.0), 62.0);
+        let r = Rect::new(12.0, 12.0, (longest + 24.0).max(340.0).max(ui::measure(&self.island.def.name, UI_FONT) + pips + 24.0), 62.0);
         ui::panel(r, Color::new(0.07, 0.08, 0.12, 0.95), pal::BORDER);
         ui::text_at(&self.island.def.name, r.x + 12.0, r.y + 8.0, UI_FONT, pal::ACCENT);
         ui::text_at(&self.island.def.chapter, r.x + 12.0, r.y + 32.0, UI_FONT, pal::DIM);
@@ -1012,14 +1172,14 @@ impl Game {
         if self.exploring && self.transition.is_none() {
             if let Some((id, name)) = self.interact_target() {
                 let sail = self.island.npcs.iter().any(|n| n.def.id == id && n.def.action.as_deref() == Some("sail"));
-                let msg = if sail { format!("[E] Board {name}") } else { format!("[E] Talk to {name}") };
-                let w = ui::char_w(UI_FONT) * msg.len() as f32 + 28.0;
+                let msg = if sail { trf("[E] Board {name}", &[("name", &name)]) } else { trf("[E] Talk to {name}", &[("name", &name)]) };
+                let w = ui::measure(&msg, UI_FONT) + 28.0;
                 let pr = Rect::new((sw - w) / 2.0, sh - 64.0, w, 36.0);
                 ui::panel(pr, Color::new(0.07, 0.08, 0.12, 0.9), pal::ACCENT);
                 ui::text_centered(&msg, sw / 2.0, pr.y + 8.0, UI_FONT, pal::TEXT);
             }
-            let keys = "WASD/arrows move   E talk   C codex   Esc menu";
-            let kw = ui::char_w(UI_FONT) * keys.len() as f32;
+            let keys = tr("WASD/arrows move   E talk   C codex   Esc menu");
+            let kw = ui::measure(keys, UI_FONT);
             draw_rectangle(8.0, sh - 34.0, kw + 14.0, 28.0, Color::new(0.05, 0.06, 0.1, 0.6));
             ui::text_at(keys, 15.0, sh - 30.0, UI_FONT, Color::new(1.0, 1.0, 1.0, 0.75));
         }
@@ -1049,6 +1209,71 @@ impl Game {
             c.a = a;
             ui::text_centered(&tr.text, sw / 2.0, sh / 2.0 - 10.0, 32, c);
         }
+    }
+
+    /// On the title or splash: no game is loaded, so only settings may be saved.
+    fn in_menus(&self) -> bool {
+        matches!(self.mode, Mode::Title | Mode::Splash(_))
+    }
+
+    /// The studio logos one after another, each fading in and out, fit to the window.
+    fn draw_logo(&self, t: f32) {
+        let a = assets::get();
+        let Some(logo) = a.logos.get((t / SPLASH_LOGO_TIME) as usize) else { return };
+        let t = t % SPLASH_LOGO_TIME;
+        ui::ui_camera();
+        clear_background(BLACK);
+        let vis = (t / 0.6).min(1.0) * ((SPLASH_LOGO_TIME - t) / 0.6).clamp(0.0, 1.0);
+        let (sw, sh) = (ui::sw(), ui::sh());
+        let bg = logo.background;
+        draw_rectangle(0.0, 0.0, sw, sh, Color::new(bg.r, bg.g, bg.b, vis));
+        let (tw, th) = (logo.texture.width(), logo.texture.height());
+        let s = (sw / tw).min(sh / th);
+        let (w, h) = (tw * s, th * s);
+        let params = DrawTextureParams { dest_size: Some(vec2(w, h)), ..Default::default() };
+        draw_texture_ex(&logo.texture, (sw - w) / 2.0, (sh - h) / 2.0, Color::new(1.0, 1.0, 1.0, vis), params);
+    }
+
+    /// The startup splash: Ferrous beside a dark beacon; the lantern lights, then it all fades.
+    fn draw_splash(&self, t: f32) {
+        let mut cam = Camera2D::from_display_rect(Rect::new(0.0, 0.0, VW, VH));
+        cam.render_target = Some(self.rt.clone());
+        set_camera(&cam);
+        clear_background(Color::from_hex(0x07090f));
+        // Fade in over the first half second, out over the last SPLASH_FADE.
+        let vis = (t / 0.5).min(1.0) * ((SPLASH_TIME - t) / SPLASH_FADE).clamp(0.0, 1.0);
+        let lit = t >= SPLASH_LIGHT_AT;
+        // 0..1 as the light blooms after the lantern catches.
+        let bloom = ((t - SPLASH_LIGHT_AT) / 0.5).clamp(0.0, 1.0);
+        let (bx, by) = ((VW / 2.0).round(), 112.0);
+        let a = assets::get();
+        // A little rock to stand on.
+        draw_ellipse(bx - 4.0, by + 1.0, 26.0, 5.0, 0.0, Color::new(0.09, 0.13, 0.11, vis));
+        let shade = 0.35 + 0.65 * bloom;
+        let tone = Color::new(shade, shade, shade.max(0.5), vis);
+        let mut light = vec2(bx, by - 35.0);
+        if let Some(beacon) = a.sprite("beacon") {
+            let col = if lit { 1 + (t * 6.0) as u32 % 3 } else { 0 };
+            beacon.draw_colored(col, 0, bx, by, 1.0, None, tone);
+            light = vec2(bx, by) - beacon.anchor + beacon.light.unwrap_or(vec2(8.0, 13.0));
+        }
+        if let Some(crab) = a.sprite("crab") {
+            crab.draw_colored(0, 0, bx - 18.0, by, 1.0, None, tone);
+        }
+        if lit {
+            let glow = vis * bloom;
+            // Many faint rings stack into a soft falloff.
+            for i in 0..12 {
+                let r = (6.0 + i as f32 * 3.0) * (0.6 + 0.4 * bloom);
+                draw_circle(light.x, light.y, r, Color::new(1.0, 0.8, 0.4, 0.035 * glow));
+            }
+        }
+        ui::ui_camera();
+        self.present_rt();
+        let r = Self::world_rect();
+        let text_a = vis * ((t - SPLASH_LIGHT_AT - 0.3) / 0.5).clamp(0.0, 1.0);
+        let c = Color::new(pal::DIM.r, pal::DIM.g, pal::DIM.b, text_a);
+        ui::text_centered(tr("made with Rust"), r.x + r.w / 2.0, r.y + r.h * 0.7, UI_FONT, c);
     }
 
     fn draw_title(&self) {
@@ -1113,40 +1338,290 @@ impl Game {
         let sh = ui::sh();
         ui::text_centered("LANTERNFALL", sw / 2.0 + 3.0, sh * 0.16 + 3.0, 72, Color::new(0.0, 0.0, 0.0, 0.6));
         ui::text_centered("LANTERNFALL", sw / 2.0, sh * 0.16, 72, pal::ACCENT);
-        ui::text_centered("Relight the islands. Learn Rust.", sw / 2.0, sh * 0.16 + 76.0, 24, pal::TEXT);
+        ui::text_centered(tr("Relight the islands. Learn Rust."), sw / 2.0, sh * 0.16 + 76.0, 24, pal::TEXT);
 
-        let has_save = Progress::exists();
-        // A gentle pulse rather than a blink, so the main action never disappears.
-        let pulse = 0.65 + 0.35 * (get_time() as f32 * 2.4).sin();
-        let main = if has_save { "[Enter] Continue" } else { "[Enter] Begin" };
-        ui::text_centered(main, sw / 2.0, sh * 0.72, 28, Color::new(pal::TEXT.r, pal::TEXT.g, pal::TEXT.b, pulse));
-        let mut y = sh * 0.72 + 38.0;
-        if has_save {
-            if self.confirm_new.is_some_and(|t| get_time() - t < 4.0) {
-                ui::text_centered("Press N again to erase your progress and start over  (Esc: keep it)", sw / 2.0, y, UI_FONT, pal::ERR);
-            } else {
-                ui::text_centered("[N] New game (erases progress)", sw / 2.0, y, UI_FONT, pal::DIM);
-            }
-            y += 26.0;
+        if self.slots.is_some() {
+            // The slot picker covers the menu; only the backdrop and the title stay.
+            return;
         }
-        ui::text_centered("[Esc] Quit", sw / 2.0, y, UI_FONT, pal::FAINT);
+        if self.title_settings.is_some() {
+            // The settings panel covers the menu.
+            return;
+        }
         if let Some(path) = save::broken_save() {
-            let msg = format!("Your save couldn't be read, so it was set aside: {}", path.display());
+            let msg = trf("Your save couldn't be read, so it was set aside: {path}", &[("path", &path.display())]);
             let w = ui::measure(&msg, 16) + 24.0;
-            ui::panel(Rect::new((sw - w) / 2.0, sh * 0.72 - 44.0, w, 30.0), pal::PANEL, pal::ERR);
-            ui::text_centered(&msg, sw / 2.0, sh * 0.72 - 38.0, 16, pal::ERR);
+            let y = Self::title_menu_top() - 44.0;
+            ui::panel(Rect::new((sw - w) / 2.0, y, w, 30.0), pal::PANEL, pal::ERR);
+            ui::text_centered(&msg, sw / 2.0, y + 6.0, 16, pal::ERR);
         }
         let tc = self.toolchain.lock().unwrap().clone();
         let (msg, color) = match tc {
-            None => ("Checking for the Rust forge...".to_string(), pal::DIM),
-            Some(runner::Toolchain::Ready { version, rustfmt: true }) => (format!("Forge ready: {version}"), pal::OK),
+            None => (tr("Checking for the Rust forge...").to_string(), pal::DIM),
+            Some(runner::Toolchain::Ready { version, rustfmt: true }) => (trf("Forge ready: {version}", &[("version", &version)]), pal::OK),
             Some(runner::Toolchain::Ready { version, rustfmt: false }) => {
-                (format!("Forge ready: {version}  (rustfmt missing: `rustup component add rustfmt`)"), pal::WARN)
+                (trf("Forge ready: {version}  (rustfmt missing: `rustup component add rustfmt`)", &[("version", &version)]), pal::WARN)
             }
-            Some(_) => ("The Rust forge needs attention - press Enter for help.".to_string(), pal::ERR),
+            Some(_) => (tr("The Rust forge needs attention - press Enter for help.").to_string(), pal::ERR),
         };
         ui::text_centered(&msg, sw / 2.0, sh - 40.0, UI_FONT, color);
-        ui::text_centered("F11 fullscreen   H Rust setup help", sw / 2.0, sh - 18.0, 16, pal::FAINT);
+        ui::text_centered(tr("F11 fullscreen   H Rust setup help   L language"), sw / 2.0, sh - 18.0, 16, pal::FAINT);
+    }
+
+    /// Where the title menu's first button starts.
+    fn title_menu_top() -> f32 {
+        (ui::sh() * 0.56).max(ui::sh() * 0.16 + 130.0)
+    }
+
+    /// The language button (globe + current language) in the title's top-right corner.
+    fn lang_button_rect() -> Rect {
+        let lang = i18n::current();
+        let w = 44.0 + ui::measure(lang.native_name(), UI_FONT) + 30.0;
+        Rect::new(ui::sw() - w - 16.0, 16.0, w, 40.0)
+    }
+
+    /// The title's menu buttons, language button and language list: draws them and handles
+    /// mouse and keyboard. Returns the menu item chosen this frame.
+    fn title_menu(&mut self) -> Option<TitleChoice> {
+        let sw = ui::sw();
+        let (mx, my) = ui::mouse();
+        let mouse = vec2(mx, my);
+        let moved = mouse_delta_position() != Vec2::ZERO;
+        let clicked = is_mouse_button_pressed(MouseButton::Left);
+        let pressed = |keys: &[KeyCode]| keys.iter().any(|k| is_key_pressed(*k));
+        let up = pressed(&[KeyCode::Up, KeyCode::W, KeyCode::K]);
+        let down = pressed(&[KeyCode::Down, KeyCode::S, KeyCode::J]);
+        let enter = pressed(&[KeyCode::Enter, KeyCode::KpEnter, KeyCode::Space]);
+        let cur = i18n::Lang::from_code(&self.progress.settings.language).unwrap_or(i18n::Lang::En);
+        let set_lang = |game: &mut Self, lang: i18n::Lang| {
+            if lang != cur {
+                game.progress.settings.language = lang.code().into();
+                save::save_settings(&game.progress.settings);
+            }
+            audio::play("ui_toggle");
+        };
+
+        // ---- menu buttons ----
+        let (bw, bh, gap) = (280.0, 46.0, 12.0);
+        let top = Self::title_menu_top();
+        let mut chosen = None;
+        let menu_open = self.lang_menu.is_some();
+        for (i, label) in TITLE_ITEMS.iter().enumerate() {
+            let r = Rect::new(((sw - bw) / 2.0).round(), top + i as f32 * (bh + gap), bw, bh);
+            if !menu_open && moved && r.contains(mouse) && self.title_sel != i {
+                self.title_sel = i;
+                audio::play("ui_move");
+            }
+            // Only the highlighted item is drawn as primary, so the keyboard focus is clear.
+            if ui::button(r, tr(label), true, i == self.title_sel) && !menu_open {
+                chosen = Some(i);
+            }
+        }
+        if !menu_open {
+            if up {
+                self.title_sel = (self.title_sel + TITLE_ITEMS.len() - 1) % TITLE_ITEMS.len();
+                audio::play("ui_move");
+            }
+            if down {
+                self.title_sel = (self.title_sel + 1) % TITLE_ITEMS.len();
+                audio::play("ui_move");
+            }
+            if enter {
+                chosen = Some(self.title_sel);
+            }
+            if is_key_pressed(KeyCode::L) {
+                set_lang(self, cur.cycle(1));
+            }
+        }
+
+        // ---- language button ----
+        let lb = Self::lang_button_rect();
+        let hot = lb.contains(mouse) || menu_open;
+        ui::panel(lb, if hot { pal::PANEL_LIGHT } else { pal::PANEL }, if hot { pal::ACCENT } else { pal::BORDER });
+        draw_globe(lb.x + 22.0, lb.y + lb.h / 2.0, 11.0, if hot { pal::ACCENT } else { pal::TEXT });
+        let ty = lb.y + (lb.h - ui::line_h(UI_FONT)) / 2.0;
+        ui::text_at(cur.native_name(), lb.x + 42.0, ty, UI_FONT, pal::TEXT);
+        // A small "opens a list" caret.
+        let (cx, cy) = (lb.x + lb.w - 16.0, lb.y + lb.h / 2.0);
+        let flip = if menu_open { -1.0 } else { 1.0 };
+        draw_triangle(vec2(cx - 5.0, cy - 2.5 * flip), vec2(cx + 5.0, cy - 2.5 * flip), vec2(cx, cy + 3.5 * flip), pal::DIM);
+        if lb.contains(mouse) && clicked {
+            self.lang_menu = if menu_open { None } else { Some(cur as usize) };
+            audio::play(if menu_open { "ui_back" } else { "ui_select" });
+            return None;
+        }
+
+        // ---- language list ----
+        if let Some(mut sel) = self.lang_menu {
+            let langs = i18n::Lang::ALL;
+            let ih = 36.0;
+            let w = langs.iter().map(|l| ui::measure(l.native_name(), UI_FONT)).fold(lb.w, |a, b| a.max(b + 48.0));
+            let list = Rect::new(lb.x + lb.w - w, lb.y + lb.h + 6.0, w, ih * langs.len() as f32 + 8.0);
+            ui::panel(list, pal::PANEL, pal::ACCENT);
+            if pressed(&[KeyCode::Up, KeyCode::W, KeyCode::K]) {
+                sel = (sel + langs.len() - 1) % langs.len();
+                audio::play("ui_move");
+            }
+            if pressed(&[KeyCode::Down, KeyCode::S, KeyCode::J]) {
+                sel = (sel + 1) % langs.len();
+                audio::play("ui_move");
+            }
+            let mut pick = enter.then_some(sel);
+            for (i, lang) in langs.iter().enumerate() {
+                let r = Rect::new(list.x + 4.0, list.y + 4.0 + i as f32 * ih, list.w - 8.0, ih);
+                if r.contains(mouse) {
+                    if moved {
+                        sel = i;
+                    }
+                    if clicked {
+                        pick = Some(i);
+                    }
+                }
+                if i == sel {
+                    draw_rectangle(r.x, r.y, r.w, r.h, pal::PANEL_LIGHT);
+                }
+                if *lang == cur {
+                    // The language in use: an accent bar, like a selected settings row.
+                    draw_rectangle(r.x, r.y + 4.0, 3.0, r.h - 8.0, pal::ACCENT);
+                }
+                let color = if *lang == cur { pal::ACCENT } else { pal::TEXT };
+                ui::text_at(lang.native_name(), r.x + 16.0, r.y + (ih - ui::line_h(UI_FONT)) / 2.0, UI_FONT, color);
+            }
+            self.lang_menu = Some(sel);
+            if let Some(i) = pick {
+                set_lang(self, langs[i]);
+                self.lang_menu = None;
+            } else if is_key_pressed(KeyCode::Escape) || (clicked && !list.contains(mouse)) {
+                self.lang_menu = None;
+                audio::play("ui_back");
+            }
+            return None;
+        }
+
+        match chosen {
+            Some(0) => Some(TitleChoice::Play),
+            Some(1) => Some(TitleChoice::Settings),
+            Some(2) => Some(TitleChoice::Quit),
+            _ => None,
+        }
+    }
+
+    /// Input for the slot picker. Returns true when a game was started.
+    fn update_slots(&mut self) -> bool {
+        let Some(menu) = self.slots.as_mut() else { return false };
+        let n = save::SLOTS;
+        let old = menu.sel;
+        if is_key_pressed(KeyCode::Up) || is_key_pressed(KeyCode::W) || is_key_pressed(KeyCode::K) {
+            menu.sel = menu.sel.saturating_sub(1);
+        }
+        if is_key_pressed(KeyCode::Down) || is_key_pressed(KeyCode::S) || is_key_pressed(KeyCode::J) {
+            menu.sel = (menu.sel + 1).min(n - 1);
+        }
+        for (i, k) in [KeyCode::Key1, KeyCode::Key2, KeyCode::Key3].into_iter().enumerate().take(n) {
+            if is_key_pressed(k) {
+                menu.sel = i;
+            }
+        }
+        let mut play = is_key_pressed(KeyCode::Enter) || is_key_pressed(KeyCode::Space);
+        let mut erase = is_key_pressed(KeyCode::Delete) || is_key_pressed(KeyCode::Backspace) || is_key_pressed(KeyCode::X);
+        let (mx, my) = ui::mouse();
+        let moved = mouse_delta_position() != Vec2::ZERO;
+        for (i, r) in slot_rects().into_iter().enumerate() {
+            let erase_r = Rect::new(r.x + r.w - 96.0, r.y + r.h - 34.0, 84.0, 26.0);
+            if r.contains(vec2(mx, my)) {
+                if moved {
+                    menu.sel = i;
+                }
+                if is_mouse_button_pressed(MouseButton::Left) {
+                    menu.sel = i;
+                    if save::slot_summary(i + 1).is_some() && erase_r.contains(vec2(mx, my)) {
+                        erase = true;
+                    } else {
+                        play = true;
+                    }
+                }
+            }
+        }
+        if menu.sel != old {
+            menu.confirm_erase = None;
+            audio::play("ui_move");
+        }
+        let slot = menu.sel + 1;
+        if erase && save::slot_summary(slot).is_some() {
+            if menu.confirming(menu.sel) {
+                save::wipe_slot(slot);
+                menu.confirm_erase = None;
+                audio::play("ui_back");
+            } else {
+                menu.confirm_erase = Some((menu.sel, get_time()));
+                audio::play("ui_select");
+            }
+        }
+        if is_key_pressed(KeyCode::Escape) {
+            audio::play("ui_back");
+            if menu.confirm_erase.take().is_none() {
+                self.slots = None;
+            }
+            return false;
+        }
+        if play {
+            self.slots = None;
+            save::set_slot(slot);
+            audio::play("ui_select");
+            if Progress::exists() { self.continue_game() } else { self.new_game() }
+            return true;
+        }
+        false
+    }
+
+    /// The save-slot picker, drawn over the title.
+    fn draw_slots(&self) {
+        let Some(menu) = &self.slots else { return };
+        let sw = ui::sw();
+        let rects = slot_rects();
+        ui::text_centered(tr("Choose a save"), sw / 2.0, rects[0].y - 40.0, 24, pal::TEXT);
+        let total = self.content.ordered_challenges().len();
+        for (i, r) in rects.iter().enumerate() {
+            let sel = i == menu.sel;
+            let summary = save::slot_summary(i + 1);
+            let confirming = menu.confirming(i);
+            let border = if confirming { pal::ERR } else if sel { pal::ACCENT } else { pal::BORDER };
+            ui::panel(*r, if sel { pal::PANEL_LIGHT } else { pal::PANEL }, border);
+            let (x, y) = (r.x + 18.0, r.y + 12.0);
+            ui::text_at(&trf("Slot {n}", &[("n", &(i + 1))]), x, y, UI_FONT, if sel { pal::ACCENT } else { pal::DIM });
+            let x2 = x + ui::measure(&trf("Slot {n}", &[("n", &0)]), UI_FONT) + 24.0;
+            match &summary {
+                None => {
+                    ui::text_at(tr("Empty - start a new journey"), x2, y, UI_FONT, pal::TEXT);
+                }
+                Some(s) if s.broken => {
+                    ui::text_at(tr("Unreadable save (it will be set aside)"), x2, y, UI_FONT, pal::ERR);
+                }
+                Some(s) => {
+                    let island = self.content.island(&s.island).map_or(s.island.as_str(), |d| d.name.as_str());
+                    ui::text_at(island, x2, y, UI_FONT, pal::TEXT);
+                    let mut line = trf("{done} / {total} challenges", &[("done", &s.completed.min(total)), ("total", &total)]);
+                    if let Some(a) = s.age_secs {
+                        line += &format!("   -   {}", ago(a));
+                    }
+                    ui::text_at(&line, x2, y + 28.0, 16, pal::DIM);
+                }
+            }
+            if summary.is_some() {
+                let erase_r = Rect::new(r.x + r.w - 96.0, r.y + r.h - 34.0, 84.0, 26.0);
+                let hover = ui::mouse_in(erase_r);
+                let color = if confirming || hover { pal::ERR } else { pal::FAINT };
+                ui::text_centered(if confirming { tr("Sure?") } else { tr("Erase") }, erase_r.x + erase_r.w / 2.0, erase_r.y + 4.0, 16, color);
+            }
+        }
+        let last = rects[rects.len() - 1];
+        let (hint, color) = match menu.confirm_erase {
+            Some((i, _)) if menu.confirming(i) => {
+                (trf("Press Delete again to erase slot {n} for good  (Esc: keep it)", &[("n", &(i + 1))]), pal::ERR)
+            }
+            _ => (tr("[Enter] Play   [Del] Erase   [Esc] Back").to_string(), pal::DIM),
+        };
+        ui::text_centered(&hint, sw / 2.0, last.y + last.h + 22.0, UI_FONT, color);
     }
 
     /// Help for installing or fixing Rust, shown over the title screen.
@@ -1164,9 +1639,22 @@ impl Game {
         let cols = ((w - 48.0) / ui::char_w(UI_FONT)) as usize;
         let lines = ui::layout_rich(&body, cols, pal::TEXT);
         ui::draw_rich(&lines, Rect::new(r.x + 24.0, r.y + 64.0, w - 48.0, h - 120.0), 0.0, UI_FONT);
-        let keys = "[O] open rustup.rs   [R] check again   [Enter] play anyway   [Esc] back";
+        let keys = tr("[O] open rustup.rs   [R] check again   [Enter] play anyway   [Esc] back");
         ui::text_centered(keys, r.x + w / 2.0, r.y + h - 40.0, UI_FONT, pal::DIM);
     }
+}
+
+/// A globe: the widely recognised "language" symbol.
+fn draw_globe(x: f32, y: f32, r: f32, color: Color) {
+    draw_circle_lines(x, y, r, 2.0, color);
+    draw_ellipse_lines(x, y, r * 0.42, r, 0.0, 1.5, color);
+    draw_line(x - r, y, x + r, y, 1.5, color);
+    draw_line(x, y - r, x, y + r, 1.5, color);
+    // Two parallels, a little shorter than the equator.
+    let k = r * 0.5;
+    let half = (r * r - k * k).sqrt();
+    draw_line(x - half, y - k, x + half, y - k, 1.5, color);
+    draw_line(x - half, y + k, x + half, y + k, 1.5, color);
 }
 
 fn spawn_toolchain_check(slot: &Arc<Mutex<Option<runner::Toolchain>>>, recheck: bool) {
@@ -1193,43 +1681,46 @@ fn spawn_toolchain_check(slot: &Arc<Mutex<Option<runner::Toolchain>>>, recheck: 
 fn setup_text(tc: Option<&runner::Toolchain>) -> (&'static str, String) {
     let (maj, min) = runner::MIN_RUST;
     let linker_help = if cfg!(windows) {
-        "On Windows, Rust uses Microsoft's C++ build tools to link programs. Run the rustup installer again and let it install them, or install **Visual Studio Build Tools** with the **Desktop development with C++** workload."
+        tr("On Windows, Rust uses Microsoft's C++ build tools to link programs. Run the rustup installer again and let it install them, or install **Visual Studio Build Tools** with the **Desktop development with C++** workload.")
     } else if cfg!(target_os = "macos") {
-        "On macOS, install Apple's command line tools: run `xcode-select --install` in Terminal."
+        tr("On macOS, install Apple's command line tools: run `xcode-select --install` in Terminal.")
     } else {
-        "On Linux, install a C compiler and linker, e.g. `sudo apt install build-essential` (Debian/Ubuntu) or `sudo dnf install gcc` (Fedora)."
+        tr("On Linux, install a C compiler and linker, e.g. `sudo apt install build-essential` (Debian/Ubuntu) or `sudo dnf install gcc` (Fedora).")
     };
     match tc {
-        None => ("Checking the Rust forge...", "Looking for `rustc` on this computer. One moment.".into()),
+        None => (tr("Checking the Rust forge..."), tr("Looking for `rustc` on this computer. One moment.").into()),
         Some(runner::Toolchain::Ready { version, rustfmt }) => (
-            "The Rust forge is ready",
-            format!(
-                "Found **{version}**. Everything you need to play is installed.{}\n\nPress Enter to play.",
-                if *rustfmt { "" } else { "\n\nOptional: the **Format** tool needs rustfmt. Run `rustup component add rustfmt` to add it." }
-            ),
+            tr("The Rust forge is ready"),
+            trf("Found **{version}**. Everything you need to play is installed.{extra}\n\nPress Enter to play.", &[
+                ("version", version),
+                ("extra", &if *rustfmt { "" } else { tr("\n\nOptional: the **Format** tool needs rustfmt. Run `rustup component add rustfmt` to add it.") }),
+            ]),
         ),
         Some(runner::Toolchain::Missing) => (
-            "Lanternfall needs Rust installed",
-            format!(
+            tr("Lanternfall needs Rust installed"),
+            trf(
                 "Every puzzle in Lanternfall is real Rust: the game compiles your code with the real Rust compiler, so it has to be installed on this computer. It's free and takes a few minutes.\n\n\
                  **1.** Open **https://rustup.rs** (press O) and follow its steps. The defaults are fine.\n\
                  **2.** Come back here and press R to check again. If it still isn't found, restart Lanternfall.\n\n\
                  Lanternfall needs Rust {maj}.{min} or newer. {linker_help}\n\n\
-                 You can explore without Rust, but you won't be able to run your code."
+                 You can explore without Rust, but you won't be able to run your code.",
+                &[("maj", &maj), ("min", &min), ("linker_help", &linker_help)],
             ),
         ),
         Some(runner::Toolchain::TooOld { version }) => (
-            "Your Rust is too old",
-            format!(
+            tr("Your Rust is too old"),
+            trf(
                 "Found **{version}**, but the puzzles need Rust **{maj}.{min}** or newer (edition 2024).\n\n\
-                 Run `rustup update` in a terminal, then press R to check again."
+                 Run `rustup update` in a terminal, then press R to check again.",
+                &[("version", version), ("maj", &maj), ("min", &min)],
             ),
         ),
         Some(runner::Toolchain::NoLinker { version, detail }) => (
-            "Rust can't build programs yet",
-            format!(
+            tr("Rust can't build programs yet"),
+            trf(
                 "Found **{version}**, but it couldn't link a test program - a C linker is missing.\n\n{linker_help}\n\n\
-                 Then press R to check again. What the compiler said:\n\n```\n{detail}\n```"
+                 Then press R to check again. What the compiler said:\n\n```\n{detail}\n```",
+                &[("version", version), ("linker_help", &linker_help), ("detail", detail)],
             ),
         ),
     }
@@ -1251,7 +1742,7 @@ fn open_url(url: &str) {
 
 fn draw_fatal(msg: &str) {
     clear_background(pal::BG);
-    ui::text_at("Lanternfall couldn't start", 30.0, 30.0, 32, pal::ERR);
+    ui::text_at(tr("Lanternfall couldn't start"), 30.0, 30.0, 32, pal::ERR);
     let lines = ui::layout_rich(msg, ((ui::sw() - 60.0) / ui::char_w(UI_FONT)) as usize, pal::TEXT);
     ui::draw_rich(&lines, Rect::new(30.0, 80.0, ui::sw() - 60.0, ui::sh() - 100.0), 0.0, UI_FONT);
 }
@@ -1265,7 +1756,23 @@ struct Debug {
 
 fn apply_debug_env(game: &mut Game) -> Debug {
     let env = |k: &str| std::env::var(k).ok();
+    // Debug runs go straight to the title (or their scene) unless they ask for the splash.
+    if env("LF_SCENE").as_deref() == Some("splash") {
+        if let Some(t) = env("LF_SPLASH_T").and_then(|v| v.parse().ok()) {
+            game.mode = Mode::Splash(t);
+        }
+    } else if ["LF_SCENE", "LF_ISLAND", "LF_SHOT"].iter().any(|k| env(k).is_some()) {
+        game.mode = Mode::Title;
+    }
+    // Save slot: LF_SLOT=2.
+    if let Some(n) = env("LF_SLOT").and_then(|v| v.parse().ok()) {
+        save::set_slot(n);
+    }
     // Code font: LF_CODE_FONT="JetBrains Mono", LF_CODE_FONT_WEIGHT=700, LF_CODE_FONT_SIZE=24.
+    if let Some(l) = env("LF_LANG").and_then(|l| i18n::Lang::from_code(&l)) {
+        game.progress.settings.language = l.code().into();
+        game.sync_language();
+    }
     if let Some(f) = env("LF_CODE_FONT") {
         game.progress.settings.code_font = f;
     }
@@ -1291,7 +1798,7 @@ fn apply_debug_env(game: &mut Game) -> Debug {
     let island = env("LF_ISLAND");
     let scene = env("LF_SCENE").unwrap_or_default();
     let mut wait_for_run = false;
-    if scene != "title" && scene != "setup" && (island.is_some() || !scene.is_empty()) {
+    if !["title", "setup", "slots", "splash", "title_settings", "title_lang"].contains(&scene.as_str()) && (island.is_some() || !scene.is_empty()) {
         let id = island.unwrap_or_else(|| game.content.first_island().id.clone());
         // Skip intros unless explicitly testing dialogue.
         if scene != "dialogue" {
@@ -1319,6 +1826,12 @@ fn apply_debug_env(game: &mut Game) -> Debug {
         game.mode = Mode::Pause(PauseMenu::new());
     } else if scene == "setup" {
         game.setup = true;
+    } else if scene == "slots" {
+        game.slots = Some(SlotMenu::new());
+    } else if scene == "title_settings" {
+        game.title_settings = Some(PauseMenu::title_settings());
+    } else if scene == "title_lang" {
+        game.lang_menu = Some(0);
     } else if scene == "settings" {
         game.mode = Mode::Pause(PauseMenu::settings());
     }
@@ -1328,7 +1841,13 @@ fn apply_debug_env(game: &mut Game) -> Debug {
 #[macroquad::main(window_conf)]
 async fn main() {
     log::init();
-    let content = match Content::load().inspect_err(|e| log::error(&format!("content failed to load: {e}"))) {
+    // The interface language must be set before the content (and any text) loads.
+    let lang = i18n::Lang::from_code(&save::load_settings().language).unwrap_or(i18n::Lang::En);
+    if let Some(root) = Content::find_root() {
+        i18n::set_root(&root);
+        i18n::set(lang, &root);
+    }
+    let content = match Content::load(lang).inspect_err(|e| log::error(&format!("content failed to load: {e}"))) {
         Ok(c) => c,
         Err(e) if std::env::var("LF_SHOT").is_ok() => {
             // Debug runs shouldn't hang on broken content.
@@ -1364,7 +1883,7 @@ async fn main() {
 
         if is_quit_requested() || game.quit {
             save::save_settings(&game.progress.settings);
-            if !matches!(game.mode, Mode::Title) {
+            if !game.in_menus() {
                 game.progress.save();
             }
             break;

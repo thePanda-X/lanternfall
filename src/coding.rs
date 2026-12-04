@@ -3,6 +3,7 @@
 use crate::audio;
 use crate::content::{ChallengeDef, CheckMode, Content};
 use crate::editor::{Editor, Features, Keymap, Marker, Request};
+use crate::i18n::{Lang, tr, trf};
 use crate::input::FrameInput;
 use crate::pause::{PauseEvent, PauseMenu};
 use crate::runner::{self, Diagnostic, Job, Outcome};
@@ -36,7 +37,13 @@ struct ConsoleEntry {
 
 pub struct CodingScreen {
     pub id: String,
+    /// The challenge in the language being read.
     def: ChallengeDef,
+    /// The language the code in the editor was started in. Its starter's strings and the
+    /// expected output belong together, so runs are checked in this language.
+    code_lang: Lang,
+    /// `code_lang`'s hidden tests and expected output, when it isn't the reading language.
+    checks: Option<(String, String)>,
     chapter: String,
     editor: Editor,
     brief_scroll: f32,
@@ -96,15 +103,20 @@ pub fn features_for(content: &Content, progress: &Progress) -> Features {
 impl CodingScreen {
     pub fn open(def: &ChallengeDef, content: &Content, progress: &mut Progress) -> Self {
         let chapter = content.island_of(&def.id).map(|i| i.chapter.clone()).unwrap_or_default();
-        let code = if std::env::var("LF_SOLVE").is_ok() && !def.solution.is_empty() {
-            def.solution.clone()
+        let (code, code_lang) = if std::env::var("LF_SOLVE").is_ok() && !def.solution.is_empty() {
+            (def.solution.clone(), content.lang)
         } else {
-            save::load_code(&def.id).unwrap_or_else(|| def.starter.clone())
+            match save::load_code(&def.id) {
+                Some(code) => (code, save::code_lang(&def.id)),
+                None => (def.starter.clone(), content.lang),
+            }
         };
         let was_solved_before = progress.is_done(&def.id);
         let mut s = CodingScreen {
             id: def.id.clone(),
             def: def.clone(),
+            code_lang,
+            checks: None,
             chapter,
             editor: Editor::new(&code),
             brief_scroll: std::env::var("LF_BRIEF_SCROLL").ok().and_then(|v| v.parse().ok()).unwrap_or(0.0),
@@ -134,6 +146,7 @@ impl CodingScreen {
         s.editor.set_features(features_for(content, progress));
         s.editor.set_keymap(keymap_for(content, progress));
         s.say_intro();
+        s.load_checks(content);
         s.announce_upgrades(content, progress);
         s
     }
@@ -145,12 +158,12 @@ impl CodingScreen {
             let key = format!("upgrade:{}", u.id);
             if progress.is_done(&u.after) && !progress.seen.contains(&key) {
                 progress.seen.insert(key);
-                self.push(format!("New editor upgrade -- **{}**: {}", u.name, u.summary), pal::ACCENT, false);
+                self.push(trf("New editor upgrade -- **{name}**: {summary}", &[("name", &u.name), ("summary", &u.summary)]), pal::ACCENT, false);
                 any = true;
             }
         }
         if any {
-            self.push("Press F2 to see your editor upgrades or switch them off.".into(), pal::DIM, false);
+            self.push(tr("Press F2 to see your editor upgrades or switch them off.").into(), pal::DIM, false);
             progress.save();
         }
     }
@@ -158,15 +171,15 @@ impl CodingScreen {
     fn say_intro(&mut self) {
         self.console.clear();
         let mode = match self.def.mode {
-            CheckMode::Stdout => "Ferrous will run your program and compare what it prints.",
-            CheckMode::Test => "Ferrous will run hidden checks against your functions.",
+            CheckMode::Stdout => tr("Ferrous will run your program and compare what it prints."),
+            CheckMode::Test => tr("Ferrous will run hidden checks against your functions."),
         };
-        self.push(format!("Ferrous: Write your code on the right, then press Run (Ctrl+Enter). {mode}"), pal::STORY, false);
+        self.push(trf("Ferrous: Write your code on the right, then press Run (Ctrl+Enter). {mode}", &[("mode", &mode)]), pal::STORY, false);
         if self.id == "voice_box" && !self.was_solved_before {
-            self.push("(Prefer vim keybindings? Press F2 for editor settings.)".into(), pal::DIM, false);
+            self.push(tr("(Prefer vim keybindings? Press F2 for editor settings.)").into(), pal::DIM, false);
         }
         if self.was_solved_before {
-            self.push("You already solved this one. Feel free to experiment.".into(), pal::OK, false);
+            self.push(tr("You already solved this one. Feel free to experiment.").into(), pal::OK, false);
         }
     }
 
@@ -179,8 +192,52 @@ impl CodingScreen {
         self.console.push(ConsoleEntry { text, color, pre, gap: false });
     }
 
+    /// Show the challenge in another language (the player switched languages). The code
+    /// keeps being checked in the language it was started in.
+    pub fn relocalize(&mut self, content: &Content) {
+        if let Some(def) = content.challenges.get(&self.id) {
+            self.def = def.clone();
+            self.chapter = content.island_of(&def.id).map(|i| i.chapter.clone()).unwrap_or_default();
+        }
+        self.load_checks(content);
+    }
+
+    /// Fetch the hidden tests and expected output for `code_lang` if it isn't the reading language.
+    fn load_checks(&mut self, content: &Content) {
+        self.checks = None;
+        if self.code_lang == content.lang {
+            return;
+        }
+        let other = crate::i18n::root().and_then(|root| Content::load_from(root, self.code_lang).ok());
+        match other.as_ref().and_then(|c| c.challenges.get(&self.id)) {
+            Some(c) => {
+                self.checks = Some((c.tests.clone(), c.expected_stdout.clone()));
+                self.push(
+                    trf(
+                        "Your code was started in {lang}, so it's checked against the {lang} version of this challenge. Reset code to start over in this language.",
+                        &[("lang", &self.code_lang.native_name())],
+                    ),
+                    pal::DIM,
+                    false,
+                );
+            }
+            // Can't load it: check in the reading language instead.
+            None => self.code_lang = content.lang,
+        }
+    }
+
+    /// The challenge as runs check it (see `code_lang`).
+    fn job_def(&self) -> ChallengeDef {
+        let mut def = self.def.clone();
+        if let Some((tests, expected)) = &self.checks {
+            def.tests = tests.clone();
+            def.expected_stdout = expected.clone();
+        }
+        def
+    }
+
     fn save_code(&mut self) {
-        save::save_code(&self.id, &self.editor.text());
+        save::save_code(&self.id, &self.editor.text(), self.code_lang);
         self.editor.dirty = false;
         self.last_save = get_time();
     }
@@ -204,7 +261,7 @@ impl CodingScreen {
         self.format_if_enabled();
         self.save_code();
         audio::play("sfx_run");
-        let job = Job::new(&self.def, self.editor.text(), &save::build_dir());
+        let job = Job::new(&self.job_def(), self.editor.text(), &save::build_dir());
         self.pending = Some(runner::spawn(job));
         self.pending_kind = RunKind::Challenge;
         self.run_started = get_time();
@@ -221,7 +278,7 @@ impl CodingScreen {
         if self.pending.is_some() && self.pending_kind == RunKind::Challenge {
             if !self.close_after_run {
                 self.close_after_run = true;
-                self.push("Finishing your run first -- Ferrous will close the bench when it's done.".into(), pal::DIM, false);
+                self.push(tr("Finishing your run first -- Ferrous will close the bench when it's done.").into(), pal::DIM, false);
             }
             return None;
         }
@@ -235,7 +292,7 @@ impl CodingScreen {
         self.format_if_enabled();
         self.save_code();
         audio::play("sfx_run");
-        self.pending = Some(runner::spawn_player_tests(&self.def, self.editor.text(), &save::build_dir()));
+        self.pending = Some(runner::spawn_player_tests(&self.job_def(), self.editor.text(), &save::build_dir()));
         self.pending_kind = RunKind::MyTests;
         self.run_started = get_time();
         self.console.clear();
@@ -252,11 +309,11 @@ impl CodingScreen {
                 self.console.clear();
                 if timed_out {
                     let secs = runner::run_timeout(CheckMode::Test).as_secs();
-                    self.push(format!("[X] Your tests ran for more than {secs} seconds and were stopped."), pal::ERR, false);
+                    self.push(trf("[X] Your tests ran for more than {secs} seconds and were stopped.", &[("secs", &secs)]), pal::ERR, false);
                 }
                 if tests.is_empty() {
                     self.push(
-                        "Your tests: none found. Add a `#[cfg(test)] mod tests { ... }` with `#[test]` functions, then press Ctrl+T.".into(),
+                        tr("Your tests: none found. Add a `#[cfg(test)] mod tests { ... }` with `#[test]` functions, then press Ctrl+T.").into(),
                         pal::WARN,
                         false,
                     );
@@ -268,7 +325,7 @@ impl CodingScreen {
                 let ok = tests.iter().filter(|t| t.passed).count();
                 let all = ok == tests.len();
                 self.push(
-                    format!("Your tests: {ok}/{} passed. (These are your own tests -- press Run to check the challenge.)", tests.len()),
+                    trf("Your tests: {ok}/{total} passed. (These are your own tests -- press Run to check the challenge.)", &[("ok", &ok), ("total", &tests.len())]),
                     if all { pal::OK } else { pal::WARN },
                     false,
                 );
@@ -444,72 +501,85 @@ impl CodingScreen {
         if !overlay && input.ctrl(KeyCode::S) {
             self.format_if_enabled();
             self.save_code();
-            self.editor.set_status_public("Saved.");
+            self.editor.set_status_public(tr("Saved."));
         }
         let esc_pressed = input.keys.iter().any(|(k, _)| *k == KeyCode::Escape);
         // In vim mode (or with a popup open) Esc belongs to the editor; use :q or Back.
         let esc = esc_pressed && !overlay && !self.editor.eats_escape();
 
         // ---- top bar ----
-        let bw = 150.0;
+        // Buttons are laid out right to left, each wide enough for its (translated) label.
         let bh = 36.0;
-        let mut bx = sw - margin - bw;
         let by = 8.0;
+        let width = |label: &str, min: f32| (ui::measure(label, UI_FONT) + 28.0).max(min).round();
+        let mut right = sw - margin;
         let solved_fresh = self.solved && !self.was_solved_before;
-        let run_label = if self.pending.is_some() { "Running..." } else { "Run  [Ctrl+Enter]" };
+        let run_label = if self.pending.is_some() { tr("Running...") } else { tr("Run  [Ctrl+Enter]") };
         if solved_fresh {
-            if ui::button(Rect::new(bx - 40.0, by, bw + 40.0, bh), "Continue  [Ctrl+Enter]", true, true) || run_key || esc {
+            let label = tr("Continue  [Ctrl+Enter]");
+            let w = width(label, 190.0);
+            if ui::button(Rect::new(right - w, by, w, bh), label, true, true) || run_key || esc {
                 self.save_code();
                 return CodingEvent::Close { solved: true };
             }
-            bx -= bw + 40.0 + 8.0;
-            if ui::button(Rect::new(bx, by, bw, bh), "Run again", self.pending.is_none(), false) {
+            right -= w + 8.0;
+            let label = tr("Run again");
+            let w = width(label, 150.0);
+            if ui::button(Rect::new(right - w, by, w, bh), label, self.pending.is_none(), false) {
                 self.start_run();
             }
-            bx -= bw + 8.0;
+            right -= w + 8.0;
         } else {
-            if ui::button(Rect::new(bx - 40.0, by, bw + 40.0, bh), run_label, self.pending.is_none(), true) || run_key {
+            let w = width(tr("Run  [Ctrl+Enter]"), 190.0).max(width(tr("Running..."), 0.0));
+            if ui::button(Rect::new(right - w, by, w, bh), run_label, self.pending.is_none(), true) || run_key {
                 self.start_run();
             }
-            bx -= bw + 40.0 + 8.0;
+            right -= w + 8.0;
         }
         let hints_shown = progress.hints.get(&self.id).copied().unwrap_or(0);
         let hints_left = self.def.hints.len().saturating_sub(hints_shown);
         if !solved_fresh {
-            let label = if hints_left > 0 { format!("Hint [F1] ({hints_left})") } else { "No more hints".into() };
-            if (ui::button(Rect::new(bx, by, bw, bh), &label, hints_left > 0, false) || hint_key) && hints_left > 0 {
+            let label = if hints_left > 0 { trf("Hint [F1] ({n})", &[("n", &hints_left)]) } else { tr("No more hints").into() };
+            let w = width(&label, 150.0);
+            if (ui::button(Rect::new(right - w, by, w, bh), &label, hints_left > 0, false) || hint_key) && hints_left > 0 {
                 audio::play("sfx_hint");
                 progress.hints.insert(self.id.clone(), hints_shown + 1);
                 progress.save();
                 // Jump the brief to the bottom where hints are.
                 self.brief_scroll = f32::MAX;
             }
-            bx -= bw + 8.0;
+            right -= w + 8.0;
         }
         let armed = get_time() - self.reset_armed_at < 2.5;
-        if ui::button(Rect::new(bx, by, bw - 30.0, bh), if armed { "Sure?" } else { "Reset code" }, true, false) {
+        let w = width(tr("Reset code"), 120.0).max(width(tr("Sure?"), 0.0));
+        if ui::button(Rect::new(right - w, by, w, bh), if armed { tr("Sure?") } else { tr("Reset code") }, true, false) {
             if armed {
                 self.editor.replace_all(&self.def.starter);
+                // The new starter is in the reading language.
+                self.code_lang = crate::i18n::current();
+                self.checks = None;
                 self.reset_armed_at = -10.0;
-                self.push("Code reset to the starting version. (Ctrl+Z to undo)".into(), pal::DIM, false);
+                self.push(tr("Code reset to the starting version. (Ctrl+Z to undo)").into(), pal::DIM, false);
             } else {
                 self.reset_armed_at = get_time();
             }
         }
-        // Right edge of the next button: 8 px left of the Reset button.
-        let mut right = bx - 8.0;
+        right -= w + 8.0;
         if self.editor.features().test_runner && !solved_fresh {
-            let tw = 190.0;
-            if ui::button(Rect::new(right - tw, by, tw, bh), "My tests [Ctrl+T]", self.pending.is_none(), false) {
+            let label = tr("My tests [Ctrl+T]");
+            let w = width(label, 190.0);
+            if ui::button(Rect::new(right - w, by, w, bh), label, self.pending.is_none(), false) {
                 self.start_my_tests();
             }
-            right -= tw + 8.0;
+            right -= w + 8.0;
         }
-        if ui::button(Rect::new(right - 110.0, by, 110.0, bh), "Back [Esc]", true, false) || (esc && !solved_fresh) {
+        let back_w = width(tr("Back [Esc]"), 110.0);
+        if ui::button(Rect::new(right - back_w, by, back_w, bh), tr("Back [Esc]"), true, false) || (esc && !solved_fresh) {
             if let Some(ev) = self.request_close() {
                 return ev;
             }
         }
+        let right = right - back_w + 110.0;
         // Chapter and title, shortened if the buttons leave too little room (big UI scales).
         let room = ((right - 110.0 - 12.0 - (margin + 4.0)) / ui::char_w(UI_FONT)).max(4.0) as usize;
         let fit = |s: &str| if s.chars().count() > room { format!("{}...", s.chars().take(room.saturating_sub(3)).collect::<String>()) } else { s.to_string() };
@@ -536,8 +606,8 @@ impl CodingScreen {
         draw_rectangle(tab.x, tab.y, tab.w, 2.0, pal::ACCENT);
         let tab_label = if self.editor.dirty { "main.rs *" } else { "main.rs" };
         ui::text_at(tab_label, tab.x + 12.0, tab.y + 4.0, UI_FONT, pal::TEXT);
-        let help = if self.editor.features().vim { ":w save  :q back  :run  F2 settings" } else { "Ctrl+Z undo  Ctrl+/ comment  F2 settings" };
-        let help_w = ui::char_w(UI_FONT) * help.len() as f32;
+        let help = if self.editor.features().vim { tr(":w save  :q back  :run  F2 settings") } else { tr("Ctrl+Z undo  Ctrl+/ comment  F2 settings") };
+        let help_w = ui::measure(help, UI_FONT);
         if editor_rect.w > help_w + 160.0 {
             ui::text_at(help, editor_rect.x + editor_rect.w - help_w - 10.0, top + 4.0, UI_FONT, pal::FAINT);
         }
@@ -579,7 +649,7 @@ impl CodingScreen {
                 Request::Format => {
                     if self.editor.features().format_on_save {
                         self.format_if_enabled();
-                        self.editor.set_status_public("Formatted.");
+                        self.editor.set_status_public(tr("Formatted."));
                     }
                 }
                 Request::Close => {
@@ -612,7 +682,7 @@ impl CodingScreen {
         if self.pending.is_some() {
             let dots = ".".repeat(((get_time() - self.run_started) * 3.0) as usize % 4);
             ui::text_at(
-                &format!("Ferrous is feeding your code to the forge{dots}"),
+                &trf("Ferrous is feeding your code to the forge{dots}", &[("dots", &dots)]),
                 cinner.x,
                 cinner.y,
                 UI_FONT,
@@ -660,7 +730,7 @@ impl CodingScreen {
             return;
         }
         let build = save::build_dir();
-        self.checking = Some((runner::spawn_check(&self.def, self.editor.text(), &build), seq));
+        self.checking = Some((runner::spawn_check(&self.job_def(), self.editor.text(), &build), seq));
     }
 
     fn poll_live_check(&mut self, _content: &Content) {
@@ -685,13 +755,15 @@ impl CodingScreen {
             return String::new();
         }
         if self.checking.is_some() || self.editor.edit_seq != self.checked_seq {
-            return "LLS: checking...".into();
+            return tr("LLS: checking...").into();
         }
         match self.lls_errors {
-            Some((0, 0)) => "LLS: all clear".into(),
-            Some((0, w)) => format!("LLS: {w} warning{}", if w == 1 { "" } else { "s" }),
-            Some((e, _)) => format!("LLS: {e} error{}", if e == 1 { "" } else { "s" }),
-            None => "LLS: ready".into(),
+            Some((0, 0)) => tr("LLS: all clear").into(),
+            Some((0, 1)) => tr("LLS: 1 warning").into(),
+            Some((0, w)) => trf("LLS: {n} warnings", &[("n", &w)]),
+            Some((1, _)) => tr("LLS: 1 error").into(),
+            Some((e, _)) => trf("LLS: {n} errors", &[("n", &e)]),
+            None => tr("LLS: ready").into(),
         }
     }
 
@@ -702,15 +774,21 @@ impl CodingScreen {
 
     fn brief_lines(&self, cols: usize, hints_shown: usize) -> Vec<RichLine> {
         let mut md = String::new();
-        md.push_str("# Lesson\n");
+        md.push_str(&format!("# {}\n", tr("Lesson")));
         md.push_str(self.def.lesson.trim());
-        md.push_str("\n\n# Your task\n");
+        md.push_str(&format!("\n\n# {}\n", tr("Your task")));
         md.push_str(self.def.task.trim());
         md.push('\n');
+        if !self.def.examples.trim().is_empty() {
+            md.push_str(&format!("\n# {}\n", tr("Examples")));
+            md.push_str(self.def.examples.trim());
+            md.push('\n');
+        }
         if !self.def.hints.is_empty() {
-            md.push_str(&format!("\n# Hints ({}/{})\n", hints_shown.min(self.def.hints.len()), self.def.hints.len()));
+            md.push_str(&format!("\n# {} ({}/{})\n", tr("Hints"), hints_shown.min(self.def.hints.len()), self.def.hints.len()));
             if hints_shown == 0 {
-                md.push_str("Stuck? Press F1 to ask Ferrous for a hint.\n");
+                md.push_str(tr("Stuck? Press F1 to ask Ferrous for a hint."));
+                md.push('\n');
             }
             for h in self.def.hints.iter().take(hints_shown) {
                 md.push_str(&format!("- {}\n", h.trim()));
@@ -750,7 +828,7 @@ impl CodingScreen {
         match outcome {
             Outcome::ToolchainMissing(e) => {
                 self.push(
-                    "Ferrous: The forge is cold! I can't find `rustc` on this machine. Install Rust from rustup.rs, then restart the game.".into(),
+                    tr("Ferrous: The forge is cold! I can't find `rustc` on this machine. Install Rust from rustup.rs, then restart the game.").into(),
                     pal::ERR,
                     false,
                 );
@@ -758,7 +836,7 @@ impl CodingScreen {
                 false
             }
             Outcome::Rejected(why) => {
-                self.push(format!("Ferrous: {why}"), pal::WARN, false);
+                self.push(trf("Ferrous: {why}", &[("why", &why)]), pal::WARN, false);
                 false
             }
             Outcome::CompileFailed { diags } => {
@@ -774,7 +852,7 @@ impl CodingScreen {
                     all_errors.iter().copied().filter(|d| !own_errors || !d.in_hidden_tests).collect();
                 let n = errors.len();
                 self.push(
-                    format!("[X] The forge rejected your code: {n} error{}.", if n == 1 { "" } else { "s" }),
+                    if n == 1 { tr("[X] The forge rejected your code: 1 error.").into() } else { trf("[X] The forge rejected your code: {n} errors.", &[("n", &n)]) },
                     pal::ERR,
                     false,
                 );
@@ -786,14 +864,14 @@ impl CodingScreen {
                     if let Some(code) = &d.code {
                         if advised.insert(code.clone()) {
                             if let Some(advice) = content.error_advice.get(code) {
-                                self.push(format!("Ferrous ({code}): {advice}"), pal::STORY, false);
+                                self.push(trf("Ferrous ({code}): {advice}", &[("code", code), ("advice", advice)]), pal::STORY, false);
                             }
                         }
                     }
                     if d.in_hidden_tests && !hidden_noted {
                         hidden_noted = true;
                         self.push(
-                            "Ferrous: This error is inside the hidden checks, not your code. The checks call your functions exactly as the task describes -- compare your function names, parameter types and return types with the task.".into(),
+                            tr("Ferrous: This error is inside the hidden checks, not your code. The checks call your functions exactly as the task describes -- compare your function names, parameter types and return types with the task.").into(),
                             pal::STORY,
                             false,
                         );
@@ -804,14 +882,14 @@ impl CodingScreen {
                 }
                 if own_errors && hidden_count > 0 {
                     self.push(
-                        format!("({hidden_count} more error(s) in the hidden checks are hidden -- they usually disappear once your own code compiles.)"),
+                        trf("({n} more error(s) in the hidden checks are hidden -- they usually disappear once your own code compiles.)", &[("n", &hidden_count)]),
                         pal::FAINT,
                         false,
                     );
                 }
                 let warns: Vec<&Diagnostic> = diags.iter().filter(|d| !d.error).collect();
                 if !warns.is_empty() {
-                    self.push(format!("(+{} warning(s) not shown until the errors are fixed)", warns.len()), pal::FAINT, false);
+                    self.push(trf("(+{n} warning(s) not shown until the errors are fixed)", &[("n", &warns.len())]), pal::FAINT, false);
                 }
                 false
             }
@@ -822,10 +900,11 @@ impl CodingScreen {
                     let secs = runner::run_timeout(self.def.mode).as_secs();
                     let msg = match self.def.mode {
                         CheckMode::Stdout => {
-                            format!("[X] Your program ran for more than {secs} seconds, so Ferrous pulled the plug. Is there a loop that never ends?")
+                            trf("[X] Your program ran for more than {secs} seconds, so Ferrous pulled the plug. Is there a loop that never ends?", &[("secs", &secs)])
                         }
-                        CheckMode::Test => format!(
-                            "[X] The checks ran for more than {secs} seconds, so Ferrous pulled the plug. The check marked [TIMED OUT] is the one that never finished."
+                        CheckMode::Test => trf(
+                            "[X] The checks ran for more than {secs} seconds, so Ferrous pulled the plug. The check marked [TIMED OUT] is the one that never finished.",
+                            &[("secs", &secs)],
                         ),
                     };
                     self.push(msg, pal::ERR, false);
@@ -833,30 +912,30 @@ impl CodingScreen {
                 match self.def.mode {
                     CheckMode::Stdout => {
                         if passed {
-                            self.push("[OK] Perfect -- that's exactly the right output!".into(), pal::OK, false);
+                            self.push(tr("[OK] Perfect -- that's exactly the right output!").into(), pal::OK, false);
                         } else if !exit_ok && !timed_out {
-                            self.push("[X] Your program crashed (it panicked):".into(), pal::ERR, false);
+                            self.push(tr("[X] Your program crashed (it panicked):").into(), pal::ERR, false);
                             self.push(clean_panic(&stderr), pal::ERR, true);
                         } else if !timed_out {
-                            self.push("[X] It compiles and runs, but the output isn't right yet.".into(), pal::WARN, false);
+                            self.push(tr("[X] It compiles and runs, but the output isn't right yet.").into(), pal::WARN, false);
                         }
-                        self.push("Your program printed:".into(), pal::DIM, false);
-                        let shown = if stdout.trim().is_empty() { "(nothing)".to_string() } else { stdout.clone() };
+                        self.push(tr("Your program printed:").into(), pal::DIM, false);
+                        let shown = if stdout.trim().is_empty() { tr("(nothing)").to_string() } else { stdout.clone() };
                         self.push(shown, pal::TEXT, true);
                         if !passed {
-                            self.push("Expected:".into(), pal::DIM, false);
+                            self.push(tr("Expected:").into(), pal::DIM, false);
                             self.push(expected.trim_end().to_string(), pal::OK, true);
                             if let Some(line) = first_difference(&stdout, &expected) {
-                                self.push(format!("The first difference is on line {line}."), pal::WARN, false);
+                                self.push(trf("The first difference is on line {line}.", &[("line", &line)]), pal::WARN, false);
                             }
                         }
                     }
                     CheckMode::Test => {
                         let ok = tests.iter().filter(|t| t.passed).count();
                         if passed {
-                            self.push(format!("[OK] All {ok} checks passed!"), pal::OK, false);
+                            self.push(trf("[OK] All {ok} checks passed!", &[("ok", &ok)]), pal::OK, false);
                         } else if !tests.is_empty() {
-                            self.push(format!("[X] {ok}/{} checks passed.", tests.len()), pal::WARN, false);
+                            self.push(trf("[X] {ok}/{total} checks passed.", &[("ok", &ok), ("total", &tests.len())]), pal::WARN, false);
                         }
                         // Failures first: they're what the player needs to read.
                         for t in tests.iter().filter(|t| !t.passed) {
@@ -872,7 +951,7 @@ impl CodingScreen {
                             self.push_tight(String::new(), pal::TEXT, false);
                         }
                         if tests.is_empty() && !timed_out {
-                            self.push("The checks didn't run. Output:".into(), pal::ERR, false);
+                            self.push(tr("The checks didn't run. Output:").into(), pal::ERR, false);
                             self.push(format!("{stdout}\n{stderr}"), pal::TEXT, true);
                         }
                     }
@@ -880,16 +959,16 @@ impl CodingScreen {
                 if !warnings.is_empty() {
                     self.push(
                         if passed {
-                            format!("Warnings ({}): your code works, but the compiler has some advice. Hover the yellow squiggles.", warnings.len())
+                            trf("Warnings ({n}): your code works, but the compiler has some advice. Hover the yellow squiggles.", &[("n", &warnings.len())])
                         } else {
-                            format!("Warnings ({}): the compiler also has some advice. Hover the yellow squiggles.", warnings.len())
+                            trf("Warnings ({n}): the compiler also has some advice. Hover the yellow squiggles.", &[("n", &warnings.len())])
                         },
                         pal::WARN,
                         false,
                     );
                 }
                 if passed {
-                    self.push("Press Continue (Ctrl+Enter) to return to the island.".into(), pal::ACCENT, false);
+                    self.push(tr("Press Continue (Ctrl+Enter) to return to the island.").into(), pal::ACCENT, false);
                 }
                 passed
             }
@@ -946,8 +1025,8 @@ fn clean_panic(stderr: &str) -> String {
         .lines()
         .filter(|l| !l.starts_with("note: run with"))
         .map(|l| match panic_line(l) {
-            Some(Some(line)) => format!("Your program crashed (panicked) on line {line}:"),
-            Some(None) => "Your program crashed (panicked):".to_string(),
+            Some(Some(line)) => trf("Your program crashed (panicked) on line {line}:", &[("line", &line)]),
+            Some(None) => tr("Your program crashed (panicked):").to_string(),
             None => l.to_string(),
         })
         .collect::<Vec<_>>()
@@ -970,7 +1049,7 @@ pub fn panic_line(l: &str) -> Option<Option<usize>> {
 
 fn clean_todo(msg: &str) -> String {
     if msg.contains("not yet implemented") {
-        format!("{msg}\n(That's a `todo!()` -- replace it with your code.)")
+        format!("{msg}\n{}", tr("(That's a `todo!()` -- replace it with your code.)"))
     } else {
         msg.to_string()
     }

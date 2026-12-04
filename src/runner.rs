@@ -4,6 +4,7 @@
 //! back over a channel. Programs are killed after a timeout so an accidental infinite
 //! loop can't hang the game.
 
+use crate::i18n::{n_, tr, trf};
 use crate::content::{ChallengeDef, CheckMode};
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -224,13 +225,13 @@ pub fn run(job: &Job) -> Outcome {
     }
 
     if let Err(e) = std::fs::create_dir_all(&job.build_dir) {
-        return Outcome::Rejected(format!("Couldn't create build folder: {e}"));
+        return Outcome::Rejected(trf("Couldn't create build folder: {e}", &[("e", &e)]));
     }
     let player_lines = job.code.lines().count().max(1);
     let src = assemble(&job.code, job.mode, &job.tests);
     let src_path = job.build_dir.join("main.rs");
     if let Err(e) = std::fs::write(&src_path, &src) {
-        return Outcome::Rejected(format!("Couldn't write source file: {e}"));
+        return Outcome::Rejected(trf("Couldn't write source file: {e}", &[("e", &e)]));
     }
     let exe_name = format!("challenge{}", std::env::consts::EXE_SUFFIX);
     let exe_path = job.build_dir.join(&exe_name);
@@ -256,7 +257,7 @@ pub fn run(job: &Job) -> Outcome {
         }
         Err(e) => {
             crate::log::error(&format!("couldn't start rustc: {e}"));
-            return Outcome::Rejected(format!("Couldn't start rustc: {e}"));
+            return Outcome::Rejected(trf("Couldn't start rustc: {e}", &[("e", &e)]));
         }
     };
     let diags = parse_diagnostics(&compiled.stderr, player_lines);
@@ -288,7 +289,7 @@ pub fn run(job: &Job) -> Outcome {
     }
     let ran = match run_with_timeout(&mut cmd, run_timeout(job.mode)) {
         Ok(r) => r,
-        Err(e) => return Outcome::Rejected(format!("Couldn't start your program: {e}")),
+        Err(e) => return Outcome::Rejected(trf("Couldn't start your program: {e}", &[("e", &e)])),
     };
 
     let (passed, tests) = match job.mode {
@@ -361,6 +362,30 @@ fn strip_source(code: &str, blank_strings: bool) -> String {
                     }
                 }
                 out.push(' ');
+            }
+            // Raw strings: r"...", r#"..."#, br##"..."## (no escapes inside).
+            'r' if (i == 0 || !(c[i - 1].is_alphanumeric() || c[i - 1] == '_'))
+                && {
+                    let h = c[i + 1..].iter().take_while(|&&x| x == '#').count();
+                    c.get(i + 1 + h) == Some(&'"')
+                } =>
+            {
+                let hashes = c[i + 1..].iter().take_while(|&&x| x == '#').count();
+                let open = i + 1 + hashes;
+                out.extend(&c[i..=open]);
+                let mut k = open + 1;
+                let closes = |k: usize| c[k] == '"' && (1..=hashes).all(|j| c.get(k + j) == Some(&'#'));
+                while k < c.len() && !closes(k) {
+                    if !blank_strings {
+                        out.push(c[k]);
+                    }
+                    k += 1;
+                }
+                if k < c.len() {
+                    out.extend(&c[k..=k + hashes]);
+                    k += hashes + 1;
+                }
+                i = k;
             }
             '"' => {
                 out.push('"');
@@ -626,7 +651,7 @@ pub fn parse_test_output(stdout: &str, player_lines: usize) -> Vec<TestResult> {
             "ok" => (true, String::new()),
             "FAILED" => (false, String::new()),
             // Started but never reported: the run was stopped while this check was going.
-            "" => (false, TIMED_OUT.to_string()),
+            "" => (false, tr(TIMED_OUT).to_string()),
             _ => continue,
         };
         results.push(TestResult { name: pretty_test_name(name), passed, message });
@@ -645,7 +670,7 @@ pub fn parse_test_output(stdout: &str, player_lines: usize) -> Vec<TestResult> {
                     // "thread '...' panicked at main.rs:12:5:" -> point at the player's line.
                     let at = l.split("panicked at main.rs:").nth(1).and_then(|r| r.split(':').next()).and_then(|n| n.parse::<usize>().ok());
                     if let Some(n) = at.filter(|n| *n <= player_lines) {
-                        msg.push(format!("(It crashed on line {n} of your code.)"));
+                        msg.push(trf("(It crashed on line {n} of your code.)", &[("n", &n)]));
                     }
                 } else if !(l.starts_with("note: run with") || l.trim().is_empty()) {
                     msg.push(l.to_string());
@@ -663,7 +688,7 @@ pub fn parse_test_output(stdout: &str, player_lines: usize) -> Vec<TestResult> {
 }
 
 /// Message for a check that was still running when the time ran out.
-pub const TIMED_OUT: &str = "[TIMED OUT] This check never finished: it was still running when the time ran out. Look for a loop that never ends, a lock that's never released, or a read that waits forever.";
+pub const TIMED_OUT: &str = n_("[TIMED OUT] This check never finished: it was still running when the time ran out. Look for a loop that never ends, a lock that's never released, or a read that waits forever.");
 
 fn pretty_test_name(name: &str) -> String {
     name.trim().trim_start_matches("hidden_tests::").replace('_', " ")
@@ -745,45 +770,83 @@ mod tests {
     /// Requires `rustc` on PATH (which the game needs anyway).
     #[test]
     fn solutions_pass_and_starters_fail() {
-        use crate::content::Content;
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
-        let content = Content::load_from(&root).expect("content");
-        let build = std::env::temp_dir().join("lanternfall-test-build");
-        // LF_ONLY=<island or challenge ids, comma separated> limits the test while authoring.
+        use crate::content::{Content, test_langs, test_root};
+        let root = test_root();
+        // LF_ONLY=<island or challenge ids, comma separated> limits the test while authoring,
+        // and LF_LANG=<codes> to some languages (e.g. LF_LANG=es).
         let only: Vec<String> = std::env::var("LF_ONLY").map(|v| v.split(',').map(|s| s.trim().to_string()).collect()).unwrap_or_default();
-        let challenges: Vec<_> = content
-            .ordered_challenges()
-            .into_iter()
-            .filter(|c| {
-                only.is_empty()
-                    || only.iter().any(|o| *o == c.id || content.island_of(&c.id).is_some_and(|i| i.id == *o))
-            })
-            .collect();
-        let build = build.join(std::process::id().to_string());
-        let results: Vec<(String, String)> = thread::scope(|s| {
-            let handles: Vec<_> = challenges
-                .iter()
-                .map(|c| {
-                    let build = build.clone();
-                    s.spawn(move || {
-                        let mut problems = String::new();
-                        let solved = run(&Job::new(c, c.solution.clone(), &build.join("solution")));
-                        if !matches!(solved, Outcome::Ran { passed: true, .. }) {
-                            problems.push_str(&format!("solution does not pass: {solved:#?}\n"));
-                        }
-                        let started = run(&Job::new(c, c.starter.clone(), &build.join("starter")));
-                        if matches!(started, Outcome::Ran { passed: true, .. }) {
-                            problems.push_str("starter code already passes!\n");
-                        }
-                        (c.id.clone(), problems)
-                    })
+        let mut failures: Vec<String> = vec![];
+        for lang in test_langs() {
+            let content = Content::load_from(&root, lang).unwrap_or_else(|e| panic!("[{}] content: {e}", lang.code()));
+            let build = std::env::temp_dir().join("lanternfall-test-build").join(std::process::id().to_string()).join(lang.code());
+            let challenges: Vec<_> = content
+                .ordered_challenges()
+                .into_iter()
+                .filter(|c| {
+                    only.is_empty()
+                        || only.iter().any(|o| *o == c.id || content.island_of(&c.id).is_some_and(|i| i.id == *o))
                 })
                 .collect();
-            handles.into_iter().map(|h| h.join().unwrap()).collect()
-        });
-        let failures: Vec<String> =
-            results.into_iter().filter(|(_, p)| !p.is_empty()).map(|(id, p)| format!("== {id} ==\n{p}")).collect();
-        assert!(failures.is_empty(), "{}", failures.join("\n"));
+            let results: Vec<(String, String)> = thread::scope(|s| {
+                let handles: Vec<_> = challenges
+                    .iter()
+                    .map(|c| {
+                        let build = build.clone();
+                        s.spawn(move || {
+                            let mut problems = String::new();
+                            let solved = run(&Job::new(c, c.solution.clone(), &build.join("solution")));
+                            if !matches!(solved, Outcome::Ran { passed: true, .. }) {
+                                problems.push_str(&format!("solution does not pass: {solved:#?}
+"));
+                            }
+                            let started = run(&Job::new(c, c.starter.clone(), &build.join("starter")));
+                            if matches!(started, Outcome::Ran { passed: true, .. }) {
+                                problems.push_str("starter code already passes!
+");
+                            }
+                            (c.id.clone(), problems)
+                        })
+                    })
+                    .collect();
+                handles.into_iter().map(|h| h.join().unwrap()).collect()
+            });
+            failures.extend(
+                results.into_iter().filter(|(_, p)| !p.is_empty()).map(|(id, p)| format!("== [{}] {id} ==
+{p}", lang.code())),
+            );
+        }
+        assert!(failures.is_empty(), "{}", failures.join("
+"));
+    }
+
+    /// Translations only change text: a translated starter, solution and hidden tests are the
+    /// English code with different comments and string contents.
+    #[test]
+    fn translated_code_matches_english() {
+        use crate::content::{Content, test_langs, test_root};
+        use crate::i18n::Lang;
+        let root = test_root();
+        let en = Content::load_from(&root, Lang::En).unwrap();
+        let shape = |code: &str| strip_source(code, true).split_whitespace().collect::<Vec<_>>().join(" ");
+        let mut problems = vec![];
+        for lang in test_langs().into_iter().filter(|l| *l != Lang::En) {
+            let tr = Content::load_from(&root, lang).unwrap();
+            for c in en.ordered_challenges() {
+                let t = &tr.challenges[&c.id];
+                for (field, a, b) in [("starter", &c.starter, &t.starter), ("solution", &c.solution, &t.solution), ("tests", &c.tests, &t.tests)] {
+                    let (sa, sb) = (shape(a), shape(b));
+                    if sa != sb {
+                        let at = sa.chars().zip(sb.chars()).take_while(|(x, y)| x == y).count();
+                        let near = |s: &str| s.chars().skip(at.saturating_sub(30)).take(70).collect::<String>();
+                        problems.push(format!("[{}] {} {field} differs from English beyond text:
+  en: ...{}
+  {}: ...{}", lang.code(), c.id, near(&sa), lang.code(), near(&sb)));
+                    }
+                }
+            }
+        }
+        assert!(problems.is_empty(), "{}", problems.join("
+"));
     }
 
     #[test]
@@ -794,5 +857,8 @@ mod tests {
         assert_eq!(strip_source("let q = '\"'; // for later", false), "let q = '\"'; ");
         assert_eq!(strip_source("fn f<'a>(s: &'a str) {} // for", false), "fn f<'a>(s: &'a str) {} ");
         assert_eq!(strip_source("println!(\"waiting for x\");", true), "println!(\"\");");
+        assert_eq!(strip_source("let s = r#\"a \"quoted\" // x\"#; // c", true), "let s = r#\"\"#; ");
+        assert_eq!(strip_source("let s = r#\"a // b\"#;", false), "let s = r#\"a // b\"#;");
+        assert_eq!(strip_source("for r in x {}", true), "for r in x {}");
     }
 }

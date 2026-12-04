@@ -1,4 +1,6 @@
-//! Save data: progress JSON plus one `.rs` file per challenge with the player's code.
+//! Save data: up to `SLOTS` save slots (`slot1/`, `slot2/`, ...), each holding a progress JSON
+//! plus one `.rs` file per challenge with the player's code. Settings, the build cache, fonts and
+//! the log are shared by all slots.
 //!
 //! Saves live in the per-user data folder (`%APPDATA%\Lanternfall`, `~/Library/Application
 //! Support/Lanternfall`, `$XDG_DATA_HOME/lanternfall`), not next to the game, so installed
@@ -9,9 +11,49 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// Version of the progress.json format. Bump it and extend `migrate` when the format changes.
 pub const SAVE_VERSION: u32 = 1;
+
+/// How many save slots the player can have.
+pub const SLOTS: usize = 3;
+
+/// The slot being played (1-based). Progress and code paths follow it.
+static SLOT: AtomicUsize = AtomicUsize::new(1);
+
+pub fn slot() -> usize {
+    SLOT.load(Ordering::Relaxed)
+}
+
+pub fn set_slot(n: usize) {
+    SLOT.store(n.clamp(1, SLOTS), Ordering::Relaxed);
+}
+
+fn slot_dir(n: usize) -> PathBuf {
+    save_dir().join(format!("slot{n}"))
+}
+
+/// What the slot picker shows about a save.
+pub struct SlotSummary {
+    pub island: String,
+    pub completed: usize,
+    /// Seconds since the save was last written.
+    pub age_secs: Option<u64>,
+    /// The file exists but couldn't be read (it's set aside when loaded).
+    pub broken: bool,
+}
+
+/// A summary of slot `n`, or None if it's empty.
+pub fn slot_summary(n: usize) -> Option<SlotSummary> {
+    let path = slot_dir(n).join("progress.json");
+    let raw = std::fs::read_to_string(&path).ok()?;
+    let age_secs = std::fs::metadata(&path).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).map(|d| d.as_secs());
+    Some(match serde_json::from_str::<Progress>(&raw) {
+        Ok(p) => SlotSummary { island: p.island, completed: p.completed.len(), age_secs, broken: false },
+        Err(_) => SlotSummary { island: String::new(), completed: 0, age_secs, broken: true },
+    })
+}
 
 #[derive(Serialize, Deserialize, Default, Clone, Debug)]
 pub struct Progress {
@@ -56,6 +98,8 @@ pub struct Settings {
     pub code_font: String,
     pub code_font_weight: u16,
     pub code_font_size: u16,
+    /// Language code (see `i18n::Lang`); "" = not chosen yet (use the system's language).
+    pub language: String,
 }
 
 impl Default for Settings {
@@ -77,6 +121,7 @@ impl Default for Settings {
             code_font: String::new(),
             code_font_weight: 400,
             code_font_size: 20,
+            language: String::new(),
         }
     }
 }
@@ -96,6 +141,9 @@ impl Settings {
         if self.vim_leader.chars().count() != 1 {
             self.vim_leader = " ".into();
         }
+        if crate::i18n::Lang::from_code(&self.language).is_none() {
+            self.language = crate::i18n::Lang::system().code().into();
+        }
     }
 
     /// Typewriter speed in characters per second.
@@ -114,6 +162,7 @@ pub fn save_dir() -> PathBuf {
     DIR.get_or_init(|| {
         let dir = resolve_save_dir();
         migrate_legacy(&dir);
+        migrate_to_slots(&dir);
         dir
     })
     .clone()
@@ -159,7 +208,7 @@ fn migrate_legacy(dir: &Path) {
     let _ = std::fs::create_dir_all(dir);
     let _ = std::fs::write(&marker, "Old ./save folders were checked for a save to copy here.
 ");
-    if dir.join("progress.json").exists() {
+    if dir.join("progress.json").exists() || (1..=SLOTS).any(|n| dir.join(format!("slot{n}")).join("progress.json").exists()) {
         return;
     }
     let mut olds = vec![PathBuf::from("save")];
@@ -180,6 +229,30 @@ fn migrate_legacy(dir: &Path) {
         }
         crate::log::info(&format!("copied the old save from {} to {}", old.display(), dir.display()));
         return;
+    }
+}
+
+/// Saves from before slots kept progress.json and code/ directly in the save folder: move them
+/// into slot 1.
+fn migrate_to_slots(dir: &Path) {
+    let old = dir.join("progress.json");
+    let slot1 = dir.join("slot1");
+    if !old.exists() || slot1.join("progress.json").exists() {
+        return;
+    }
+    if let Err(e) = std::fs::create_dir_all(&slot1) {
+        crate::log::error(&format!("couldn't create {}: {e}", slot1.display()));
+        return;
+    }
+    if dir.join("code").exists() && !slot1.join("code").exists() {
+        if let Err(e) = std::fs::rename(dir.join("code"), slot1.join("code")) {
+            crate::log::error(&format!("couldn't move saved code into slot 1: {e}"));
+            return;
+        }
+    }
+    match std::fs::rename(&old, slot1.join("progress.json")) {
+        Ok(()) => crate::log::info("moved the save into slot 1"),
+        Err(e) => crate::log::error(&format!("couldn't move the save into slot 1: {e}")),
     }
 }
 
@@ -207,7 +280,7 @@ pub fn build_dir() -> PathBuf {
 }
 
 fn progress_path() -> PathBuf {
-    save_dir().join("progress.json")
+    slot_dir(slot()).join("progress.json")
 }
 
 /// Settings also live in their own file, so changes made before a game is started or
@@ -224,7 +297,7 @@ pub fn broken_save() -> Option<PathBuf> {
 }
 
 fn code_path(id: &str) -> PathBuf {
-    save_dir().join("code").join(format!("{id}.rs"))
+    slot_dir(slot()).join("code").join(format!("{id}.rs"))
 }
 
 impl Progress {
@@ -278,12 +351,22 @@ pub fn load_code(id: &str) -> Option<String> {
     std::fs::read_to_string(code_path(id)).ok()
 }
 
-pub fn save_code(id: &str, code: &str) {
+/// The language the player's saved code for a challenge was started in (its starter's
+/// comments, strings and expected output). Code saved before languages existed is English.
+pub fn code_lang(id: &str) -> crate::i18n::Lang {
+    std::fs::read_to_string(code_path(id).with_extension("lang"))
+        .ok()
+        .and_then(|c| crate::i18n::Lang::from_code(c.trim()))
+        .unwrap_or(crate::i18n::Lang::En)
+}
+
+/// Save the player's code, and the language it was started in.
+pub fn save_code(id: &str, code: &str, lang: crate::i18n::Lang) {
     let path = code_path(id);
     if let Some(dir) = path.parent() {
         let _ = std::fs::create_dir_all(dir);
     }
-    if let Err(e) = write_atomic(&path, code) {
+    if let Err(e) = write_atomic(&path, code).and_then(|_| write_atomic(&path.with_extension("lang"), lang.code())) {
         crate::log::error(&format!("couldn't save code for {id}: {e}"));
     }
 }
@@ -312,10 +395,11 @@ pub fn save_settings(s: &Settings) {
     }
 }
 
-/// Wipe progress and code for a new game (keeps the build cache folder).
-pub fn wipe() {
-    let _ = std::fs::remove_file(progress_path());
-    let _ = std::fs::remove_dir_all(save_dir().join("code"));
+/// Erase slot `n`: its progress and code (settings and the build cache are shared and kept).
+pub fn wipe_slot(n: usize) {
+    let dir = slot_dir(n);
+    let _ = std::fs::remove_file(dir.join("progress.json"));
+    let _ = std::fs::remove_dir_all(dir.join("code"));
 }
 
 #[cfg(test)]
@@ -339,6 +423,27 @@ mod tests {
         s.sanitize();
         assert_eq!((s.text_speed, s.ui_scale, s.code_font_size, s.master_volume), (3, 0, 32, 1.0));
         assert_eq!(s.vim_leader, " ");
+    }
+
+    #[test]
+    fn unslotted_save_moves_into_slot_one() {
+        let dir = std::env::temp_dir().join(format!("lf_slot_test_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        write_atomic(&dir.join("progress.json"), "{}").unwrap();
+        write_atomic(&dir.join("code").join("a.rs"), "fn main() {}").unwrap();
+        migrate_to_slots(&dir);
+        assert!(!dir.join("progress.json").exists());
+        assert!(dir.join("slot1").join("progress.json").exists());
+        assert!(dir.join("slot1").join("code").join("a.rs").exists());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn slot_is_clamped() {
+        set_slot(9);
+        assert_eq!(slot(), SLOTS);
+        set_slot(0);
+        assert_eq!(slot(), 1);
     }
 
     #[test]

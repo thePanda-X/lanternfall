@@ -117,11 +117,11 @@ pub fn begin_frame(setting: u16) {
 
 static WARMED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// Rasterize the printable ASCII glyphs at every text size the screens use, now, at the start
+/// Rasterize the printable ASCII and Latin-1 glyphs (Spanish, Portuguese...) at every text size the screens use, now, at the start
 /// of a frame. macroquad grows its glyph atlas when it fills up; doing that in the middle of a
 /// frame (worse: while drawing into a render target) can leave text drawn as black boxes.
 fn warm_glyphs() {
-    let ascii: String = (32u8..127).map(char::from).collect();
+    let ascii: String = (32u8..127).chain(161u8..=255).map(char::from).collect();
     for size in [14u16, 16, 18, 20, 22, 24, 28, 32, 40, 72] {
         let (px, fs) = font_px(size);
         measure_text(&ascii, None, px, fs);

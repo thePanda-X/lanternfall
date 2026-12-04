@@ -9,6 +9,7 @@ mod keymap;
 mod tools;
 mod vim;
 
+use crate::i18n::{tr, trf};
 use crate::highlight::highlight_line;
 use crate::input::{Ev, FrameInput, is_ctrl};
 use crate::runner::Fix;
@@ -139,18 +140,37 @@ const KEYWORDS: &[&str] = &[
     "use", "where", "while",
 ];
 
-fn set_clipboard(text: &str) {
-    #[cfg(not(test))]
-    macroquad::miniquad::window::clipboard_set(text);
-    #[cfg(test)]
-    let _ = text;
+#[cfg(test)]
+thread_local! {
+    /// Unit tests get a private clipboard instead of the system one.
+    static TEST_CLIPBOARD: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
 }
 
-fn get_clipboard() -> Option<String> {
+fn set_clipboard(text: &str) {
+    if crate::input::keylog() {
+        crate::log::info(&format!("copy: {} chars to the clipboard", text.chars().count()));
+    }
     #[cfg(not(test))]
-    return macroquad::miniquad::window::clipboard_get();
+    crate::clipboard::set(text);
     #[cfg(test)]
-    None
+    TEST_CLIPBOARD.with(|c| *c.borrow_mut() = Some(text.to_string()));
+}
+
+fn get_clipboard() -> crate::clipboard::Clip {
+    use crate::clipboard::Clip;
+    #[cfg(not(test))]
+    let clip = crate::clipboard::get();
+    #[cfg(test)]
+    let clip = TEST_CLIPBOARD.with(|c| c.borrow().clone()).map_or(Clip::Empty, Clip::Text);
+    if crate::input::keylog() {
+        let what = match &clip {
+            Clip::Text(t) => format!("{} chars", t.chars().count()),
+            Clip::Empty => "no text".into(),
+            Clip::Busy => "busy".into(),
+        };
+        crate::log::info(&format!("paste: clipboard has {what}"));
+    }
+    clip
 }
 
 fn is_ident(c: char) -> bool {
@@ -250,6 +270,9 @@ pub struct Editor {
     keymap: keymap::Keymap,
     /// Docs shown at the cursor by a key (vim `K`), until the next key.
     key_hover: Option<String>,
+    /// The text of the last whole-line copy/cut (Ctrl+C/X with nothing selected). Pasting
+    /// exactly that text puts it on its own line above the cursor, as in other editors.
+    line_copy: Option<String>,
 }
 
 fn char_class(c: char) -> u8 {
@@ -278,6 +301,7 @@ impl Editor {
             markers: vec![],
             dragging: false,
             last_click: (-10.0, Pos::default()),
+            line_copy: None,
             blink_reset: 0.0,
             dirty: false,
             vis_rows: 20,
@@ -380,7 +404,7 @@ impl Editor {
     fn hover_at_cursor(&mut self) {
         match self.doc_key_at(self.cur) {
             Some(k) => self.key_hover = Some(k),
-            None => self.set_status("No docs for this word.".into()),
+            None => self.set_status(tr("No docs for this word.").into()),
         }
     }
 
@@ -1002,7 +1026,7 @@ impl Editor {
         let row = self.cur.row;
         let fix = self.markers.iter().filter(|m| m.row == row).find_map(|m| m.fixes.first()).cloned();
         let Some(fix) = fix else {
-            self.set_status("No quick fix on this line.".into());
+            self.set_status(tr("No quick fix on this line.").into());
             return;
         };
         self.snapshot(EditKind::Other);
@@ -1015,7 +1039,7 @@ impl Editor {
             self.insert_str(&e.text);
         }
         self.last_kind = EditKind::None;
-        self.set_status(format!("Applied: {}", fix.label));
+        self.set_status(trf("Applied: {fix}", &[("fix", &fix.label)]));
     }
 
     // ----- input -----------------------------------------------------------------
@@ -1121,6 +1145,68 @@ impl Editor {
         }
     }
 
+    /// Copy the selection, or the whole line when nothing is selected.
+    fn copy(&mut self) {
+        let (text, whole_line) = match self.selected_text() {
+            Some(text) => (text, false),
+            None => (format!("{}
+", self.lines[self.cur.row].iter().collect::<String>()), true),
+        };
+        set_clipboard(&text);
+        self.line_copy = whole_line.then_some(text);
+    }
+
+    /// Cut the selection, or the whole line when nothing is selected.
+    fn cut(&mut self) {
+        self.snapshot(EditKind::Other);
+        if let Some(text) = self.selected_text() {
+            set_clipboard(&text);
+            self.line_copy = None;
+            self.delete_selection();
+        } else {
+            let row = self.cur.row;
+            let line = format!("{}
+", self.lines[row].iter().collect::<String>());
+            set_clipboard(&line);
+            self.line_copy = Some(line);
+            if self.lines.len() > 1 {
+                self.lines.remove(row);
+            } else {
+                self.lines[0].clear();
+            }
+            self.cur = self.clamp(Pos::new(row, self.want_col));
+        }
+        self.last_kind = EditKind::None;
+    }
+
+    fn paste(&mut self) {
+        let text = match get_clipboard() {
+            crate::clipboard::Clip::Text(t) if !t.is_empty() => t,
+            crate::clipboard::Clip::Busy => {
+                self.set_status(tr("Couldn't paste: another program is using the clipboard. Try again.").into());
+                return;
+            }
+            _ => {
+                self.set_status(tr("Nothing to paste: the clipboard has no text.").into());
+                return;
+            }
+        };
+        self.snapshot(EditKind::Other);
+        let whole_line = self.selection().is_none() && self.line_copy.as_deref() == Some(text.as_str());
+        if whole_line {
+            // A copied line goes above the cursor's line; the cursor stays on its text.
+            let col = self.cur.col;
+            self.cur = Pos::new(self.cur.row, 0);
+            self.insert_str(&text);
+            self.cur = self.clamp(Pos::new(self.cur.row, col));
+        } else {
+            self.insert_str(&text);
+        }
+        self.want_col = self.cur.col;
+        // Typing after a paste is its own undo step.
+        self.last_kind = EditKind::None;
+    }
+
     fn handle_key(&mut self, key: KeyCode, mods: KeyMods) {
         let ctrl = is_ctrl(mods);
         let shift = mods.shift;
@@ -1192,6 +1278,7 @@ impl Editor {
                 self.want_col = self.cur.col;
             }
             KeyCode::Backspace => self.backspace(ctrl),
+            KeyCode::Delete if shift && !ctrl => self.cut(),
             KeyCode::Delete => self.delete_forward(ctrl),
             KeyCode::Enter | KeyCode::KpEnter if !ctrl => self.newline(),
             KeyCode::Tab => {
@@ -1210,34 +1297,12 @@ impl Editor {
                 self.anchor = Some(Pos::new(0, 0));
                 self.cur = Pos::new(last, self.lines[last].len());
             }
-            KeyCode::C if ctrl => {
-                let text = self.selected_text().unwrap_or_else(|| {
-                    format!("{}\n", self.lines[self.cur.row].iter().collect::<String>())
-                });
-                set_clipboard(&text);
-            }
-            KeyCode::X if ctrl => {
-                self.snapshot(EditKind::Other);
-                if let Some(text) = self.selected_text() {
-                    set_clipboard(&text);
-                    self.delete_selection();
-                } else {
-                    let row = self.cur.row;
-                    set_clipboard(&format!("{}\n", self.lines[row].iter().collect::<String>()));
-                    if self.lines.len() > 1 {
-                        self.lines.remove(row);
-                    } else {
-                        self.lines[0].clear();
-                    }
-                    self.cur = self.clamp(Pos::new(row, 0));
-                }
-            }
-            KeyCode::V if ctrl => {
-                if let Some(text) = get_clipboard() {
-                    self.snapshot(EditKind::Other);
-                    self.insert_str(&text);
-                }
-            }
+            // Ctrl+Insert / Shift+Delete / Shift+Insert: the classic Windows alternatives.
+            KeyCode::C if ctrl => self.copy(),
+            KeyCode::Insert if ctrl && !shift => self.copy(),
+            KeyCode::X if ctrl => self.cut(),
+            KeyCode::V if ctrl => self.paste(),
+            KeyCode::Insert if shift && !ctrl => self.paste(),
             KeyCode::Z if ctrl && shift => self.redo(),
             KeyCode::Z if ctrl => self.undo(),
             KeyCode::Y if ctrl => self.redo(),
@@ -1251,6 +1316,8 @@ impl Editor {
             }
             KeyCode::Period if ctrl && self.features.quick_fix => self.apply_quick_fix(),
             KeyCode::Slash if ctrl => self.toggle_comment(),
+            // Keys are physical positions: on Spanish/German layouts `/` is Shift+7.
+            KeyCode::Key7 if ctrl && shift => self.toggle_comment(),
             KeyCode::K if ctrl => self.toggle_comment(),
             _ => {}
         }
@@ -1602,7 +1669,7 @@ impl Editor {
             }
         }
         if let Some((old, new)) = &self.rename {
-            ui::text_at(&format!("Rename `{old}` to: {new}_   (Enter to apply, Esc to cancel)"), x, ty, UI_FONT, pal::ACCENT);
+            ui::text_at(&trf("Rename `{old}` to: {new}_   (Enter to apply, Esc to cancel)", &[("old", &old), ("new", &new)]), x, ty, UI_FONT, pal::ACCENT);
             return;
         }
         if let Some((msg, t)) = &self.status {
@@ -1610,7 +1677,7 @@ impl Editor {
                 ui::text_at(msg, x, ty, UI_FONT, pal::WARN);
             }
         }
-        let pos = format!("{}Ln {}, Col {}", if self.status_right.is_empty() { String::new() } else { format!("{}   ", self.status_right) }, self.cur.row + 1, self.cur.col + 1);
+        let pos = format!("{}{}", if self.status_right.is_empty() { String::new() } else { format!("{}   ", self.status_right) }, trf("Ln {row}, Col {col}", &[("row", &(self.cur.row + 1)), ("col", &(self.cur.col + 1))]));
         let w = cw * pos.chars().count() as f32;
         ui::text_at(&pos, r.x + r.w - w - 10.0, ty, UI_FONT, pal::DIM);
     }
@@ -1862,6 +1929,53 @@ mod tests {
         let mut e = ed("");
         e.insert_str("fn f() {\r\n\tx\r\n}");
         assert_eq!(e.text(), "fn f() {\n    x\n}\n");
+    }
+
+    #[test]
+    fn copied_line_pastes_above_not_inside() {
+        let mut e = ed("let a = 1;
+let b = 2;");
+        e.feed_keys("<C-c>"); // nothing selected: copies the whole first line
+        e.cur = Pos::new(1, 5);
+        e.feed_keys("<C-v>");
+        assert_eq!(e.text(), "let a = 1;
+let a = 1;
+let b = 2;
+");
+        assert_eq!(e.cur, Pos::new(2, 5), "the cursor stays on its own text");
+    }
+
+    #[test]
+    fn cut_line_then_paste_moves_it() {
+        let mut e = ed("one
+two
+three");
+        e.feed_keys("<C-x>"); // cut "one"
+        assert_eq!(e.text(), "two
+three
+");
+        e.cur = Pos::new(1, 0);
+        e.feed_keys("<C-v>");
+        assert_eq!(e.text(), "two
+one
+three
+");
+    }
+
+    #[test]
+    fn selection_copy_pastes_inline_and_replaces_selection() {
+        let mut e = ed("abc def");
+        e.anchor = Some(Pos::new(0, 0));
+        e.cur = Pos::new(0, 3);
+        e.feed_keys("<C-c>");
+        e.anchor = Some(Pos::new(0, 4));
+        e.cur = Pos::new(0, 7);
+        e.feed_keys("<C-v>");
+        assert_eq!(e.text(), "abc abc
+");
+        e.feed_keys("<C-z>");
+        assert_eq!(e.text(), "abc def
+", "one undo reverts the paste");
     }
 
     #[test]

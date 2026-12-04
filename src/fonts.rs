@@ -6,6 +6,7 @@
 //! draws their default instance. Ligatures aren't drawn (each character is drawn on its own,
 //! which is what a code editor grid wants anyway).
 
+use crate::i18n::n_;
 use crate::save::Settings;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -81,15 +82,15 @@ pub fn pick<'a>(faces: &'a [Face], family: &str, weight: u16) -> Option<&'a Face
 /// "Regular", "Bold"... for a weight number.
 pub fn weight_name(w: u16) -> &'static str {
     match w {
-        0..=149 => "Thin",
-        150..=249 => "ExtraLight",
-        250..=349 => "Light",
-        350..=449 => "Regular",
-        450..=549 => "Medium",
-        550..=649 => "SemiBold",
-        650..=749 => "Bold",
-        750..=849 => "ExtraBold",
-        _ => "Black",
+        0..=149 => n_("Thin"),
+        150..=249 => n_("ExtraLight"),
+        250..=349 => n_("Light"),
+        350..=449 => n_("Regular"),
+        450..=549 => n_("Medium"),
+        550..=649 => n_("SemiBold"),
+        650..=749 => n_("Bold"),
+        750..=849 => n_("ExtraBold"),
+        _ => n_("Black"),
     }
 }
 

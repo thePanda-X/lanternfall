@@ -3,6 +3,7 @@
 
 use crate::audio;
 use crate::content::Content;
+use crate::i18n::{Lang, n_, tr, trf};
 use crate::input::FrameInput;
 use crate::editor::VIM_ACTIONS;
 use crate::input::Ev;
@@ -35,6 +36,8 @@ pub struct PauseMenu {
     capture: Option<(String, Vec<String>)>,
     /// A short explanation shown in the header (e.g. why a choice can't change).
     note: Option<(String, f64)>,
+    /// Opened from the title screen: no game is loaded, so the save's editor upgrades are hidden.
+    from_title: bool,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -50,6 +53,7 @@ enum Row {
     Header(&'static str),
     Slider(&'static str, Volume),
     Toggle(String, String, String), // label, setting id, description
+    Language,
     TextSpeed,
     UiScale,
     /// Code font family / weight / size, and a sample of it.
@@ -65,8 +69,8 @@ enum Row {
     Back,
 }
 
-const MAIN_ITEMS: [&str; 4] = ["Resume", "Settings", "Codex", "Save & quit to title"];
-const SPEEDS: [&str; 4] = ["Slow", "Normal", "Fast", "Instant"];
+const MAIN_ITEMS: [&str; 4] = [n_("Resume"), n_("Settings"), n_("Codex"), n_("Save & quit to title")];
+const SPEEDS: [&str; 4] = [n_("Slow"), n_("Normal"), n_("Fast"), n_("Instant")];
 /// UI scale choices in percent (0 = automatic).
 const SCALES: [u16; 7] = [0, 75, 100, 125, 150, 175, 200];
 
@@ -138,6 +142,101 @@ fn step(i: usize, n: usize, delta: i32) -> Option<usize> {
     (next != i).then_some(next)
 }
 
+/// Split `text` into lines no wider than `width` at `size`: at spaces, and inside words that
+/// are too long on their own (such as a folder path).
+fn wrap_text(text: &str, width: f32, size: u16) -> Vec<String> {
+    let fits = |s: &str| ui::measure(s, size) <= width;
+    let mut lines = vec![];
+    let mut line = String::new();
+    for word in text.split(' ') {
+        let candidate = if line.is_empty() { word.to_string() } else { format!("{line} {word}") };
+        if fits(&candidate) {
+            line = candidate;
+            continue;
+        }
+        if !line.is_empty() {
+            lines.push(std::mem::take(&mut line));
+        }
+        // Break a word that's too wide by itself, preferring path separators.
+        let mut rest = word.to_string();
+        while !fits(&rest) {
+            let chars: Vec<char> = rest.chars().collect();
+            let mut cut = (1..chars.len()).rev().find(|&i| fits(&chars[..i].iter().collect::<String>())).unwrap_or(1);
+            if let Some(sep) = (1..cut).rev().find(|&i| matches!(chars[i - 1], '\\' | '/')) {
+                cut = sep;
+            }
+            lines.push(chars[..cut].iter().collect());
+            rest = chars[cut..].iter().collect();
+        }
+        line = rest;
+    }
+    if !line.is_empty() {
+        lines.push(line);
+    }
+    lines
+}
+
+/// Where a stepped choice is (index, count); None when it wraps around (always movable).
+fn choice_bounds(row: &Row, progress: &Progress) -> Option<(usize, usize)> {
+    let s = &progress.settings;
+    match row {
+        Row::TextSpeed => Some((s.text_speed.min(3) as usize, SPEEDS.len())),
+        Row::UiScale => Some((SCALES.iter().position(|&v| v == s.ui_scale).unwrap_or(0), SCALES.len())),
+        Row::FontFamily => {
+            let faces = crate::fonts::faces()?;
+            let mut names = vec![String::new()];
+            names.extend(crate::fonts::families(&faces));
+            Some((names.iter().position(|n| *n == s.code_font).unwrap_or(0), names.len()))
+        }
+        Row::FontWeight => {
+            let faces = crate::fonts::faces().unwrap_or_default();
+            let ws = crate::fonts::weights(&faces, &s.code_font);
+            let cur = crate::fonts::pick(&faces, &s.code_font, s.code_font_weight).map_or(400, |f| f.weight);
+            Some((ws.iter().position(|w| *w == cur).unwrap_or(0), ws.len().max(1)))
+        }
+        Row::FontSize => {
+            let (lo, hi) = (*crate::fonts::SIZES.start(), *crate::fonts::SIZES.end());
+            Some(((s.code_font_size.clamp(lo, hi) - lo) as usize, (hi - lo + 1) as usize))
+        }
+        _ => None,
+    }
+}
+
+/// A `<  value  >` choice: draws it in `area` and returns -1 / +1 when an arrow was clicked.
+/// Arrows that can't move (at either end of the list) are dimmed and ignore clicks.
+fn chooser(area: Rect, label: &str, selected: bool, bounds: Option<(usize, usize)>, mouse: Vec2, clicked: bool) -> i32 {
+    let (can_l, can_r) = match bounds {
+        Some((i, n)) => (i > 0, i + 1 < n),
+        None => (true, true),
+    };
+    let aw = 30.0;
+    let left = Rect::new(area.x, area.y, aw, area.h);
+    let right = Rect::new(area.x + area.w - aw, area.y, aw, area.h);
+    let mut delta = 0;
+    for (r, can, dir) in [(left, can_l, -1), (right, can_r, 1)] {
+        let hot = can && r.contains(mouse);
+        if hot {
+            draw_rectangle(r.x, r.y, r.w, r.h, pal::PANEL_LIGHT);
+        }
+        let color = if !can { pal::FAINT } else if hot || selected { pal::ACCENT } else { pal::DIM };
+        let (cx, cy, s) = (r.x + r.w / 2.0, r.y + r.h / 2.0, 6.0);
+        let d = dir as f32;
+        draw_triangle(vec2(cx + d * s, cy), vec2(cx - d * s * 0.6, cy - s), vec2(cx - d * s * 0.6, cy + s), color);
+        if hot && clicked {
+            delta = dir;
+        }
+    }
+    // The value, centered between the arrows and cut to fit.
+    let room = area.w - 2.0 * aw - 8.0;
+    let mut text: String = label.to_string();
+    while !text.is_empty() && ui::measure(&text, UI_FONT) > room {
+        text.pop();
+    }
+    let ty = area.y + (area.h - ui::line_h(UI_FONT)) / 2.0;
+    ui::text_centered(&text, area.x + area.w / 2.0, ty, UI_FONT, if selected { pal::ACCENT } else { pal::DIM });
+    delta
+}
+
 impl PauseMenu {
     /// Record keys for a vim mapping (or the leader). Returns true when a setting changed.
     fn capture_keys(&mut self, input: &FrameInput, progress: &mut Progress) -> bool {
@@ -200,7 +299,7 @@ impl PauseMenu {
     }
 
     pub fn new() -> Self {
-        PauseMenu { page: Page::Main, sel: 0, scroll: 0.0, settings_only: false, capture: None, note: None }
+        PauseMenu { page: Page::Main, sel: 0, scroll: 0.0, settings_only: false, capture: None, note: None, from_title: false }
     }
 
     /// Open directly on the settings page.
@@ -208,7 +307,7 @@ impl PauseMenu {
         // Debug hook (LF_SETTINGS_END): open scrolled to the bottom, for screenshots.
         let scroll = std::env::var("LF_SETTINGS_END").map(|v| v.parse().unwrap_or(1e6)).unwrap_or(0.0);
         crate::fonts::rescan();
-        PauseMenu { page: Page::Settings, sel: 1, scroll, settings_only: false, capture: None, note: None }
+        PauseMenu { page: Page::Settings, sel: 1, scroll, settings_only: false, capture: None, note: None, from_title: false }
     }
 
     /// Settings only (from the code editor): Back/Esc closes the panel.
@@ -216,30 +315,38 @@ impl PauseMenu {
         PauseMenu { settings_only: true, ..Self::settings() }
     }
 
-    fn rows(content: &Content, progress: &Progress) -> Vec<Row> {
+    /// Settings from the title screen: Back/Esc closes the panel, and the upgrades (which
+    /// belong to a save) aren't listed.
+    pub fn title_settings() -> Self {
+        PauseMenu { from_title: true, ..Self::settings_only() }
+    }
+
+    fn rows(&self, content: &Content, progress: &Progress) -> Vec<Row> {
         crate::fonts::start_scan();
         let mut rows = vec![
-            Row::Header("Audio"),
-            Row::Slider("Master volume", Volume::Master),
-            Row::Slider("Music", Volume::Music),
-            Row::Slider("Ambience (sea)", Volume::Ambience),
-            Row::Slider("Effects", Volume::Effects),
-            Row::Slider("Voices", Volume::Voices),
-            Row::Toggle("Typing sounds".into(), "typing_sounds".into(), "Soft clicks while you type in the editor.".into()),
-            Row::Header("Display"),
+            Row::Header(n_("Language")),
+            Row::Language,
+            Row::Header(n_("Audio")),
+            Row::Slider(n_("Master volume"), Volume::Master),
+            Row::Slider(n_("Music"), Volume::Music),
+            Row::Slider(n_("Ambience (sea)"), Volume::Ambience),
+            Row::Slider(n_("Effects"), Volume::Effects),
+            Row::Slider(n_("Voices"), Volume::Voices),
+            Row::Toggle(tr("Typing sounds").into(), "typing_sounds".into(), tr("Soft clicks while you type in the editor.").into()),
+            Row::Header(n_("Display")),
             Row::UiScale,
-            Row::Toggle("Fullscreen".into(), "fullscreen".into(), "Fill the whole screen. F11 toggles it anywhere.".into()),
-            Row::Header("Gameplay"),
+            Row::Toggle(tr("Fullscreen").into(), "fullscreen".into(), tr("Fill the whole screen. F11 toggles it anywhere.").into()),
+            Row::Header(n_("Gameplay")),
             Row::TextSpeed,
-            Row::Header("Editor font"),
+            Row::Header(n_("Editor font")),
             Row::FontFamily,
             Row::FontWeight,
             Row::FontSize,
             Row::FontPreview,
-            Row::Header("Editor tools"),
-            Row::Toggle("Vim mode".into(), "vim".into(), "Vim keybindings in the code editor.".into()),
+            Row::Header(n_("Editor tools")),
+            Row::Toggle(tr("Vim mode").into(), "vim".into(), tr("Vim keybindings in the code editor.").into()),
         ];
-        for u in &content.upgrades {
+        for u in content.upgrades.iter().filter(|_| !self.from_title) {
             if progress.is_done(&u.after) {
                 rows.push(Row::Toggle(u.name.clone(), u.id.clone(), u.summary.clone()));
             } else {
@@ -248,7 +355,7 @@ impl PauseMenu {
         }
         if progress.settings.vim {
             // Mappings for the editor actions the player has unlocked.
-            rows.push(Row::Header("Vim keybindings"));
+            rows.push(Row::Header(n_("Vim keybindings")));
             rows.push(Row::Leader);
             let unlocked = |feature: &str| content.upgrades.iter().any(|u| u.id == feature && progress.is_done(&u.after));
             for (id, label, feature, _) in VIM_ACTIONS {
@@ -273,10 +380,11 @@ impl PauseMenu {
             return if changed { PauseEvent::SettingsChanged } else { PauseEvent::None };
         }
         let pressed = |k: KeyCode| input.keys.iter().any(|(kk, _)| *kk == k);
-        let up = pressed(KeyCode::Up) || pressed(KeyCode::W) || pressed(KeyCode::Z);
-        let down = pressed(KeyCode::Down) || pressed(KeyCode::S);
-        let left = pressed(KeyCode::Left) || pressed(KeyCode::A) || pressed(KeyCode::Q);
-        let right = pressed(KeyCode::Right) || pressed(KeyCode::D);
+        // Arrows, WASD/ZQSD, and hjkl for vim users.
+        let up = pressed(KeyCode::Up) || pressed(KeyCode::W) || pressed(KeyCode::Z) || pressed(KeyCode::K);
+        let down = pressed(KeyCode::Down) || pressed(KeyCode::S) || pressed(KeyCode::J);
+        let left = pressed(KeyCode::Left) || pressed(KeyCode::A) || pressed(KeyCode::Q) || pressed(KeyCode::H);
+        let right = pressed(KeyCode::Right) || pressed(KeyCode::D) || pressed(KeyCode::L);
         let enter = pressed(KeyCode::Enter) || pressed(KeyCode::KpEnter) || pressed(KeyCode::Space) || pressed(KeyCode::E);
         let back = pressed(KeyCode::Escape);
         match self.page {
@@ -293,10 +401,10 @@ impl PauseMenu {
         let h = 96.0 + item_h * MAIN_ITEMS.len() as f32;
         let r = Rect::new((sw - w) / 2.0, (sh - h) / 2.0, w, h);
         ui::panel(r, pal::PANEL, pal::ACCENT);
-        ui::text_centered("Paused", r.x + w / 2.0, r.y + 18.0, UI_FONT, pal::ACCENT);
+        ui::text_centered(tr("Paused"), r.x + w / 2.0, r.y + 18.0, UI_FONT, pal::ACCENT);
         let island = content.island(&progress.island).map(|i| i.name.clone()).unwrap_or_default();
         let lit = content.islands.iter().filter(|i| i.challenges.iter().all(|c| progress.is_done(c))).count();
-        let sub = format!("{island}  -  beacons lit: {lit}/{}", content.islands.len());
+        let sub = trf("{island}  -  beacons lit: {lit}/{total}", &[("island", &island), ("lit", &lit), ("total", &content.islands.len())]);
         ui::text_centered(&sub, r.x + w / 2.0, r.y + 46.0, UI_FONT, pal::DIM);
 
         if up {
@@ -313,7 +421,7 @@ impl PauseMenu {
             if ui::mouse_in(b) && mouse_delta_position() != Vec2::ZERO && self.sel != i {
                 self.sel = i;
             }
-            if ui::button(b, label, true, i == self.sel) {
+            if ui::button(b, tr(label), true, i == self.sel) {
                 chosen = Some(i);
             }
         }
@@ -360,7 +468,7 @@ impl PauseMenu {
         input: &FrameInput,
     ) -> PauseEvent {
         let delete = input.keys.iter().any(|(k, _)| *k == KeyCode::Delete);
-        let rows = Self::rows(content, progress);
+        let rows = self.rows(content, progress);
         let selectable: Vec<usize> =
             rows.iter().enumerate().filter(|(_, r)| !matches!(r, Row::Header(_) | Row::Locked | Row::FontPreview)).map(|(i, _)| i).collect();
         let mut pos = selectable.iter().position(|&i| i == self.sel).unwrap_or(0);
@@ -379,13 +487,13 @@ impl PauseMenu {
         let w = (sw - 80.0).min(860.0);
         let r = Rect::new((sw - w) / 2.0, 30.0, w, sh - 60.0);
         ui::panel(r, pal::PANEL, pal::ACCENT);
-        ui::text_at("Settings", r.x + 24.0, r.y + 16.0, UI_FONT, pal::ACCENT);
+        ui::text_at(tr("Settings"), r.x + 24.0, r.y + 16.0, UI_FONT, pal::ACCENT);
         let hint = if self.capture.is_some() {
-            "Type the keys, then Enter.  Backspace: undo  Esc: cancel"
+            tr("Type the keys, then Enter.  Backspace: undo  Esc: cancel")
         } else {
-            "Arrows: choose/adjust   Enter: toggle/rebind   Esc: back"
+            tr("Arrows: choose/adjust   Enter: toggle/rebind   Esc: back")
         };
-        ui::text_at(hint, r.x + w - 24.0 - ui::char_w(UI_FONT) * hint.len() as f32, r.y + 16.0, UI_FONT, pal::FAINT);
+        ui::text_at(hint, r.x + w - 24.0 - ui::measure(hint, UI_FONT), r.y + 16.0, UI_FONT, pal::FAINT);
 
         let lh = ui::line_h(UI_FONT);
         let list = Rect::new(r.x + 16.0, r.y + 52.0, w - 32.0, r.h - 64.0);
@@ -395,16 +503,25 @@ impl PauseMenu {
             .iter()
             .map(|row| match row {
                 Row::Toggle(_, _, d) => ui::layout_rich(d, desc_cols, pal::DIM),
-                Row::Locked => ui::layout_rich("Locked -- keep relighting beacons.", desc_cols, pal::FAINT),
+                Row::Locked => ui::layout_rich(tr("Locked -- keep relighting beacons."), desc_cols, pal::FAINT),
                 _ => vec![],
             })
             .collect();
+        // The "add fonts" note under the font preview, wrapped to the preview box (the folder
+        // path can be long).
+        let note_size = 16;
+        let note_lines = {
+            let dir = crate::fonts::font_dirs()[0].display().to_string();
+            let dir = if cfg!(windows) { dir.replace('/', "\\") } else { dir };
+            let note = trf("Add fonts: put .ttf/.otf files in {dir} (they show up next time you open Settings)", &[("dir", &dir)]);
+            wrap_text(&note, list.w - 32.0 - 24.0, note_size)
+        };
         let heights: Vec<f32> = rows
             .iter()
             .zip(&descs)
             .map(|(row, d)| match row {
                 Row::Toggle(..) | Row::Locked => lh * (1 + d.len()) as f32 + 18.0,
-                Row::FontPreview => ui::line_h(ui::CODE_FONT) * 3.0 + 26.0,
+                Row::FontPreview => ui::line_h(ui::CODE_FONT) * 2.0 + ui::line_h(note_size) * note_lines.len() as f32 + 34.0,
                 _ => lh + 22.0,
             })
             .collect();
@@ -447,6 +564,8 @@ impl PauseMenu {
             let rect = Rect::new(list.x, y, list.w, h - 6.0);
             let visible = y + h > list.y && y < list.y + list.h;
             let selected = i == self.sel;
+            // An arrow of a `<  value  >` choice clicked this frame: -1 / +1.
+            let mut arrow = 0;
             let hovered = visible && rect.contains(vec2(mx, my)) && !matches!(row, Row::Header(_) | Row::Locked | Row::FontPreview);
             if hovered && mouse_delta_position() != Vec2::ZERO {
                 self.sel = i;
@@ -457,13 +576,16 @@ impl PauseMenu {
                     draw_rectangle(rect.x, rect.y, 3.0, rect.h, pal::ACCENT);
                 }
                 let ty = y + 10.0;
+                let choice = Rect::new(value_x, ty - 4.0, list.x + list.w - 12.0 - value_x, lh + 8.0);
+                let bounds = choice_bounds(row, progress);
+                let pick = |label: &str| chooser(choice, label, selected, bounds, vec2(mx, my), clicked);
                 match row {
                     Row::Header(t) => {
-                        ui::text_at(t, rect.x + 8.0, ty + 6.0, UI_FONT, pal::ACCENT);
+                        ui::text_at(tr(t), rect.x + 8.0, ty + 6.0, UI_FONT, pal::ACCENT);
                         draw_line(rect.x + 8.0, y + h - 6.0, rect.x + rect.w - 8.0, y + h - 6.0, 1.0, pal::BORDER);
                     }
                     Row::Slider(label, v) => {
-                        ui::text_at(label, rect.x + 16.0, ty, UI_FONT, pal::TEXT);
+                        ui::text_at(tr(label), rect.x + 16.0, ty, UI_FONT, pal::TEXT);
                         let value = *volume_mut(&mut progress.settings, *v);
                         let bar = Rect::new(value_x, ty + 4.0, 220.0, lh - 8.0);
                         draw_rectangle(bar.x, bar.y, bar.w, bar.h, pal::CODE_BG);
@@ -493,56 +615,60 @@ impl PauseMenu {
                         let on = toggle_on(progress, id);
                         let pill = Rect::new(value_x, ty, 110.0, lh + 4.0);
                         ui::panel(pill, if on { pal::ACCENT_DARK } else { pal::CODE_BG }, if on { pal::ACCENT } else { pal::BORDER });
-                        ui::text_centered(if on { "ON" } else { "OFF" }, pill.x + pill.w / 2.0, ty + 2.0, UI_FONT, if on { pal::TEXT } else { pal::DIM });
+                        ui::text_centered(if on { tr("ON") } else { tr("OFF") }, pill.x + pill.w / 2.0, ty + 2.0, UI_FONT, if on { pal::TEXT } else { pal::DIM });
+                    }
+                    Row::Language => {
+                        ui::text_at(tr("Language"), rect.x + 16.0, ty, UI_FONT, pal::TEXT);
+                        let cur = Lang::from_code(&progress.settings.language).unwrap_or(Lang::En);
+                        arrow = pick(cur.native_name());
                     }
                     Row::TextSpeed => {
-                        ui::text_at("Dialogue text speed", rect.x + 16.0, ty, UI_FONT, pal::TEXT);
+                        ui::text_at(tr("Dialogue text speed"), rect.x + 16.0, ty, UI_FONT, pal::TEXT);
                         let cur = progress.settings.text_speed.min(3) as usize;
-                        ui::text_at(&format!("<  {:^8}  >", SPEEDS[cur]), value_x, ty, UI_FONT, if selected { pal::ACCENT } else { pal::DIM });
+                        arrow = pick(tr(SPEEDS[cur]));
                     }
                     Row::UiScale => {
-                        ui::text_at("Interface size", rect.x + 16.0, ty, UI_FONT, pal::TEXT);
+                        ui::text_at(tr("Interface size"), rect.x + 16.0, ty, UI_FONT, pal::TEXT);
                         let cur = progress.settings.ui_scale;
                         // Show what's really used: big sizes are capped so the screens still fit.
                         let used = (ui::scale() * 100.0).round() as u16;
                         let label = if cur == 0 {
-                            format!("Auto ({used}%)")
+                            trf("Auto ({used}%)", &[("used", &used)])
                         } else if used != cur {
-                            format!("{cur}% (fits {used}%)")
+                            trf("{cur}% (fits {used}%)", &[("cur", &cur), ("used", &used)])
                         } else {
                             format!("{cur}%")
                         };
-                        ui::text_at(&format!("<  {label:^10}  >"), value_x, ty, UI_FONT, if selected { pal::ACCENT } else { pal::DIM });
+                        arrow = pick(&label);
                     }
                     Row::FontFamily => {
-                        ui::text_at("Font", rect.x + 16.0, ty, UI_FONT, pal::TEXT);
+                        ui::text_at(tr("Font"), rect.x + 16.0, ty, UI_FONT, pal::TEXT);
                         let s = &progress.settings;
                         let label = match crate::fonts::faces() {
-                            _ if s.code_font.is_empty() => "Built-in".to_string(),
-                            None => format!("{} (looking...)", s.code_font),
-                            Some(f) if crate::fonts::pick(&f, &s.code_font, 400).is_none() => format!("{} (not found)", s.code_font),
+                            _ if s.code_font.is_empty() => tr("Built-in").to_string(),
+                            None => trf("{font} (looking...)", &[("font", &s.code_font)]),
+                            Some(f) if crate::fonts::pick(&f, &s.code_font, 400).is_none() => trf("{font} (not found)", &[("font", &s.code_font)]),
                             Some(_) => s.code_font.clone(),
                         };
-                        let label: String = label.chars().take(24).collect();
-                        ui::text_at(&format!("<  {label:^24}  >"), value_x, ty, UI_FONT, if selected { pal::ACCENT } else { pal::DIM });
+                        arrow = pick(&label);
                     }
                     Row::FontWeight => {
-                        ui::text_at("Font weight", rect.x + 16.0, ty, UI_FONT, pal::TEXT);
+                        ui::text_at(tr("Font weight"), rect.x + 16.0, ty, UI_FONT, pal::TEXT);
                         let s = &progress.settings;
                         let label = match crate::fonts::faces().as_deref().and_then(|f| crate::fonts::pick(f, &s.code_font, s.code_font_weight).cloned()) {
                             Some(face) if !s.code_font.is_empty() => {
                                 let n = crate::fonts::weights(&crate::fonts::faces().unwrap_or_default(), &face.family).len();
-                                let extra = if face.variable { " (variable)" } else if n == 1 { " (only one)" } else { "" };
-                                format!("{} {}{extra}", crate::fonts::weight_name(face.weight), face.weight)
+                                let extra = if face.variable { tr(" (variable)") } else if n == 1 { tr(" (only one)") } else { "" };
+                                format!("{} {}{extra}", tr(crate::fonts::weight_name(face.weight)), face.weight)
                             }
-                            _ => "Regular".to_string(),
+                            _ => tr("Regular").to_string(),
                         };
-                        ui::text_at(&format!("<  {label:^24}  >"), value_x, ty, UI_FONT, if selected { pal::ACCENT } else { pal::DIM });
+                        arrow = pick(&label);
                     }
                     Row::FontSize => {
-                        ui::text_at("Font size", rect.x + 16.0, ty, UI_FONT, pal::TEXT);
+                        ui::text_at(tr("Font size"), rect.x + 16.0, ty, UI_FONT, pal::TEXT);
                         let label = format!("{} px", progress.settings.code_font_size);
-                        ui::text_at(&format!("<  {label:^24}  >"), value_x, ty, UI_FONT, if selected { pal::ACCENT } else { pal::DIM });
+                        arrow = pick(&label);
                     }
                     Row::FontPreview => {
                         let box_ = Rect::new(rect.x + 16.0, rect.y + 4.0, rect.w - 32.0, rect.h - 8.0);
@@ -570,24 +696,24 @@ impl PauseMenu {
                                 start = end;
                             }
                         }
-                        let dir = crate::fonts::font_dirs()[0].display().to_string();
-                        let dir = if cfg!(windows) { dir.replace('/', "\\") } else { dir };
-                        let note = format!("Add fonts: put .ttf/.otf files in {dir} (they show up next time you open Settings)");
-                        ui::text_at(&note, box_.x + 12.0, box_.y + 8.0 + 2.0 * clh + 4.0, 16, pal::FAINT);
+                        let nlh = ui::line_h(note_size);
+                        for (k, line) in note_lines.iter().enumerate() {
+                            ui::text_at(line, box_.x + 12.0, box_.y + 8.0 + 2.0 * clh + 4.0 + k as f32 * nlh, note_size, pal::FAINT);
+                        }
                     }
                     Row::Locked => {
                         ui::text_at("???", rect.x + 16.0, ty, UI_FONT, pal::FAINT);
                         ui::draw_rich(&descs[i], Rect::new(rect.x + 16.0, ty + lh + 2.0, list.w - 32.0, h), 0.0, UI_FONT);
                     }
                     Row::Back => {
-                        ui::text_at("Back", rect.x + 16.0, ty, UI_FONT, if selected { pal::ACCENT } else { pal::TEXT });
+                        ui::text_at(tr("Back"), rect.x + 16.0, ty, UI_FONT, if selected { pal::ACCENT } else { pal::TEXT });
                     }
                     Row::Leader => {
-                        ui::text_at("Leader key", rect.x + 16.0, ty, UI_FONT, pal::TEXT);
+                        ui::text_at(tr("Leader key"), rect.x + 16.0, ty, UI_FONT, pal::TEXT);
                         let cur = if self.capture.as_ref().is_some_and(|c| c.0 == "leader") {
-                            "press a key...".to_string()
+                            tr("press a key...").to_string()
                         } else if progress.settings.vim_leader == " " {
-                            "Space".to_string()
+                            tr("Space").to_string()
                         } else {
                             progress.settings.vim_leader.clone()
                         };
@@ -595,13 +721,13 @@ impl PauseMenu {
                         // Space, comma and backslash do nothing much in vim; other keys lose their vim meaning.
                         let shadows = !matches!(progress.settings.vim_leader.as_str(), " " | "," | "\\");
                         if shadows && self.capture.is_none() {
-                            ui::text_at("(hides a vim key)", value_x + 120.0, ty, UI_FONT, pal::WARN);
+                            ui::text_at(tr("(hides a vim key)"), value_x + 120.0, ty, UI_FONT, pal::WARN);
                         } else if selected && self.capture.is_none() {
-                            ui::text_at("Del: default", value_x + 200.0, ty, UI_FONT, pal::FAINT);
+                            ui::text_at(tr("Del: default"), value_x + 200.0, ty, UI_FONT, pal::FAINT);
                         }
                     }
                     Row::Binding(id, label) => {
-                        ui::text_at(label, rect.x + 16.0, ty, UI_FONT, pal::TEXT);
+                        ui::text_at(tr(label), rect.x + 16.0, ty, UI_FONT, pal::TEXT);
                         let seq = match &self.capture {
                             Some((target, toks)) if target == id => format!("{}_", toks.concat()),
                             _ => binding_of(progress, id),
@@ -610,17 +736,25 @@ impl PauseMenu {
                         let color = if clash { pal::ERR } else if selected { pal::ACCENT } else { pal::DIM };
                         ui::text_at(&seq, value_x, ty, UI_FONT, color);
                         if clash {
-                            ui::text_at("(clash)", value_x + 200.0, ty, UI_FONT, pal::ERR);
+                            ui::text_at(tr("(clash)"), value_x + 200.0, ty, UI_FONT, pal::ERR);
                         } else if selected && self.capture.is_none() {
-                            ui::text_at("Del: default", value_x + 200.0, ty, UI_FONT, pal::FAINT);
+                            ui::text_at(tr("Del: default"), value_x + 200.0, ty, UI_FONT, pal::FAINT);
                         }
                     }
                 }
             }
             // Activation: keyboard on the selected row, or a click on a row.
-            let click_here = clicked && hovered && !matches!(row, Row::Slider(..));
+            // A click on an arrow steps that way; a click elsewhere on the row acts like Enter.
+            let click_here = clicked && hovered && arrow == 0 && !matches!(row, Row::Slider(..));
             let act = (selected && enter) || click_here;
-            let delta = if selected { (right as i32) - (left as i32) } else { 0 };
+            let delta = if arrow != 0 {
+                self.sel = i;
+                arrow
+            } else if selected {
+                (right as i32) - (left as i32)
+            } else {
+                0
+            };
             match row {
                 Row::Slider(_, v) if delta != 0 => {
                     let val = volume_mut(&mut progress.settings, *v);
@@ -630,6 +764,12 @@ impl PauseMenu {
                 Row::Toggle(_, id, _) if act || (delta != 0 && (delta > 0) != toggle_on(progress, id)) => {
                     // Enter/click flips; Right turns on, Left turns off.
                     flip(progress, id);
+                    changed = true;
+                    audio::play("ui_toggle");
+                }
+                Row::Language if act || delta != 0 => {
+                    let cur = Lang::from_code(&progress.settings.language).unwrap_or(Lang::En);
+                    progress.settings.language = cur.cycle(if delta == 0 { 1 } else { delta }).code().into();
                     changed = true;
                     audio::play("ui_toggle");
                 }
@@ -662,7 +802,7 @@ impl PauseMenu {
                             audio::play("ui_toggle");
                         }
                     } else {
-                        self.note = Some(("Still looking for your fonts - one moment.".into(), get_time()));
+                        self.note = Some((tr("Still looking for your fonts - one moment.").into(), get_time()));
                     }
                 }
                 Row::FontWeight if act || delta != 0 => {
@@ -676,7 +816,7 @@ impl PauseMenu {
                         changed = true;
                         audio::play("ui_toggle");
                     } else if ws.len() <= 1 {
-                        let why = if s.code_font.is_empty() { "The built-in font has one weight." } else { "Only one weight of this font is installed." };
+                        let why = if s.code_font.is_empty() { tr("The built-in font has one weight.") } else { tr("Only one weight of this font is installed.") };
                         self.note = Some((why.into(), get_time()));
                     }
                 }
@@ -730,12 +870,12 @@ impl PauseMenu {
         draw_rectangle(r.x, r.y, r.w, list.y - r.y, pal::PANEL);
         draw_rectangle(r.x, list.y + list.h, r.w, r.y + r.h - list.y - list.h, pal::PANEL);
         draw_rectangle_lines(r.x, r.y, r.w, r.h, 2.0, pal::ACCENT);
-        ui::text_at("Settings", r.x + 24.0, r.y + 16.0, UI_FONT, pal::ACCENT);
+        ui::text_at(tr("Settings"), r.x + 24.0, r.y + 16.0, UI_FONT, pal::ACCENT);
         match &self.note {
             Some((msg, t)) if get_time() - t < 3.0 => {
-                ui::text_at(msg, r.x + w - 24.0 - ui::char_w(UI_FONT) * msg.len() as f32, r.y + 16.0, UI_FONT, pal::WARN);
+                ui::text_at(msg, r.x + w - 24.0 - ui::measure(msg, UI_FONT), r.y + 16.0, UI_FONT, pal::WARN);
             }
-            _ => ui::text_at(hint, r.x + w - 24.0 - ui::char_w(UI_FONT) * hint.len() as f32, r.y + 16.0, UI_FONT, pal::FAINT),
+            _ => ui::text_at(hint, r.x + w - 24.0 - ui::measure(hint, UI_FONT), r.y + 16.0, UI_FONT, pal::FAINT),
         }
         ui::draw_scrollbar(Rect::new(r.x, list.y, r.w - 6.0, list.h), self.scroll, total);
         if leave {

@@ -8,6 +8,7 @@
 //!   parameter highlighted)
 //! - The Lighthouse theme (an alternate warm color scheme)
 
+use crate::i18n::{tr, trf};
 use super::{EditKind, Editor, Pos, is_ident};
 use crate::highlight::{Tok, highlight_line};
 use crate::ui::{self, CODE_FONT, pal};
@@ -214,14 +215,14 @@ impl Editor {
                 self.anchor = None;
                 self.want_col = target.col;
                 self.scroll_row = target.row.saturating_sub(self.vis_rows / 3);
-                self.set_status(format!("Definition of `{word}` (Alt+Left to jump back)"));
+                self.set_status(trf("Definition of `{word}` (Alt+Left to jump back)", &[("word", &word)]));
             }
-            Some(_) => self.set_status(format!("You're on the definition of `{word}`.")),
+            Some(_) => self.set_status(trf("You're on the definition of `{word}`.", &[("word", &word)])),
             None => {
                 let msg = if self.docs.contains_key(&word) {
-                    format!("`{word}` comes from the standard library -- hover it to read about it.")
+                    trf("`{word}` comes from the standard library -- hover it to read about it.", &[("word", &word)])
                 } else {
-                    format!("No definition of `{word}` in this file.")
+                    trf("No definition of `{word}` in this file.", &[("word", &word)])
                 };
                 self.set_status(msg);
             }
@@ -288,9 +289,9 @@ impl Editor {
         let h = lh * (shown as f32 + 2.0) + 16.0;
         let r = Rect::new(area.x + (area.w - w) / 2.0, area.y + 12.0, w, h);
         ui::panel(r, pal::PANEL_LIGHT, pal::ACCENT);
-        ui::text_at(&format!("Go to symbol: {}_", p.query), r.x + 10.0, r.y + 8.0, CODE_FONT, pal::TEXT);
+        ui::text_at(&trf("Go to symbol: {query}_", &[("query", &p.query)]), r.x + 10.0, r.y + 8.0, CODE_FONT, pal::TEXT);
         if items.is_empty() {
-            ui::text_at("no matching symbols", r.x + 10.0, r.y + 8.0 + lh * 1.3, CODE_FONT, pal::FAINT);
+            ui::text_at(tr("no matching symbols"), r.x + 10.0, r.y + 8.0 + lh * 1.3, CODE_FONT, pal::FAINT);
             return;
         }
         let sel = p.sel.min(items.len() - 1);
@@ -318,7 +319,7 @@ impl Editor {
             Some(w) if !w.chars().next().is_some_and(|c| c.is_ascii_digit()) => {
                 self.rename = Some((w.clone(), w));
             }
-            _ => self.set_status("Put the cursor on a name to rename it.".into()),
+            _ => self.set_status(tr("Put the cursor on a name to rename it.").into()),
         }
     }
 
@@ -336,7 +337,7 @@ impl Editor {
             Ev::Key(KeyCode::Enter | KeyCode::KpEnter, _) => {
                 let (old, new) = self.rename.take().unwrap();
                 let n = self.rename_symbol(&old, &new);
-                self.set_status(format!("Renamed {n} occurrence{} of `{old}` to `{new}`.", if n == 1 { "" } else { "s" }));
+                self.set_status(if n == 1 { trf("Renamed 1 occurrence of `{old}` to `{new}`.", &[("old", &old), ("new", &new)]) } else { trf("Renamed {n} occurrences of `{old}` to `{new}`.", &[("n", &n), ("old", &old), ("new", &new)]) });
             }
             _ => {}
         }

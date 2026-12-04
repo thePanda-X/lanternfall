@@ -1,6 +1,7 @@
 //! The ending credits: a night sky over the sea with every island's beacon lit, the great
 //! Lighthouse sweeping its beam, and the credits text (content/credits.toml) scrolling up.
 
+use crate::i18n::tr;
 use crate::assets;
 use crate::ui::{self, UI_FONT, pal};
 use macroquad::prelude::*;
@@ -118,7 +119,7 @@ impl Credits {
         let finished = start_y <= end_y;
         if finished || t > 4.0 {
             let blink = 0.5 + 0.5 * (t * 3.0).sin().abs();
-            let prompt = if finished { "Press E / Enter to continue" } else { "Press E / Enter / Esc to skip" };
+            let prompt = if finished { tr("Press E / Enter to continue") } else { tr("Press E / Enter / Esc to skip") };
             draw_rectangle(0.0, sh - 46.0, sw, 46.0, Color::new(0.02, 0.03, 0.07, 0.7));
             ui::text_centered(prompt, sw / 2.0, sh - 34.0, UI_FONT, Color::new(pal::DIM.r, pal::DIM.g, pal::DIM.b, blink));
         }
