@@ -15,3 +15,9 @@
 
 # Python bytecode from the art/audio generators.
 __pycache__/
+
+# Art generator code (art/src/*.py and its toolkit) stays local; only the sprites it
+# produces in assets/ are tracked. art/STYLE.md and art/palette.hex are the format contract.
+/art/src/
+/art/pix.py
+/art/palette_preview.py
