@@ -91,6 +91,47 @@ Repair the index-engine's rules:
 - `keepers_by_island(logs)`: island -> the keepers who wrote logs there, in the order their logs appear.
 '''
 
+examples = '''
+```
+// logs (keeper, island, year, pages):
+//   [0] Ilse  Lighthouse  480  200
+//   [1] Bram  Tidewater   455   12
+//   [2] Odo   Archive     471   40
+//   [3] Bram  Archive     455   30
+//   [4] Ilse  Tidewater   466    8
+
+let rule = at_least(30);
+rule(&logs[2])  // true  (40 pages)
+rule(&logs[3])  // true  (exactly 30 counts)
+rule(&logs[1])  // false (12 pages)
+
+count_where(&logs, at_least(30))    // 3
+count_where(&logs, at_least(1000))  // 0
+count_where(&logs,
+    |l| l.island == "Tidewater")    // 2
+count_where(&[], |_| true)          // 0
+
+longest_log(&logs)  // Some(&logs[0])
+longest_log(&[])    // None
+// tied: three logs with 50 pages each,
+// from years 471, 490 and 460
+longest_log(&tied)  // the 490 one
+                    // (tie: most recent)
+
+keepers_by_island(&logs)
+  // {"Lighthouse": ["Ilse"],
+  //  "Tidewater": ["Bram", "Ilse"],
+  //  "Archive": ["Odo", "Bram"]}
+  // (map order may vary)
+keepers_by_island(&[])  // {}
+
+sort_by_year(&mut logs)
+  // years: [455, 455, 466, 471, 480]
+  // the two 455 logs keep their order:
+  // Bram/Tidewater, then Bram/Archive
+```
+'''
+
 starter = '''
 use std::collections::HashMap;
 

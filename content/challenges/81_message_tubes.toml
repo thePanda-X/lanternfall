@@ -64,6 +64,27 @@ task = '''
 If Ferrous pulls the plug after 5 seconds, the Queen is still waiting at the tube: some `Sender` was never dropped.
 '''
 
+examples = '''
+```
+// (strings below are Strings)
+relay(vec!["REPORT", "PING", "ACK 7"])
+  // ["REPORT", "PING", "ACK 7"]
+  // (same order), and it prints:
+  // worker sent: REPORT
+  // worker sent: PING
+  // worker sent: ACK 7
+relay(vec![])   // [] (returns, no hang)
+
+gather(vec![vec![3, 1], vec![5],
+            vec![], vec![2, 2]])
+  // [(0, 1), (0, 3), (1, 5),
+  //  (3, 2), (3, 2)]
+  // (sorted; worker 2 sends nothing,
+  //  repeats are kept)
+gather(vec![])  // [] (returns, no hang)
+```
+'''
+
 starter = '''
 use std::sync::mpsc;
 use std::thread;

@@ -73,6 +73,31 @@ The starter serves beacons one after another. Make it a real Lighthouse:
 Good messages from **all** beacons are numbered together: if beacon A gets `ACK 1`, beacon B's next good message gets `ACK 2`. Garbage still gets `ERR <reason>` and no number.
 '''
 
+examples = '''
+Two beacons, A and B, connected at the same time (`>` is what a beacon sends, `<` the reply):
+
+```
+A> PING
+A< ACK 1
+B> PING
+B< ACK 2     (while A is still connected)
+A> REPORT island=Bay wind=12 tide=HIGH
+A< ACK 3
+B> KSSHHH
+B< ERR unknown command KSSHHH
+B> PING
+B< ACK 4     (garbage took no number)
+B> QUIT      (B is hung up on, no reply)
+A> PING
+A< ACK 5     (serve is still running)
+A> QUIT
+// serve(...) returns Ok(()) only now;
+// the shared counter ends at 5
+```
+
+With 4 beacons sending 5 PINGs each, at the same time, the 20 replies use every number from `ACK 1` to `ACK 20` exactly once. Which beacon gets which number may vary.
+'''
+
 starter = '''
 use std::io::{self, BufRead, BufReader, Write};
 use std::net::{TcpListener, TcpStream};

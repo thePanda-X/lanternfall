@@ -47,6 +47,24 @@ task = '''
 - `split_catch(catch)`: fish under 10 kg are thrown back. Return `(kept_total, thrown_back_total)`.
 '''
 
+examples = '''
+```
+heaviest([3, 9, 4, 9, 1, 2])
+  // (1, 9)  (tie: first 9 wins)
+heaviest([1, 2, 3, 4, 5, 60])
+  // (5, 60)
+heaviest([0, 0, 0, 0, 0, 0])
+  // (0, 0)  (all equal: index 0)
+
+split_catch([12, 3, 10, 9, 20, 1])
+  // (42, 13)  (10 kg is kept)
+split_catch([1, 1, 1, 1, 1, 1])
+  // (0, 6)  (all thrown back)
+split_catch([10, 10, 10, 10, 10, 10])
+  // (60, 0)  (all kept)
+```
+'''
+
 starter = '''
 // Return (index, weight) of the heaviest fish. Ties: the first one wins.
 fn heaviest(catch: [u32; 6]) -> (usize, u32) {

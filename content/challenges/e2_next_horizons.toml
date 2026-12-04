@@ -108,6 +108,31 @@ The End... for now.
 `main` and the logbook are already written.
 '''
 
+examples = '''
+The output must match line for line, in logbook order.
+
+```
+format!("{}", Tide::High)  // "HIGH"
+format!("{}", Tide::Low)   // "LOW"
+
+read_log("PING\n\nkzzt\nACK 2\n")
+  // ([Ping, Ack(2)], 1)
+  // (the blank line is skipped, not noise)
+read_log("PING\n   \nACK two\n")
+  // ([Ping], 1)  (spaces-only line skipped)
+read_log("")               // ([], 0)
+
+// msgs: reports wind 9, PING, wind 3
+// (Hive), wind 3 (Cove):
+calmest(&msgs)  // Some(("Hive", 3))
+                // (first on a tie)
+calmest(&[Message::Ping])  // None
+calmest(&[])               // None
+```
+
+In the logbook, the 3 noise lines are `ZZZT kssshhh krrk`, `wind=lots` and `tide=SIDEWAYS`. Blank lines don't count.
+'''
+
 starter = '''
 use std::fmt;
 use std::str::FromStr;

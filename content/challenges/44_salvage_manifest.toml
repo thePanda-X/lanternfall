@@ -86,6 +86,82 @@ Manifest lines look like `ITEM name=anchor weight=120 tide=LOW` (fields in any o
 5. `share_per_boat(items, boats)`: the total weight divided by `boats`. Zero boats is a bug in the caller: `panic!` with a message containing `no boats`.
 '''
 
+examples = '''
+```
+// Display (.to_string()):
+Empty                  // "empty line"
+UnknownCommand("FLY")  // "unknown command: FLY"
+MissingField("tide")   // "missing field: tide"
+BadNumber("12x")       // "bad number: 12x"
+BadTide("MID")         // "bad tide: MID"
+UnknownField("color")  // "unknown field: color"
+
+parse_tide("HIGH")  // Ok(High)
+parse_tide("LOW")   // Ok(Low)
+parse_tide("low")   // Err(BadTide("low"))
+                    // (uppercase only)
+parse_tide("MID")   // Err(BadTide("MID"))
+
+parse_item("ITEM name=anchor weight=120 tide=LOW")
+  // Ok(Item { name: "anchor",
+  //           weight: 120, tide: Low })
+parse_item(" ITEM tide=HIGH weight=7  name=bell ")
+  // Ok(Item { name: "bell",
+  //           weight: 7, tide: High })
+  // (any order, extra spaces are fine)
+parse_item("")     // Err(Empty)
+parse_item("   ")  // Err(Empty)
+parse_item("FLY name=gull")
+  // Err(UnknownCommand("FLY"))
+parse_item("item name=oar weight=1 tide=LOW")
+  // Err(UnknownCommand("item"))
+parse_item("ITEM name=oar weight=12x tide=LOW")
+  // Err(BadNumber("12x"))
+parse_item("ITEM name=oar weight=-4 tide=LOW")
+  // Err(BadNumber("-4"))
+parse_item("ITEM name=oar weight=1 tide=MID")
+  // Err(BadTide("MID"))
+parse_item("ITEM name=oar color=red weight=1 tide=LOW")
+  // Err(UnknownField("color"))
+parse_item("ITEM name=oar weight12 tide=LOW")
+  // Err(UnknownField("weight12")) (no =)
+parse_item("ITEM weight=1 tide=LOW")
+  // Err(MissingField("name"))
+parse_item("ITEM name=oar tide=LOW")
+  // Err(MissingField("weight"))
+parse_item("ITEM name=oar weight=3")
+  // Err(MissingField("tide"))
+parse_item("ITEM")
+  // Err(MissingField("name"))
+parse_item("ITEM weight=lots")
+  // Err(BadNumber("lots"))
+  // (field errors before missing ones)
+
+// text has these lines:
+//   ITEM name=anchor weight=120 tide=LOW
+//   (empty line)
+//   (line of spaces)
+//   ITEM name=bell weight=40 tide=HIGH
+parse_manifest(text)
+  // Ok([anchor item, bell item])
+  // (blank lines skipped)
+parse_manifest("")  // Ok([])
+// text has these lines:
+//   ITEM name=anchor weight=120 tide=LOW
+//   ITEM name=?? weight=?? tide=LOW
+//   STATIC
+parse_manifest(text)
+  // Err(BadNumber("??")) (first error)
+
+// items: anchor (120), bell (40)
+share_per_boat(&items, 2)  // 80
+share_per_boat(&items, 3)  // 53 (rounds down)
+share_per_boat(&[], 4)     // 0
+share_per_boat(&items, 0)  // panics, message
+                           // contains "no boats"
+```
+'''
+
 starter = '''
 use std::fmt;
 

@@ -76,6 +76,35 @@ Rebuild Moth's catalog:
 Start by making the program compile. Read the compiler's `help:` line!
 '''
 
+examples = '''
+```
+// (maps print in any order)
+let cat = build_catalog(&[
+    ("Knot Lore", 1),
+    ("Fog Almanac", 3),
+    ("Knot Lore", 2),
+]);
+// cat: {"Knot Lore": 2, "Fog Almanac": 3}
+//      (the later Knot Lore card wins)
+build_catalog(&[])  // {} (empty)
+
+find_shelf(&cat, "Knot Lore")     // Some(2)
+find_shelf(&cat, "Fog Almanac")   // Some(3)
+find_shelf(&cat, "Sea Shanties")  // None
+
+count_loans(&["Knot Lore", "Tide Tables",
+              "Knot Lore", "Knot Lore"])
+  // {"Knot Lore": 3, "Tide Tables": 1}
+  // (never borrowed: no entry at all)
+count_loans(&[])  // {}
+
+// big: {"Tide Tables": 4, "Star Charts": 9,
+//       "Knot Lore": 4, "Fog Almanac": 4}
+shelf_load(&big)  // {4: 3, 9: 1}
+shelf_load(&cat)  // {2: 1, 3: 1}
+```
+'''
+
 starter = '''
 // One entry per card: title -> shelf. If a title appears twice, the later card wins.
 fn build_catalog(cards: &[(&str, u32)]) -> HashMap<String, u32> {

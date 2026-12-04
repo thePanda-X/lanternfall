@@ -81,6 +81,34 @@ Draw the Lantern Protocol's chart. `Tide` is given.
 - `needs_reply(&self)`: reports and pings expect an answer; acks and quits don't.
 '''
 
+examples = '''
+```
+Tide::High.word()   // "HIGH"
+Tide::Low.word()    // "LOW"
+
+let r = Message::report("Tidewater", 12,
+                        Tide::High);
+// r == Message::Report {
+//   island: "Tidewater".to_string(),
+//   wind: 12, tide: Tide::High }
+r.clone() == r      // true
+
+r.to_line()
+// "REPORT island=Tidewater wind=12 tide=HIGH"
+Message::report("Reef", 0, Tide::Low)
+    .to_line()
+// "REPORT island=Reef wind=0 tide=LOW"
+Message::Ping.to_line()     // "PING"
+Message::Ack(42).to_line()  // "ACK 42"
+Message::Quit.to_line()     // "QUIT"
+
+r.needs_reply()                // true
+Message::Ping.needs_reply()    // true
+Message::Ack(7).needs_reply()  // false
+Message::Quit.needs_reply()    // false
+```
+'''
+
 starter = '''
 // The Lantern Protocol. Keep these exact names: the Wreckyard,
 // the Signal Tower and the Lighthouse will all build on them.

@@ -65,6 +65,28 @@ task = '''
 - `tally(readings)`: return `(total, cracked)`: the sum of all good readings, and how many readings were cracked.
 '''
 
+examples = '''
+```
+read_gauge("42")    // Ok(42)
+read_gauge(" 7 ")   // Ok(7) (trimmed)
+read_gauge("4x2")   // Err(..) (garbage)
+read_gauge("")      // Err(..) (not 0!)
+read_gauge("-3")    // Err(..) (negative)
+
+gauge_report("42")  // "pressure 42"
+gauge_report("4x2")
+// "cracked: invalid digit found in string"
+gauge_report(" ")   // on one line:
+  // "cracked: cannot parse integer from
+  //  empty string"
+
+tally(&["10", "4x2", " 5", "", "20"])
+                    // (35, 2)
+tally(&["1", "2", "3"])  // (6, 0)
+tally(&[])          // (0, 0)
+```
+'''
+
 starter = '''
 use std::num::ParseIntError;
 

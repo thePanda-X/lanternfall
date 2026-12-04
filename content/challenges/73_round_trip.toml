@@ -73,6 +73,50 @@ Wren's reader (`impl FromStr for Report`) is done. Write the other direction:
 Your round-trip test at the bottom should pass too.
 '''
 
+examples = '''
+```
+Tide::High.to_string()    // "HIGH"
+format!("{}", Tide::Low)  // "LOW"
+
+let r = Report { island: "Hive".into(),
+                 wind: 3, tide: Tide::Low };
+r.to_string()
+  // "island=Hive wind=3 tide=LOW"
+format!("REPORT {r}")
+  // "REPORT island=Hive wind=3 tide=LOW"
+
+// can_send(&r), by r's island:
+"Tidewater"      // true
+"Warden's"       // true
+"Signal_Tower"   // true
+"Warden's Isle"  // false (space)
+"Tide\twater"    // false (tab)
+"Ship\nwreck"    // false (newline)
+""               // false (empty)
+"a=b"            // false (contains =)
+
+clean_signal("tide=LOW wind=007 island=Hive")
+  // Ok("island=Hive wind=7 tide=LOW")
+clean_signal("island=A\twind=3\ttide=LOW\r")
+  // Ok("island=A wind=3 tide=LOW")
+clean_signal("island=A wind=3 tide=LOW")
+  // Ok("island=A wind=3 tide=LOW")
+  // (already clean: unchanged)
+
+// Parse errors pass straight through:
+clean_signal("island=A wind=3")
+  // Err(MissingField("tide"))
+clean_signal("island=A wind=x tide=LOW")
+  // Err(BadNumber("x"))
+clean_signal("island=A wind=3 tide=MID")
+  // Err(BadTide("MID"))
+clean_signal("island=A wind=3 tide=LOW x=1")
+  // Err(UnknownField("x"))
+clean_signal("")
+  // Err(MissingField("island"))
+```
+'''
+
 starter = '''
 use std::fmt;
 use std::str::FromStr;

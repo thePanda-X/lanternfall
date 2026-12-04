@@ -63,6 +63,44 @@ The protocol model and parser from the Signal Tower are at the bottom. You don't
 If Ferrous pulls the plug after 5 seconds, something is waiting forever: a tube that was never closed, or a lock that was never released.
 '''
 
+examples = '''
+```
+// process(lines, 2): one (line_no, result)
+// per line, sorted by line number
+0 "PING"       // Ok(Ping)
+1 "ACK 42"     // Ok(Ack(42))
+2 "kkkrrsshh"  // Err(UnknownCommand(
+               //   "kkkrrsshh"))
+3 ""           // Err(Empty)
+4 "ACK many"   // Err(BadNumber("many"))
+5 "REPORT island=Hive wind=3"
+               // Err(MissingField("tide"))
+
+process(vec![], 4)  // [] (empty queue)
+process(lines, 1)   // same results
+process(lines, 0)   // same (still 1 worker)
+```
+
+```
+// hive_log(&process(lines, 3)), lines:
+0 "REPORT island=Bay wind=12 tide=HIGH"
+1 ""
+2 "REPORT island=Archive wind=4 tide=LOW"
+3 "PING"
+4 "REPORT island=Foundry wind=4 tide=HIGH"
+5 "kzzt"
+// HiveLog {
+//   reports: 3,
+//   calmest: Some("Archive"),  (tie at 4:
+//            the earlier report wins)
+//   noise: [1, 5],
+// }
+
+hive_log(&[])  // HiveLog { reports: 0,
+               //   calmest: None, noise: [] }
+```
+'''
+
 starter = '''
 use std::str::FromStr;
 use std::sync::mpsc;

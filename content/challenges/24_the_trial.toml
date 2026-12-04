@@ -49,6 +49,20 @@ keepsake: spiral shell
 Keep the variables (`first`, `a`, `b`, `keepsake` and friends) -- fix **how** they own or borrow, rather than deleting them.
 '''
 
+examples = '''
+```
+// Where each printed line comes from:
+first    // "rope": the manifest as it
+         //  was BEFORE ", tar" was added
+manifest // "rope, tar": after the push
+log      // "dawn " from a, then "dusk"
+         //  from b, in that order
+keepsake // "spiral shell", still there
+         //  after the inner block's }
+// Exactly 4 lines, nothing else.
+```
+'''
+
 starter = '''
 fn main() {
     // Charge 1: reading while writing.

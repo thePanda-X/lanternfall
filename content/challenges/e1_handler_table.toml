@@ -75,6 +75,47 @@ Upgrade Tam's command board:
 `harbor_router()` must keep its four routes: `PING`, `ECHO`, `SHOUT` and `GREET`.
 '''
 
+examples = '''
+```
+let r = harbor_router();
+r.handle("PING")           // "PONG"
+r.handle("   PING  ")      // "PONG"
+r.handle("PING extra")     // "PONG"
+r.handle("ECHO low tide")  // "low tide"
+r.handle("ECHO")           // "" (no rest)
+r.handle("ECHO  a  b ")    // "a  b" (rest
+                           //  trimmed)
+r.handle("SHOUT ahoy")     // "AHOY"
+r.handle("GREET Tam")
+  // "Welcome to Dawn Harbor, Tam!"
+r.handle("GREET   Ilse  ")
+  // "Welcome to Dawn Harbor, Ilse!"
+
+r.handle("DANCE now")
+  // "ERR unknown command DANCE"
+r.handle("ping")  // case-sensitive:
+  // "ERR unknown command ping"
+r.handle("")               // "ERR empty line"
+r.handle("    ")           // "ERR empty line"
+
+r.commands()
+  // ["ECHO", "GREET", "PING", "SHOUT"]
+Router::new().commands()   // []
+```
+
+```
+let mut r = Router::new();
+let bonus = 10;
+r.add("ADD", move |args| /* sum + bonus */);
+r.handle("ADD 1 2 3")      // "16"
+r.add("BELL", |_| "ding".to_string());
+r.add("BELL", |_| "dong".to_string());
+r.handle("BELL")           // "dong" (the
+                           //  last add wins)
+r.commands()               // ["ADD", "BELL"]
+```
+'''
+
 starter = '''
 use std::collections::HashMap;
 

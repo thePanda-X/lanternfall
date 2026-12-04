@@ -69,6 +69,30 @@ Finish Rusk's crate sorter:
 - `first_full(crates)`: the index of the first crate that has something in it, or `None` if they're all empty.
 '''
 
+examples = '''
+```
+crate_label(Some("rope")) // "crate of rope"
+crate_label(Some("brass nails"))
+                   // "crate of brass nails"
+crate_label(None)          // "empty crate"
+
+weight_or_zero(Some(12))   // 12
+weight_or_zero(None)       // 0
+
+with_crate(Some(12))       // Some(17)
+with_crate(Some(0))        // Some(5)
+with_crate(None)           // None (not 5!)
+
+first_full([None, None,
+            Some("tar"), Some("rope")])
+                           // Some(2)
+first_full([Some("sail"), None, None, None])
+                           // Some(0)
+first_full([None, None, None, None])
+                           // None (empty)
+```
+'''
+
 starter = '''
 // Some("rope") -> "crate of rope", None -> "empty crate"
 fn crate_label(contents: Option<&str>) -> String {

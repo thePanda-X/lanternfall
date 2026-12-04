@@ -81,6 +81,56 @@ Finish Keeper Odo's field reader:
 No panics allowed, whatever the Static sends!
 '''
 
+examples = '''
+```
+parse_field("wind=12")  // Ok(("wind", "12"))
+parse_field("note=a=b") // Ok(("note", "a=b"))
+parse_field("wind=")    // Ok(("wind", ""))
+parse_field("wind")     // Err(NoEquals("wind"))
+parse_field("~~##~~")
+  // Err(NoEquals("~~##~~"))
+parse_field("=12")      // Err(EmptyKey("=12"))
+parse_field("=")        // Err(EmptyKey("="))
+
+parse_fields("  wind=3   island=Archive ")
+  // Ok({"wind": "3", "island": "Archive"})
+  // (a HashMap: any order)
+parse_fields("")        // Ok({})
+parse_fields("  \t ")   // Ok({})
+parse_fields("a=1 oops b=2")
+  // Err(NoEquals("oops"))
+parse_fields("wind=1 =2 oops")
+  // Err(EmptyKey("=2")) (first bad word)
+parse_fields("island=A wind=1 island=B")
+  // Err(Duplicate("island"))
+
+parse_reading("island=Hive wind=12")
+  // Ok(Reading { island: "Hive",
+  //              wind: 12 })
+parse_reading("note=calm island=Hive wind=7")
+  // Ok(Reading { island: "Hive", wind: 7 })
+  // (extra fields ignored)
+parse_reading("island=Hive")
+  // Err(Missing("wind"))
+parse_reading("wind=12")
+  // Err(Missing("island"))
+parse_reading("")
+  // Err(Missing("island")) (checked first)
+parse_reading("island=Hive wind=gusty")
+  // Err(BadNumber("gusty"))
+parse_reading("island=Hive wind=-4")
+  // Err(BadNumber("-4"))
+parse_reading("island=Hive wind=")
+  // Err(BadNumber(""))
+parse_reading("island=Hive wind=99999999999")
+  // Err(BadNumber("99999999999"))
+parse_reading("island=Hive wind=1 wind=2")
+  // Err(Duplicate("wind"))
+parse_reading("island=Hive gale")
+  // Err(NoEquals("gale"))
+```
+'''
+
 starter = '''
 use std::collections::HashMap;
 

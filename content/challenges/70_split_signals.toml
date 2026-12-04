@@ -89,6 +89,43 @@ task = '''
 Return slices of the input: don't build new `String`s.
 '''
 
+examples = '''
+```
+split_command("REPORT island=Hive wind=3")
+  // ("REPORT", "island=Hive wind=3")
+split_command("   ACK    42   ")
+  // ("ACK", "42") (extra spaces trimmed)
+split_command("PING")     // ("PING", "")
+split_command("  QUIT  ") // ("QUIT", "")
+split_command("PING\r")   // ("PING", "")
+split_command("")         // ("", "")
+split_command("     ")    // ("", "")
+
+parse_ack("ACK 42")     // Some(42)
+parse_ack("  ACK   7  ") // Some(7)
+parse_ack("ACK 0")      // Some(0)
+parse_ack("ACK 4294967295")
+  // Some(4294967295) (u32::MAX)
+parse_ack("ACK")        // None (no number)
+parse_ack("ACK x")      // None
+parse_ack("ACK -1")     // None (negative)
+parse_ack("ACK 4.5")    // None (not whole)
+parse_ack("ACK 1 2")    // None (2 numbers)
+parse_ack("ACK 4294967296")
+  // None (too big for a u32)
+parse_ack("ack 5")      // None (lowercase)
+parse_ack("ACKNOWLEDGE 5") // None
+parse_ack("PING")       // None
+parse_ack("")           // None
+
+count_signals("PING\n\nACK 1\n   \nQUIT\n")
+  // 3 (blank and spaces-only skipped)
+count_signals("PING\r\nQUIT\r\n")  // 2
+count_signals("")                  // 0
+count_signals("\n\n  \n\t\n")      // 0
+```
+'''
+
 starter = '''
 // "  REPORT island=Tidewater wind=12 "
 //     -> ("REPORT", "island=Tidewater wind=12")

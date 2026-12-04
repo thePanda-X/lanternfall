@@ -41,6 +41,19 @@ My boiler holds 3 gallons.
 Use the `name`, `year` and `gallons` variables. Don't type the values into the strings yourself!
 '''
 
+examples = '''
+```
+// Each value comes from a variable:
+name    = "Ferrous"  // line 1
+year    = 1847       // line 1
+gallons = 3          // line 2
+
+// If name were "Rusty" and year 1900,
+// line 1 would print instead:
+I am Rusty, built in 1900.
+```
+'''
+
 starter = '''
 fn main() {
     let name = "Ferrous";

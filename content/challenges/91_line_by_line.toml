@@ -74,6 +74,48 @@ beacon: QUIT                                (lighthouse hangs up)
 ```
 '''
 
+examples = '''
+```
+reply_to(1, "PING")      // Some("ACK 1")
+reply_to(2, "ACK 41")    // Some("ACK 2")
+reply_to(4, "  PING  ")  // Some("ACK 4")
+reply_to(3,
+  "REPORT tide=LOW island=Hive wind=0")
+                         // Some("ACK 3")
+                         // (any field order)
+reply_to(5, "QUIT")      // None
+
+reply_to(1, "STATIC STATIC")
+  // Some("ERR unknown command STATIC")
+reply_to(6, "ping")
+  // Some("ERR unknown command ping")
+reply_to(2, "")
+  // Some("ERR empty line")
+reply_to(6, "ACK")
+  // Some("ERR missing field n")
+reply_to(3,
+  "REPORT island=Hive wind=lots tide=HIGH")
+  // Some("ERR bad number lots")
+reply_to(4, "REPORT island=Hive wind=3")
+  // Some("ERR missing field tide")
+```
+
+`>` is what the beacon sends, `<` the reply:
+
+```
+> PING
+< ACK 1
+> ping
+< ERR unknown command ping
+>                  (a blank line)
+< ERR empty line
+> ACK 7
+< ACK 4            (the line count, not 7)
+(beacon hangs up without QUIT:
+ handle_client returns Ok(()))
+```
+'''
+
 starter = '''
 use std::io::{self, BufRead, BufReader, Write};
 use std::net::TcpStream;

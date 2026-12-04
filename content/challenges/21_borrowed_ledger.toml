@@ -50,6 +50,23 @@ task = '''
 The `main` function shows how the clerk uses them. It has to compile too!
 '''
 
+examples = '''
+```
+let ledger =
+    String::from("rope tar sailcloth");
+count_words(&ledger)    // 3
+// ...and `ledger` is still usable after.
+count_words("one two")  // 2 (a literal)
+count_words("  a   b ") // 2 (extra spaces)
+count_words("")         // 0 (empty)
+
+longest_entry("rope\nsailcloth\ntar")
+                        // 9 ("sailcloth")
+longest_entry("tar")    // 3 (one line)
+longest_entry("")       // 0 (empty)
+```
+'''
+
 starter = '''
 fn count_words(text: String) -> usize {
     text.split_whitespace().count()

@@ -48,6 +48,22 @@ task = '''
 - `tide_report(raw)`: return a `String` like `"Depth 12m: safe"`. The status is `safe` if the depth is at most 30, otherwise `deep`.
 '''
 
+examples = '''
+```
+parse_depth("7")        // 7
+parse_depth("  42 ")    // 42 (spaces trimmed)
+parse_depth("\t19\n")   // 19 (tabs/newlines too)
+parse_depth("seaweed")  // 0  (garbage)
+parse_depth("")         // 0  (empty)
+parse_depth("-5")       // 0  (no negatives)
+
+tide_report(" 12 ")     // "Depth 12m: safe"
+tide_report("30")       // "Depth 30m: safe"
+tide_report("31")       // "Depth 31m: deep"
+tide_report("seaweed")  // "Depth 0m: safe"
+```
+'''
+
 starter = '''
 // Readings look like "  42 " -- or sometimes complete garbage.
 fn parse_depth(raw: &str) -> u32 {

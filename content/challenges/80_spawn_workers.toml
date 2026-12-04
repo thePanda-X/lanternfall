@@ -55,6 +55,25 @@ task = '''
 `inspect` is the workers' own routine. Leave it as it is.
 '''
 
+examples = '''
+```
+let h = spawn_counter(vec![1, 2, 3]);
+h.join()    // Ok(6)
+let h = spawn_counter(vec![4, 0, 4]);
+h.join()    // Err(..) (panicked on the 0)
+
+count_all(vec![vec![1, 2], vec![10],
+               vec![], vec![3, 3, 3]])
+  // [Some(3), Some(10), Some(0), Some(9)]
+  // (an empty row totals 0)
+count_all(vec![vec![1, 0], vec![5],
+               vec![0], vec![7, 1]])
+  // [None, Some(5), None, Some(8)]
+  // (rows with a 0 crash their worker)
+count_all(vec![])   // []
+```
+'''
+
 starter = '''
 use std::thread;
 use std::thread::JoinHandle;

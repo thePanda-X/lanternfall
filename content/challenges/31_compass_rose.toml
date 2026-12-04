@@ -72,6 +72,31 @@ task = '''
 - `walk(route)`: start at `(0, 0)` and follow a route like `"NNES"`, one step per letter. The Static left other marks in the routes (`?`, spaces...): skip anything that isn't `N`, `E`, `S` or `W`. Return where you end up.
 '''
 
+examples = '''
+```
+Direction::North.letter()      // 'N'
+Direction::West.letter()       // 'W'
+
+Direction::North.turn_right()  // East
+Direction::East.turn_right()   // South
+Direction::South.turn_right()  // West
+Direction::West.turn_right()   // North
+
+Direction::North.step()        // (0, 1)
+Direction::East.step()         // (1, 0)
+Direction::South.step()        // (0, -1)
+Direction::West.step()         // (-1, 0)
+
+walk("NNES")        // (1, 1)
+walk("WWWS")        // (-3, -1)
+walk("")            // (0, 0) (stay home)
+walk("N?N E??S x")  // (1, 1) (?, spaces
+                    //  and x are skipped)
+walk("n e")         // (0, 0) (lowercase is
+                    //  a smudge too)
+```
+'''
+
 starter = '''
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Direction {

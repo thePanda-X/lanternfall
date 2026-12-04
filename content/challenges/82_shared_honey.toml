@@ -55,6 +55,26 @@ task = '''
 - Implement `tally_flowers(visits)`: one worker per list of visits. Every worker counts its flowers into one shared `HashMap<String, u32>`. Return the tally as `(flower, count)` pairs, **sorted** by flower name.
 '''
 
+examples = '''
+```
+fill_jar(vec![5, 10, 20])      // 35
+fill_jar((1..=100).collect())  // 5050
+  // (100 workers, not a drop lost)
+fill_jar(vec![])               // 0
+
+// (flower names below are Strings)
+tally_flowers(vec![
+    vec!["clover", "heather"],
+    vec!["clover"],
+    vec!["thyme", "clover", "heather"],
+])
+  // [("clover", 3), ("heather", 2),
+  //  ("thyme", 1)]
+tally_flowers(vec![])              // []
+tally_flowers(vec![vec![], vec![]]) // []
+```
+'''
+
 starter = '''
 use std::collections::HashMap;
 use std::rc::Rc;

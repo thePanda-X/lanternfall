@@ -85,6 +85,35 @@ Finish Captain Brine's `ThreadPool`. `new` and `size` are done.
 The hidden checks drop the pool and expect every queued job to have finished. They also check that several jobs really run **at the same time**.
 '''
 
+examples = '''
+```
+let pool = ThreadPool::new(3);
+pool.size()          // 3
+ThreadPool::new(0)   // panics (already done)
+
+pool.execute(move || { /* a job */ });
+                     // returns right away;
+                     // a free worker runs it
+drop(pool)           // waits until every
+                     // queued job is done,
+                     // then all workers exit
+```
+
+```
+// 10 jobs on 3 workers, each pushing its
+// crate number, then drop(pool):
+// every number 0..10 pushed exactly once
+// (in any order)
+
+// 4 jobs of 150 ms on 4 workers:
+// they overlap, ~150 ms in all, not 600
+
+// 3 jobs sending 1, 4, 9 down a channel:
+// results arrive while the pool is still
+// open, in any order
+```
+'''
+
 starter = '''
 use std::sync::{mpsc, Arc, Mutex};
 use std::thread;

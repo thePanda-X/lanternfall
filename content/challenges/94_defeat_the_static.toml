@@ -80,6 +80,45 @@ Build the Lighthouse that defeats the Static.
 `run_lighthouse(listener, beacons)`: accept `beacons` connections, one thread each. A beacon that breaks, goes silent or sends bytes that aren't text must not sink the Lighthouse. When every beacon is done, return `Ok(chart)`.
 '''
 
+examples = '''
+`run_lighthouse(listener, 4)`, with beacons A to D (`>` is what a beacon sends, `<` the reply):
+
+```
+A> REPORT island=Bay wind=12 tide=HIGH
+A< ACK 1
+B> REPORT tide=LOW island=Wreck wind=30
+B< ACK 2
+A> REPORT island=Bay wind=8 tide=LOW
+A< ACK 3
+B> PING
+B< ACK 4
+A> REPORT island=Bay wind=lots tide=HIGH
+A< ERR bad number lots
+B>           (a blank line)
+B< ERR empty line
+B> KSSSHHHH
+B< ERR unknown command KSSSHHHH
+A> QUIT      (no reply, no number)
+B> QUIT
+C> (says nothing at all: hung up on
+    after 1 second, no reply)
+D> (bytes that aren't UTF-8: D is
+    dropped, no reply)
+```
+
+```
+// then run_lighthouse returns:
+Ok(Chart {
+  messages: 4,
+  garbage: 3,
+  latest: {                   // latest
+    "Bay": (8, Tide::Low),    // report
+    "Wreck": (30, Tide::Low), // wins
+  },
+})
+```
+'''
+
 starter = '''
 use std::collections::HashMap;
 use std::io::{self, BufRead, BufReader, Write};

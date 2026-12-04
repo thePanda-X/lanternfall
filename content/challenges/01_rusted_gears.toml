@@ -51,6 +51,15 @@ Teeth passed: 36
 Don't change the text in the `println!` calls.
 '''
 
+examples = '''
+```
+// Where each printed number comes from:
+turns        // 0, +1 three times = 3
+teeth        // 12 (a u8)
+total_teeth  // 12 * 3 = 36 (a u32)
+```
+'''
+
 starter = '''
 fn main() {
     let turns = 0;

@@ -51,6 +51,17 @@ The Warden holds the brass lantern
 Keep using the `lantern` and `gift` variables in the `println!`s.
 '''
 
+examples = '''
+```
+// Where each printed line comes from:
+lantern  // "brass lantern" -> line 1
+gift     // "brass lantern" -> line 2
+
+// Both variables must still be usable
+// when the println!s run.
+```
+'''
+
 starter = '''
 fn main() {
     let lantern = String::from("brass lantern");

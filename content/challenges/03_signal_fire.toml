@@ -50,6 +50,22 @@ Finish both functions:
 - `first_dark_hour(fuel)`: during hour 1 the beacon burns 1 unit of oil, during hour 2 it burns 2 units, and so on. Return the first hour that doesn't have enough oil left. Example: with 10 fuel, hours 1-4 use 1+2+3+4 = 10, so hour 5 is the first dark hour.
 '''
 
+examples = '''
+```
+total_flashes(0)    // 0  (no hours)
+total_flashes(1)    // 1
+total_flashes(2)    // 3  (1 + 2)
+total_flashes(4)    // 8  (1 + 2 + 1 + 4)
+total_flashes(12)   // 48
+
+first_dark_hour(0)  // 1 (dark at once)
+first_dark_hour(1)  // 2
+first_dark_hour(3)  // 3 (1 + 2 uses it all)
+first_dark_hour(6)  // 4 (1 + 2 + 3)
+first_dark_hour(10) // 5 (1 + 2 + 3 + 4)
+```
+'''
+
 starter = '''
 fn total_flashes(hours: u32) -> u32 {
     let mut total = 0;

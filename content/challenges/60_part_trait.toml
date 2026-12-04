@@ -75,6 +75,25 @@ The `Part` trait and the `Cog` are done. Finish the rest:
 - `label(part)`: `"<name> (<weight>g)"`, for example `"cog-12 (24g)"`.
 '''
 
+examples = '''
+```
+Cog { teeth: 12 }.name()      // "cog-12"
+Cog { teeth: 12 }.weight()    // 24
+Spring { coils: 5 }.name()    // "spring-5"
+Spring { coils: 5 }.weight()  // 16 (5*3 + 1)
+Spring { coils: 0 }.weight()  // 1 (the hook)
+Lens { mm: 9 }.name()         // "lens-9mm"
+Lens { mm: 9 }.weight()       // 4 (rounds down)
+40_u32.name()                 // "scrap"
+40_u32.weight()               // 40
+
+label(&Cog { teeth: 12 })    // "cog-12 (24g)"
+label(&Spring { coils: 2 })  // "spring-2 (7g)"
+label(&Lens { mm: 30 })      // "lens-30mm (15g)"
+label(&7_u32)                // "scrap (7g)"
+```
+'''
+
 starter = '''
 trait Part {
     fn name(&self) -> String;

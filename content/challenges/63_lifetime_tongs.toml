@@ -61,6 +61,38 @@ task = '''
 - `WorkOrder::part()` must return a slice that stays valid **after the order itself is gone**, as long as the line still exists.
 '''
 
+examples = '''
+```
+longer("cog", "spring")  // "spring"
+longer("lens", "cog")    // "lens"
+longer("abc", "xyz")     // "abc" (tie: first)
+
+parse_order("cog x3")
+  // Some(WorkOrder { part: "cog", qty: 3 })
+parse_order("mainspring x12")
+  // Some(WorkOrder { part: "mainspring",
+  //                  qty: 12 })
+parse_order("cog")     // None (no space)
+parse_order("cog 3")   // None (no x)
+parse_order("cog xx")  // None (bad number)
+parse_order("cog x-3") // None (bad number)
+parse_order("")        // None (empty)
+
+let slip = String::from("lens x2");
+let o = parse_order(&slip).unwrap();
+o.part  // "lens", a slice of `slip`
+        // (same memory, not a copy)
+
+let slip = String::from("spring x5");
+let part;
+{
+    let order = parse_order(&slip).unwrap();
+    part = order.part();
+} // order is gone, slip is not
+part  // "spring" (still valid)
+```
+'''
+
 starter = '''
 // The longer of two part codes (the first one on a tie).
 fn longer(a: &str, b: &str) -> &str {

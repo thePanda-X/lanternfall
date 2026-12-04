@@ -81,6 +81,38 @@ Orders look like `"LIFT 120"`. The crane's limit is 500 kg.
 Use `?`, `ok_or` and `map_err` rather than a `match` for every step.
 '''
 
+examples = '''
+```
+order_weight("LIFT 120")  // Ok(120)
+order_weight("LIFT 500")  // Ok(500)
+                          // (500 is ok)
+order_weight("LIFT 600")
+  // Err("too heavy: 600")
+order_weight("DROP 120")
+  // Err("not a lift order")
+order_weight("lift 120")
+  // Err("not a lift order") (case counts)
+order_weight("")
+  // Err("not a lift order")
+order_weight("LIFT 1x0")  // on one line:
+  // Err("bad weight: invalid digit
+  //      found in string")
+order_weight("LIFT ")     // on one line:
+  // Err("bad weight: cannot parse
+  //      integer from empty string")
+
+total_load(&["LIFT 100", "LIFT 20",
+             "LIFT 3"])   // Ok(123)
+total_load(&[])           // Ok(0)
+total_load(&["LIFT 100", "LIFT 900",
+             "PING", "LIFT 5"])
+  // Err("too heavy: 900") (first error)
+total_load(&["LIFT 100", "PING",
+             "LIFT 900"])
+  // Err("not a lift order")
+```
+'''
+
 starter = '''
 // "LIFT 120" -> 120
 fn order_weight(order: &str) -> u32 {

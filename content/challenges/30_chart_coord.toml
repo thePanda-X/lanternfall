@@ -73,6 +73,28 @@ The `Coord` struct is already defined. Finish the functions and methods:
 - `shift(&mut self, dx, dy)`: move the coord by `dx` east and `dy` north.
 '''
 
+examples = '''
+```
+pin(3, -2)        // Coord { x: 3, y: -2 }
+from_tam((5, 2))  // Coord { x: 2, y: 5 }
+                  // (Tam puts north first)
+
+let a = pin(0, 0);
+let b = pin(3, 4);
+let c = pin(-2, 5);
+let d = pin(1, 1);
+a.distance_to(&b) // 7
+b.distance_to(&a) // 7 (same both ways)
+c.distance_to(&d) // 7 (negatives work too)
+c.distance_to(&c) // 0 (to itself)
+
+let mut p = pin(1, 1);
+p.shift(2, -3);   // p is now (3, -2)
+p.shift(-3, 0);   // p is now (0, -2)
+                  // (shift returns nothing)
+```
+'''
+
 starter = '''
 // A point on the guild's chart grid. `x` grows east, `y` grows north.
 struct Coord {

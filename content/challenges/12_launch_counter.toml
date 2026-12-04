@@ -52,6 +52,27 @@ task = '''
 - `launch_index(waves)`: find the first index `i` where `waves[i]` and `waves[i + 1]` are both less than 3. Return `-1` if there's no such place.
 '''
 
+examples = '''
+```
+steps_to_calm(1)    // 0   (already calm)
+steps_to_calm(2)    // 1   (2 -> 1)
+steps_to_calm(6)    // 8   (6 3 10 5 16 8
+                    //      4 2 1)
+steps_to_calm(27)   // 111
+
+launch_index([5, 2, 4, 1, 1, 6, 0, 0])
+  // 3   (1, 1 at index 3 and 4)
+launch_index([0, 0, 9, 9, 9, 9, 9, 9])
+  // 0   (calm at the start)
+launch_index([9, 9, 9, 9, 9, 9, 2, 2])
+  // 6   (last possible pair)
+launch_index([5, 5, 5, 5, 5, 5, 5, 5])
+  // -1  (never calm)
+launch_index([2, 9, 2, 9, 2, 9, 2, 9])
+  // -1  (calm waves, never 2 in a row)
+```
+'''
+
 starter = '''
 // Even: halve it. Odd: triple it and add 1. Count the steps until it reaches 1.
 fn steps_to_calm(height: u64) -> u32 {

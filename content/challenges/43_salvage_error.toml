@@ -81,6 +81,42 @@ task = '''
 `parse_tag` is already written. Read it: it shows `?` on both an `Option` (via `ok_or`) and a `Result`.
 '''
 
+examples = '''
+```
+// e: the ParseIntError from parsing "x"
+TagError::Empty.to_string()
+  // "empty tag"
+TagError::NoWeight.to_string()
+  // "tag has no weight"
+TagError::BadWeight(e).to_string()
+  // "bad weight: invalid digit found in
+  //  string"   (on one line)
+TagError::from(e)  // TagError::BadWeight(e)
+
+parse_tag("anchor:120")
+  // Ok(("anchor".to_string(), 120))
+parse_tag(" ship bell : 40 ")
+  // Ok(("ship bell".to_string(), 40))
+parse_tag("   ")
+  // Err(TagError::Empty)
+parse_tag("anchor")
+  // Err(TagError::NoWeight)
+parse_tag("anchor:heavy")
+  // Err(TagError::BadWeight(..))
+
+tag_report("anchor:120") // "anchor: 120 kg"
+tag_report(" ship bell : 40 ")
+  // "ship bell: 40 kg"
+tag_report("")
+  // "rejected: empty tag"
+tag_report("rudder")
+  // "rejected: tag has no weight"
+tag_report("rudder:")    // on one line:
+  // "rejected: bad weight: cannot parse
+  //  integer from empty string"
+```
+'''
+
 starter = '''
 use std::fmt;
 use std::num::ParseIntError;

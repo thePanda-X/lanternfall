@@ -66,6 +66,46 @@ task = '''
 - `tide_counts(slips)`: one slip per line. Skip blank lines, and return `(high_count, low_count)`. The first bad slip makes the whole bag an error.
 '''
 
+examples = '''
+```
+"HIGH".parse::<Tide>()  // Ok(High)
+"LOW".parse::<Tide>()   // Ok(Low)
+Tide::from_str("LOW")   // Ok(Low)
+"high".parse::<Tide>()  // Err(BadTide("high"))
+" LOW".parse::<Tide>()  // Err(BadTide(" LOW"))
+"MID".parse::<Tide>()   // Err(BadTide("MID"))
+"".parse::<Tide>()      // Err(BadTide(""))
+
+// slip(s) means s.parse::<TideSlip>()
+slip("Hive:HIGH")
+  // Ok(TideSlip { island: "Hive",
+  //               tide: High })
+slip("  Archive :  LOW ")
+  // Ok(TideSlip { island: "Archive",
+  //               tide: Low })
+slip("Tidewater")
+  // Err(MissingField("tide")) (no ':')
+slip("")      // Err(MissingField("tide"))
+slip(":HIGH")
+  // Err(MissingField("island"))
+slip("   : LOW")
+  // Err(MissingField("island"))
+slip("Hive:MID")   // Err(BadTide("MID"))
+slip("Hive:")      // Err(BadTide(""))
+slip("Hive:HIGH:LOW")
+  // Err(BadTide("HIGH:LOW"))
+
+tide_counts("Hive:HIGH\n\n  \nArchive:LOW")
+  // Ok((1, 1)) (blank lines skipped)
+tide_counts("")      // Ok((0, 0))
+tide_counts("\n\n")  // Ok((0, 0))
+tide_counts("Hive:HIGH\nbanana")
+  // Err(MissingField("tide"))
+tide_counts("Hive:HIGH\nArchive:low")
+  // Err(BadTide("low"))
+```
+'''
+
 starter = '''
 use std::str::FromStr;
 

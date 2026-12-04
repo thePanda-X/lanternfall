@@ -89,6 +89,93 @@ Implement `FromStr` and `Display` for `Message`. Parsing rules (whitespace aroun
 `Display` writes the canonical line: `REPORT island=Tidewater wind=12 tide=HIGH`, `PING`, `ACK 42`, `QUIT`.
 '''
 
+examples = '''
+```
+// parse(s) means s.parse::<Message>()
+parse("PING")         // Ok(Ping)
+parse("   PING   ")   // Ok(Ping)
+parse("QUIT\r")       // Ok(Quit)
+parse("ACK 42")       // Ok(Ack(42))
+parse("\tACK \t 7 ")  // Ok(Ack(7))
+parse("REPORT island=Hive wind=3 tide=LOW")
+  // Ok(Report { island: "Hive",
+  //             wind: 3, tide: Low })
+parse("REPORT tide=LOW wind=3 island=Hive")
+  // the same (any order)
+
+// Blank or unknown command:
+parse("")             // Err(Empty)
+parse("   \t  ")      // Err(Empty)
+parse("HELLO")
+  // Err(UnknownCommand("HELLO"))
+parse("ping")
+  // Err(UnknownCommand("ping"))
+parse("REPORTS island=A")
+  // Err(UnknownCommand("REPORTS"))
+parse("island=Hive wind=3")
+  // Err(UnknownCommand("island=Hive"))
+
+// PING, QUIT and ACK:
+parse("PING now")
+  // Err(UnknownField("now"))
+parse("QUIT please thanks")
+  // Err(UnknownField("please"))
+parse("ACK")
+  // Err(MissingField("number"))
+parse("ACK forty")
+  // Err(BadNumber("forty"))
+parse("ACK -1")       // Err(BadNumber("-1"))
+parse("ACK 4294967296")
+  // Err(BadNumber("4294967296"))
+parse("ACK 1 2")      // Err(UnknownField("2"))
+
+// REPORT, missing fields:
+parse("REPORT")
+  // Err(MissingField("island"))
+parse("REPORT island=Hive tide=LOW")
+  // Err(MissingField("wind"))
+parse("REPORT wind=3 island=Hive")
+  // Err(MissingField("tide"))
+parse("REPORT wind=3 tide=LOW")
+  // Err(MissingField("island"))
+
+// REPORT, bad words:
+parse("REPORT island=A wind=gale tide=LOW")
+  // Err(BadNumber("gale"))
+parse("REPORT island=A wind= tide=LOW")
+  // Err(BadNumber(""))
+parse("REPORT island=A wind=12.5 tide=LOW")
+  // Err(BadNumber("12.5"))
+parse("REPORT island=A wind=3 tide=high")
+  // Err(BadTide("high"))
+parse("REPORT island=A wind=3 tide=MID")
+  // Err(BadTide("MID"))
+parse("REPORT island=A wind=3 tide=LOW x=1")
+  // Err(UnknownField("x"))
+parse("REPORT island=A wind tide=LOW")
+  // Err(UnknownField("wind")) (no =)
+parse("REPORT island=A island=B")
+  // Err(UnknownField("island")) (twice)
+parse("REPORT Island=Hive")
+  // Err(UnknownField("Island"))
+
+// The first problem wins:
+parse("REPORT wind=x tide=MID")
+  // Err(BadNumber("x"))
+parse("REPORT tide=MID wind=x")
+  // Err(BadTide("MID"))
+parse("REPORT junk wind=3")
+  // Err(UnknownField("junk"))
+
+// Display:
+Message::Ping.to_string()     // "PING"
+Message::Ack(42).to_string()  // "ACK 42"
+parse("REPORT tide=LOW wind=007 island=Hive")
+  .unwrap().to_string()
+  // "REPORT island=Hive wind=7 tide=LOW"
+```
+'''
+
 starter = '''
 use std::fmt;
 use std::str::FromStr;

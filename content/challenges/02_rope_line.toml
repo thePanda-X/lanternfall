@@ -50,6 +50,24 @@ Fix and finish the three functions:
 Keep the function names and signatures as they are: the hidden checks call them.
 '''
 
+examples = '''
+```
+rope_needed(5, 3)   // 13 (5*2 + 3)
+rope_needed(40, 0)  // 80 (no knots)
+rope_needed(0, 0)   // 0
+
+is_safe(0)          // true
+is_safe(30)         // true  (30 counts)
+is_safe(31)         // false
+
+crate_for(3)        // 1
+crate_for(9)        // 1
+crate_for(10)       // 2 (not under 10)
+crate_for(49)       // 2
+crate_for(50)       // 3 (not under 50)
+```
+'''
+
 starter = '''
 // Each meter of depth needs 2 meters of rope, plus 1 meter per knot.
 fn rope_needed(depth: u32, knots: u32) -> u32 {

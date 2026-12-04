@@ -91,6 +91,57 @@ Build Archivist Moth's Index. The `Tide` and `Message` types come from the Guild
 - `top_words(notes, n)`: the `n` most common words across all the notes, with their counts, most common first, and ties alphabetical. Words are split on whitespace, lowercased, with punctuation trimmed off both ends (`"Fog,"` is `"fog"`). Skip anything that ends up empty.
 '''
 
+examples = '''
+```
+// summaries written as
+// (reports, max_wind, high_tides)
+
+// log:
+//   Report Wreckyard  wind 7   High
+//   Ping
+//   Report Tidewater  wind 12  High
+//   Ack(3)
+//   Report Tidewater  wind 30  Low
+//   Report Tidewater  wind 18  High
+//   Quit
+summarize(&log)
+  // {"Tidewater": (3, 30, 2),
+  //  "Wreckyard": (1, 7, 1)}
+  // (keys sorted by island name)
+// log: Hive wind 3 Low, Hive wind 0 Low
+summarize(&log)  // {"Hive": (2, 3, 0)}
+summarize(&[Ping, Ack(1), Quit])  // {}
+summarize(&[])                    // {}
+
+// s (max_wind): Archive 20, Foundry 35,
+//               Hive 20, Tidewater 12
+windiest(&s, 1)   // ["Foundry"]
+windiest(&s, 3)
+  // ["Foundry", "Archive", "Hive"]
+  // (Archive and Hive tie: alphabetical)
+windiest(&s, 10)
+  // ["Foundry", "Archive", "Hive",
+  //  "Tidewater"] (fewer than n: all)
+windiest(&s, 0)        // []
+windiest(&empty, 3)    // []
+
+top_words(&["The fog is back.",
+    "Fog again -- the lamps are low.",
+    "Lighthouse! The LIGHTHOUSE calls."], 3)
+  // [("the", 3), ("fog", 2),
+  //  ("lighthouse", 2)]
+top_words(&["wind tide wind",
+    "tide anchor wind", "zebra anchor"], 4)
+  // [("wind", 3), ("anchor", 2),
+  //  ("tide", 2), ("zebra", 1)]
+top_words(&["-- ... !", "storm -- storm"], 5)
+  // [("storm", 2)]
+  // (bare punctuation is skipped)
+top_words(&[], 3)       // []
+top_words(&["fog"], 0)  // []
+```
+'''
+
 starter = '''
 use std::collections::{BTreeMap, HashMap};
 

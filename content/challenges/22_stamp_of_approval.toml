@@ -46,6 +46,27 @@ task = '''
 - `revoke(document)`: if the document ends with `" [APPROVED]"`, remove that one stamp. Otherwise leave it alone.
 '''
 
+examples = '''
+```
+let mut doc = String::from("Permit");
+stamp(&mut doc);
+// doc == "Permit [APPROVED]"
+
+let mut a = String::from("Permit A");
+let mut b = String::from("Permit B");
+stamp_both(&mut a, &mut b);
+// a == "Permit A [APPROVED]"
+// b == "Permit B [APPROVED]"
+
+// revoke removes only ONE stamp:
+"Permit [APPROVED] [APPROVED]"
+  // -> "Permit [APPROVED]"
+"Permit [APPROVED]"  // -> "Permit"
+"Permit"             // -> "Permit"
+                     //    (no stamp)
+```
+'''
+
 starter = '''
 fn stamp(document: &String) {
     document.push_str(" [APPROVED]");

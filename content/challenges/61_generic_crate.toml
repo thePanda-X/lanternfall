@@ -73,6 +73,47 @@ task = '''
 - `same_weight(a, b)`: `true` if the two parts weigh the same. They can be **different** types, like a `Cog` and a `Spring`. Use a `where` clause.
 '''
 
+examples = '''
+```
+let mut c = Crate::new();
+c.pack(Cog { teeth: 10 });  // weighs 20
+c.pack(Cog { teeth: 3 });   // weighs 6
+c.len()           // 2
+c.total_weight()  // 26
+
+// a Crate<Spring> with 1, 2 and 3 coils
+springs.total_weight()  // 21 (4 + 7 + 10)
+// an empty Crate<Cog>
+empty.total_weight()    // 0
+
+let mut w: Crate<&str> = Crate::new();
+w.pack("not");
+w.pack("a part");
+w.len()           // 2
+w.total_weight()  // won't compile:
+                  // &str isn't a Part
+
+let cogs = [Cog { teeth: 4 },
+    Cog { teeth: 20 }, Cog { teeth: 9 }];
+heaviest(&cogs)  // Some(&cogs[1]) (20 teeth)
+let springs = [Spring { coils: 2 },
+    Spring { coils: 5 }, Spring { coils: 5 }];
+heaviest(&springs)
+  // Some(&springs[1]) (tie: first wins)
+let none: [Cog; 0] = [];
+heaviest(&none)  // None
+
+same_weight(&Cog { teeth: 8 },
+            &Spring { coils: 5 })
+  // true (16 and 16)
+same_weight(&Cog { teeth: 9 },
+            &Spring { coils: 5 })
+  // false (18 and 16)
+same_weight(&Cog { teeth: 3 },
+            &Cog { teeth: 3 })  // true
+```
+'''
+
 starter = '''
 // --- from Brann's bench ---
 trait Part {

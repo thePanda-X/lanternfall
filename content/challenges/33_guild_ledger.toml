@@ -76,6 +76,38 @@ task = '''
 - `is_newer_than(&self, other)`: `true` if both charts have the **same name** and this one's revision is higher.
 '''
 
+examples = '''
+```
+let mut reef = Chart::new("Reef", "Juno");
+format!("{:?}", reef)  // on one line:
+  // Chart { name: "Reef", surveyor:
+  //   "Juno", revision: 1 }
+reef == reef.clone()   // true
+reef == Chart::new("Reef", "Tam")
+                       // false (surveyor)
+
+reef.revise();
+reef.revise();
+reef.revision          // 3
+
+reef.copy_for("Tam")   // on one line:
+  // Chart { name: "Reef", surveyor:
+  //   "Tam", revision: 3 }
+reef.surveyor          // "Juno" (as before)
+
+let old = Chart::new("Reef", "Juno");
+let mut new = old.clone();
+new.revise();
+new.is_newer_than(&old)   // true
+old.is_newer_than(&new)   // false
+old.is_newer_than(&old)   // false (same)
+let mut kelp = Chart::new("Kelp", "Juno");
+kelp.revise();
+kelp.is_newer_than(&old)  // false
+                          // (other name)
+```
+'''
+
 starter = '''
 struct Chart {
     name: String,

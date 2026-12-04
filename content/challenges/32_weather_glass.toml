@@ -84,6 +84,40 @@ task = '''
 - `storm_wind(w)`: the wind of a storm, or `0` for any other weather. Use `if let`.
 '''
 
+examples = '''
+```
+// Weather:: is left out to save room.
+let gale = Storm { wind: 40,
+                   lightning: false };
+let bolt = Storm { wind: 75,
+                   lightning: true };
+
+can_survey(&Clear)                  // true
+can_survey(&Fog { visibility: 800 })
+                                    // true
+can_survey(&Fog { visibility: 500 })
+                       // true (500 is ok)
+can_survey(&Fog { visibility: 499 })
+                                    // false
+can_survey(&Rain(4))                // true
+can_survey(&Rain(5))   // false (5+ mm)
+can_survey(&gale)      // false (never)
+
+forecast(&Clear)       // "clear"
+forecast(&Fog { visibility: 300 })
+  // "fog, 300 m visibility"
+forecast(&Rain(4))     // "rain, 4 mm"
+forecast(&gale)        // "storm, wind 40"
+forecast(&bolt)
+  // "storm, wind 75, lightning!"
+
+storm_wind(&gale)      // 40
+storm_wind(&bolt)      // 75
+storm_wind(&Clear)     // 0
+storm_wind(&Rain(30))  // 0 (not a storm)
+```
+'''
+
 starter = '''
 enum Weather {
     Clear,

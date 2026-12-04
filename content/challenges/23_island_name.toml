@@ -52,6 +52,24 @@ task = '''
 Return slices of the input: don't allocate new `String`s.
 '''
 
+examples = '''
+```
+island_name("Tidewater:Dock 3")
+                        // "Tidewater"
+berth("Tidewater:Dock 3")
+                        // "Dock 3"
+
+island_name("Wreck Shore")
+                        // "Wreck Shore"
+berth("Wreck Shore")    // "" (no colon)
+
+island_name("Gull:")    // "Gull"
+berth("Gull:")          // "" (empty after)
+island_name("a:b:c")    // "a" (first colon)
+berth("a:b:c")          // "b:c"
+```
+'''
+
 starter = '''
 // "Tidewater:Dock 3" -> "Tidewater"
 fn island_name(address: &str) -> &str {

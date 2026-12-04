@@ -60,6 +60,30 @@ task = '''
 If Ferrous pulls the plug after 5 seconds, that's the freeze: look at the last check that started and never finished.
 '''
 
+examples = '''
+```
+let cells: Vec<u32> = (1..=10).collect();
+comb_total(&cells, 3)    // 55
+comb_total(&cells, 1)    // 55 (one shuttle)
+comb_total(&cells, 200)  // 55
+  // (more shuttles than cells is fine)
+comb_total(&[], 4)       // 0
+cells.len()              // 10 (still here)
+
+ledger_total(&cells, 4)  // 55, no freeze
+ledger_total(&[], 3)     // 0
+  // each call prints:
+  // loom: ledger opened with 0 entries
+
+let mut c = vec![50, 150, 100, 101, 0, 999];
+cap_cells(&mut c, 3);
+c  // [50, 100, 100, 100, 0, 100]
+let mut e: Vec<u32> = vec![];
+cap_cells(&mut e, 4);
+e  // [] (empty comb, nothing to do)
+```
+'''
+
 starter = '''
 use std::sync::Mutex;
 use std::thread;

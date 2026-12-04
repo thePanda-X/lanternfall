@@ -64,6 +64,33 @@ Fix Lio's shelving machine:
 - `middle(shelf)`: every volume except the first and the last, as a slice. Empty if there are fewer than 3 volumes.
 '''
 
+examples = '''
+```
+// shelf = [7, 3]
+shelve(&mut shelf, 9)  // shelf: [7, 3, 9]
+shelve(&mut shelf, 3)  // shelf: [7, 3, 9]
+                       // (3 is already there)
+// shelf = []
+shelve(&mut shelf, 1)  // shelf: [1]
+
+// shelf = [5, 3, 5, 1, 3, 9, 1]
+tidy(&mut shelf)  // shelf: [1, 3, 5, 9]
+// shelf = []
+tidy(&mut shelf)  // shelf: []
+
+volume_at(&[1, 3, 5], 0)  // Some(1)
+volume_at(&[1, 3, 5], 2)  // Some(5)
+volume_at(&[1, 3, 5], 3)  // None (past end)
+volume_at(&[], 0)         // None (empty)
+
+middle(&[1, 3, 5, 7])  // [3, 5]
+middle(&[1, 3, 5])     // [3]
+middle(&[1, 3])        // [] (fewer than 3)
+middle(&[4])           // []
+middle(&[])            // []
+```
+'''
+
 starter = '''
 // Put `volume` at the end of the shelf -- unless it's already there.
 fn shelve(shelf: &mut Vec<u32>, volume: u32) {

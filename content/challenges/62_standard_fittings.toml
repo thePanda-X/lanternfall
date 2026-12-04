@@ -73,6 +73,45 @@ task = '''
 Bolts use the default `fits` and `standard`.
 '''
 
+examples = '''
+```
+// bolt(s, l) = Bolt { size_mm: s,
+//                     length_mm: l }
+// washer(n)  = Washer { size_mm: n }
+
+bolt(6, 20).to_string()     // "M6x20"
+bolt(12, 100).to_string()   // "M12x100"
+format!("{}", bolt(6, 20))  // "M6x20"
+
+bolt(6, 20) == bolt(6, 20)   // true
+bolt(6, 20) == bolt(6, 30)   // false
+bolt(5, 40) < bolt(6, 10)    // true
+                             // (size first)
+bolt(6, 10) < bolt(6, 20)    // true
+                             // (then length)
+bolt(3, 1).max(bolt(2, 99))  // bolt(3, 1)
+let b = a;  // a copy: `a` still usable
+
+bolt(6, 20).fits(8)     // true
+bolt(6, 20).fits(6)     // true
+bolt(6, 20).fits(5)     // false
+bolt(6, 20).standard()  // "STD-6"
+
+washer(7).fits(9)     // true
+washer(7).fits(7)     // true
+washer(7).fits(6)     // true (1 mm smaller)
+washer(7).fits(5)     // false
+washer(7).standard()  // "STD-7"
+washer(0).fits(0)     // true (no underflow)
+washer(1).fits(0)     // true
+
+sorted_rack(vec![bolt(6, 20), bolt(8, 16),
+                 bolt(5, 40), bolt(6, 10)])
+  // ["M5x40", "M6x10", "M6x20", "M8x16"]
+sorted_rack(vec![])  // []
+```
+'''
+
 starter = '''
 use std::fmt;
 

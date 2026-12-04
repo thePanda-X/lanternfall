@@ -60,6 +60,26 @@ task = '''
 The hidden checks dial in as a beacon and listen for the greeting.
 '''
 
+examples = '''
+```
+open_lighthouse()    // Ok(listener) on
+                     // 127.0.0.1:<a port>
+lighthouse_port(&l)  // Ok(51234), say: the
+                     // real port, never 0
+serve_one(l)         // Ok(()) after 1 call
+```
+
+A beacon calls (`<` is what the Lighthouse sends):
+
+```
+(beacon connects; it sends nothing)
+< LIGHTHOUSE READY
+(Lighthouse hangs up; serve_one returns)
+```
+
+The beacon reads exactly `"LIGHTHOUSE READY\n"`, newline included, then end-of-file.
+'''
+
 starter = '''
 use std::io::{self, Write};
 use std::net::TcpListener;

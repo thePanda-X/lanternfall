@@ -72,6 +72,39 @@ Get the line running again:
 The hidden checks reach your code through `parts::...` and `line::AssemblyLine`.
 '''
 
+examples = '''
+```
+// From outside `mod parts`:
+Cog::new(12).label()  // "cog-12 (24g)"
+Cog { teeth: 3 }      // error (private)
+let s = Spring { coils: 2 };
+s.coils               // 2 (field is pub)
+s.label()             // "spring-2 (7g)"
+
+let mut belt = AssemblyLine::new();
+belt.len()            // 0
+belt.total_weight()   // 0 (empty belt)
+belt.manifest()       // [] (empty)
+
+belt.add(Box::new(Cog::new(12)));
+belt.add(Box::new(Spring { coils: 4 }));
+belt.add(Box::new(Lens { mm: 30 }));
+belt.add(Box::new(Cog::new(5)));
+belt.len()            // 4
+belt.total_weight()   // 62 (24+13+15+10)
+belt.manifest()
+// ["cog-12 (24g)", "spring-4 (13g)",
+//  "lens-30mm (15g)", "cog-5 (10g)"]
+
+// Any type that implements Part fits,
+// even one made outside `parts`, like a
+// 1g Wick:
+belt.add(Box::new(Wick));
+belt.total_weight()   // 63
+belt.manifest()[4]    // "wick (1g)"
+```
+'''
+
 starter = '''
 mod parts {
     trait Part {
