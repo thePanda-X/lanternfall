@@ -1,0 +1,13 @@
+# Conselhos do Ferrous para erros comuns no Epílogo (Porto da Aurora).
+
+[E0040]
+say = "Você não pode chamar `.drop()` por conta própria. O Rust chama por você quando o valor sai de escopo. Para soltar algo mais cedo, use a função livre: `drop(value);`"
+
+[E0507]
+say = "Você está tentando mover um valor para fora de uma referência, o que deixaria um buraco em algo que você só pegou emprestado. Se for um campo `Option`, `.take()` move o valor para fora e deixa `None` no lugar. Senão, pegue emprestado (`&`) ou faça `.clone()`."
+
+[E0525]
+say = "Esta closure é chamada num lugar que precisa chamá-la mais de uma vez, mas ela consome algo que capturou, então só pode rodar uma vez (`FnOnce`). Clone o valor capturado dentro da closure, ou devolva um valor emprestado/clonado em vez de movê-lo para fora."
+
+[E0310]
+say = "Um valor guardado num `Box<dyn ...>` ou enviado para uma thread pode viver mais que o código que o criou, então o Rust quer que ele seja `'static`: não pode pegar emprestado dados de vida curta. Adicione `+ 'static` ao limite genérico (`F: Fn() + 'static`) e use closures `move`, que são donas do que capturam."

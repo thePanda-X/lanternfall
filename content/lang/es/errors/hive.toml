@@ -1,0 +1,7 @@
+# Consejos de Ferrous para los errores más probables de la Colmena (concurrencia).
+
+[E0373]
+say = "Esta closure toma prestada una variable local, pero la closure puede vivir más que la función que la creó, así que el préstamo podría quedar colgando. Pon `move` delante (`move || ...`) para que la closure se quede con la propiedad de lo que usa. Con `thread::spawn` pasa siempre: un hilo puede vivir más que su función, así que tiene que ser dueño de sus datos. Si quieres que los hilos tomen prestado, usa `thread::scope`."
+
+[E0521]
+say = "Hay datos prestados que se escapan de la función. Normalmente es un `thread::spawn` al que le das una closure que usa un parámetro referencia (como un slice `&[u32]`): el hilo podría seguir ejecutándose después de que la función devuelva y los datos ya no existan. O usas `thread::scope(|s| { s.spawn(...); })`, cuyos hilos terminan todos con join antes de que devuelva, o le das al hilo datos propios (`.to_vec()`, `.clone()`, un `Arc`)."

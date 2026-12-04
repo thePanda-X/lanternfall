@@ -1,0 +1,40 @@
+# Conselhos do Ferrous para erros que structs e enums tornam prováveis (Capítulo 3).
+
+[E0004]
+say = "Seu `match` não cobre todos os valores possíveis. O erro lista os padrões que faltaram: acrescente um braço para cada um. Braços com guarda `if` não contam, então depois de braços com guarda você costuma precisar de um braço genérico `_ =>`."
+
+[E0063]
+say = "Faltam alguns campos num literal de struct. O Rust não tem valores padrão: todo campo precisa de um valor, como `Coord { x: 1, y: 2 }`. Para copiar o resto de outro valor, termine com `..other`."
+
+[E0560]
+say = "Essa struct não tem nenhum campo com esse nome. Confira a grafia com a definição da struct."
+
+[E0609]
+say = "Não existe campo com esse nome neste tipo. Confira a grafia, e confira que tipo você tem de verdade: talvez seja uma tupla (`.0`, `.1`) ou um método que você queria chamar com `()`."
+
+[E0615]
+say = "Isso é um método, não um campo. Chame com parênteses: `c.distance_to(&other)`, não `c.distance_to`."
+
+[E0412]
+say = "O compilador não acha nenhum tipo com esse nome. Confira a grafia (tipos são escritos em CamelCase), e garanta que a `struct` ou o `enum` estão mesmo definidos."
+
+[E0422]
+say = "O compilador não acha nenhuma struct ou variante de enum com esse nome. Confira a grafia, e lembre que variantes de enum precisam do enum na frente: `Weather::Fog { visibility: 300 }`."
+
+[E0026]
+say = "Esse padrão cita um campo que a variante ou a struct não tem. Compare com a definição: os nomes dos campos precisam bater exatamente."
+
+[E0027]
+say = "Um padrão para uma variante tipo struct precisa mencionar todos os campos. Nomeie os que você precisa e escreva `..` para pular o resto: `Weather::Storm { wind, .. }`."
+
+[E0023]
+say = "Esse padrão tem o número errado de campos para essa variante tipo tupla. `Weather::Rain(mm)` guarda um valor, então o padrão precisa de exatamente um nome (ou `_`)."
+
+[E0532]
+say = "O formato do padrão não bate com a variante. Variantes unit não têm parênteses (`Message::Ping`), variantes tipo tupla usam `( )` (`Message::Ack(n)`), e variantes tipo struct usam `{ }` (`Message::Report { .. }`)."
+
+[E0618]
+say = "Você está chamando algo que não é uma função. Uma variante unit como `Message::Ping` já é um valor: tire o `()`."
+
+[E0424]
+say = "`self` só existe num método que o recebe como primeiro parâmetro. Acrescente `&self` (para ler) ou `&mut self` (para alterar) aos parâmetros da função."

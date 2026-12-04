@@ -1,0 +1,238 @@
+title = "El registro del Gremio"
+
+intro = [
+  { say = "Así que tú eres quien desenredó las chinchetas de Tam y calmó el barómetro de Juno. Te doy la bienvenida a la Sede del Gremio, Vigía." },
+  { say = "Cada carta que dibujamos se anota en el registro: su nombre, su agrimensor, su revisión. Los aprendices reciben copias. Las copias viejas se cotejan con las nuevas." },
+  { say = "Pero el programa del registro no sabe copiar una carta, ni comparar dos, ni siquiera imprimir una. Desde la Estática, lo ha olvidado todo menos quejarse." },
+  { say = "Copiar, comparar, imprimir... Rust no hace nada de eso con un struct a menos que se lo pidas. Por suerte, pedirlo cuesta una línea." },
+]
+outro = [
+  { say = "Copiada, comparada e impresa de forma que hasta yo puedo leerla. El registro vuelve a ser honrado." },
+  { say = "Bien. Queda una carta más que este gremio debe dibujar, y es la más importante de todas. Háblame cuando quieras empezar." },
+]
+
+lesson = '''
+# Funciones asociadas: los "constructores" de Rust
+Rust no tiene una palabra clave `constructor`. Por convención, un tipo tiene una **función asociada** llamada `new`. Es una función del bloque `impl` sin parámetro `self`, como un método `static` en Java o C#:
+
+```rust
+impl Chart {
+    // aquí Self significa Chart
+    fn new(name: &str) -> Self {
+        Self {
+            name: name.to_string(),
+            revision: 1,
+        }
+    }
+}
+
+// se llama con ::, no con .
+let c = Chart::new("Arrecife de Coral");
+```
+
+`new` es solo un nombre; puedes tener varias funciones asociadas, como `Chart::blank()` o `Chart::from_tam(...)`.
+
+# Nada gratis
+En Python o JavaScript, cualquier objeto se puede comparar, copiar e imprimir. En Rust, un struct nuevo no puede hacer **ninguna** de esas cosas hasta que tú lo digas. Cada una es un **trait** (escribiremos los nuestros en la Fundición), y los más comunes se pueden generar con `derive`:
+
+```rust
+#[derive(Debug, Clone, PartialEq)]
+struct Chart {
+    name: String,
+    revision: u32,
+}
+```
+
+- `Debug`: imprimir con `{:?}` (o `{:#?}` para una versión bonita en varias líneas).
+- `Clone`: `.clone()` hace una copia profunda, incluido el `String` de dentro.
+- `PartialEq`: `==` y `!=`, comparando campo a campo.
+
+¿Por qué hay que pedirlo? Porque no son gratis ni siempre tienen sentido: clonar un struct grande copia sus datos del montón, y algunos tipos no deberían compararse nunca. Rust te hace elegir.
+
+# `Clone` frente a `Copy`
+Los tipos `Copy` se duplican en silencio al asignarlos, como los enteros del tribunal del Guardián. Un struct solo puede derivar `Copy` si **todos** sus campos son `Copy`, así que nada que contenga un `String` puede. En ese caso lo copias explícitamente con `.clone()`.
+
+# Sintaxis de actualización de structs
+Construye un struct a partir de otro, cambiando solo algunos campos:
+
+```rust
+let draft = Chart {
+    revision: 0,
+    ..original.clone()
+};
+```
+
+La parte `..` debe ir al final, y **mueve** los campos restantes fuera de ese valor. Por eso lo clonamos primero.
+'''
+
+task = '''
+- Haz que el registro compile: añade los derives que necesita `Chart`, para que las cartas se puedan imprimir con `{:?}`, clonar y comparar con `==`.
+- `Chart::new(name, surveyor)`: una carta nueva empieza en la revisión `1`.
+- `revise(&mut self)`: suma 1 a la revisión.
+- `copy_for(&self, apprentice)`: una copia de la carta con `apprentice` como agrimensor. Todo lo demás se queda igual, y la original no se toca.
+- `is_newer_than(&self, other)`: `true` si las dos cartas tienen el **mismo nombre** y la revisión de esta es mayor.
+'''
+
+examples = '''
+```
+let mut reef = Chart::new("Arrecife", "Juno");
+format!("{:?}", reef)  // en una línea:
+  // Chart { name: "Arrecife", surveyor:
+  //   "Juno", revision: 1 }
+reef == reef.clone()   // true
+reef == Chart::new("Arrecife", "Tam")
+                       // false (agrimensor)
+
+reef.revise();
+reef.revise();
+reef.revision          // 3
+
+reef.copy_for("Tam")   // en una línea:
+  // Chart { name: "Arrecife", surveyor:
+  //   "Tam", revision: 3 }
+reef.surveyor          // "Juno" (como antes)
+
+let old = Chart::new("Arrecife", "Juno");
+let mut new = old.clone();
+new.revise();
+new.is_newer_than(&old)   // true
+old.is_newer_than(&new)   // false
+old.is_newer_than(&old)   // false (la misma)
+let mut kelp = Chart::new("Algas", "Juno");
+kelp.revise();
+kelp.is_newer_than(&old)  // false
+                          // (otro nombre)
+```
+'''
+
+starter = '''
+struct Chart {
+    name: String,
+    surveyor: String,
+    revision: u32,
+}
+
+impl Chart {
+    // Una carta nueva empieza en la revisión 1.
+    fn new(name: &str, surveyor: &str) -> Self {
+        todo!()
+    }
+
+    fn revise(&mut self) {
+        todo!()
+    }
+
+    // La misma carta, pero con el aprendiz como agrimensor.
+    fn copy_for(&self, apprentice: &str) -> Chart {
+        todo!()
+    }
+
+    // Mismo nombre y una revisión mayor.
+    fn is_newer_than(&self, other: &Chart) -> bool {
+        todo!()
+    }
+}
+
+fn main() {
+    let mut reef = Chart::new("Arrecife de Coral", "Juno");
+    let backup = reef.clone();
+    reef.revise();
+    println!("{:?}", reef);
+    println!("¿ha cambiado desde la copia de seguridad? {}", reef != backup);
+}
+'''
+
+tests = '''
+    #[test]
+    fn new_charts_start_at_one() {
+        let c = Chart::new("Arrecife de Coral", "Juno");
+        assert_eq!(c.name, "Arrecife de Coral");
+        assert_eq!(c.surveyor, "Juno");
+        assert_eq!(c.revision, 1);
+    }
+
+    #[test]
+    fn prints_for_the_ledger() {
+        let c = Chart::new("Reef", "Juno");
+        assert_eq!(format!("{:?}", c), r#"Chart { name: "Reef", surveyor: "Juno", revision: 1 }"#);
+    }
+
+    #[test]
+    fn clones_and_compares() {
+        let a = Chart::new("Arrecife", "Juno");
+        let b = a.clone();
+        assert_eq!(a, b, "un clon es igual al original");
+        assert_ne!(a, Chart::new("Arrecife", "Tam"), "con distinto agrimensor son cartas distintas");
+    }
+
+    #[test]
+    fn revising() {
+        let mut c = Chart::new("Arrecife", "Juno");
+        c.revise();
+        c.revise();
+        assert_eq!(c.revision, 3, "dos revisiones después de la primera");
+    }
+
+    #[test]
+    fn copies_for_apprentices() {
+        let mut original = Chart::new("Bosque de Algas", "Orla");
+        original.revise();
+        let copy = original.copy_for("Tam");
+        assert_eq!(copy, Chart { name: "Bosque de Algas".to_string(), surveyor: "Tam".to_string(), revision: 2 });
+        assert_eq!(original.surveyor, "Orla", "el original no se debe tocar");
+    }
+
+    #[test]
+    fn newer_charts() {
+        let old = Chart::new("Arrecife", "Juno");
+        let mut new = old.clone();
+        new.revise();
+        assert!(new.is_newer_than(&old));
+        assert!(!old.is_newer_than(&new), "la vieja no es más nueva");
+        assert!(!old.is_newer_than(&old), "una carta no es más nueva que sí misma");
+        let mut other = Chart::new("Bosque de Algas", "Juno");
+        other.revise();
+        assert!(!other.is_newer_than(&old), "las cartas con nombres distintos no se pueden comparar");
+    }
+'''
+
+hints = [
+  '''El compilador se queja de `.clone()`, `!=` y `{:?}`. Una línea encima de `struct Chart` arregla las tres cosas: `#[derive(Debug, Clone, PartialEq)]`.''',
+  '''`new`: `Self { name: name.to_string(), surveyor: surveyor.to_string(), revision: 1 }`. `revise`: `self.revision += 1;`.''',
+  '''`copy_for`: `Chart { surveyor: apprentice.to_string(), ..self.clone() }`. `is_newer_than`: `self.name == other.name && self.revision > other.revision`.''',
+]
+
+solution = '''
+#[derive(Debug, Clone, PartialEq)]
+struct Chart {
+    name: String,
+    surveyor: String,
+    revision: u32,
+}
+
+impl Chart {
+    fn new(name: &str, surveyor: &str) -> Self {
+        Self { name: name.to_string(), surveyor: surveyor.to_string(), revision: 1 }
+    }
+
+    fn revise(&mut self) {
+        self.revision += 1;
+    }
+
+    fn copy_for(&self, apprentice: &str) -> Chart {
+        Chart { surveyor: apprentice.to_string(), ..self.clone() }
+    }
+
+    fn is_newer_than(&self, other: &Chart) -> bool {
+        self.name == other.name && self.revision > other.revision
+    }
+}
+
+fn main() {
+    let mut reef = Chart::new("Arrecife de Coral", "Juno");
+    let backup = reef.clone();
+    reef.revise();
+    println!("{:?}", reef);
+    println!("¿ha cambiado desde la copia de seguridad? {}", reef != backup);
+}
+'''

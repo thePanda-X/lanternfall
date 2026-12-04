@@ -1,0 +1,62 @@
+# Conselhos do Ferrous para erros comuns no Capítulo 6 (traits, genéricos, lifetimes, módulos).
+
+[E0046]
+say = "Nem todo método do trait foi implementado. Um bloco `impl Trait for Type` precisa definir todo método que não tem corpo padrão. Copie as assinaturas que faltam do trait e dê um corpo a elas."
+
+[E0407]
+say = "Esse método não faz parte do trait, então não pode ficar num bloco `impl Trait for ...`. Confira a grafia com a do trait, ou mova o método para um bloco `impl Type { }` comum."
+
+[E0053]
+say = "A assinatura deste método não bate com a do trait. Parâmetros, `&self` vs `&mut self` e o tipo de retorno precisam ser exatamente o que o trait declara."
+
+[E0404]
+say = "Você usou uma struct ou um enum onde se esperava um trait, como `impl Cog for Spring` ou `T: Cog`. Só traits vão depois de `impl ... for` e nos limites (bounds)."
+
+[E0405]
+say = "O compilador não encontra esse trait. Confira a grafia e traga-o para o escopo com `use`, por exemplo `use std::fmt::Display;` ou `use super::parts::Part;`."
+
+[E0117]
+say = "A regra do órfão: você só pode implementar um trait para um tipo se o seu crate define o trait OU o tipo. `impl Display for Vec<u32>` não é permitido. Embrulhe o tipo estrangeiro numa struct sua (um 'newtype') e implemente o trait para ela."
+
+[E0119]
+say = "Dois impls do mesmo trait para o mesmo tipo. O Rust precisa escolher exatamente uma implementação toda vez, então nunca permite sobreposição. Apague um, ou faça com que cubram tipos diferentes."
+
+[E0107]
+say = "Número errado de argumentos genéricos. Um `Crate<T>` precisa de exatamente um tipo, então escreva `Crate<Cog>`, não `Crate` nem `Crate<Cog, Spring>`. Lifetimes também contam: uma struct declarada com um lifetime recebe exatamente um, `WorkOrder<'a>`, não `WorkOrder<'a, 'b>`."
+
+
+[E0261]
+say = "Esse lifetime nunca foi declarado. Lifetimes são declarados como tipos genéricos, entre sinais de menor e maior: `fn longer<'a>(a: &'a str) -> &'a str`, `struct Order<'a>`, `impl<'a> Order<'a>`."
+
+[E0621]
+say = "O compilador precisa de um lifetime aqui para ligar uma entrada emprestada ao que você devolve ou guarda. Dê a esse parâmetro o mesmo lifetime nomeado do resultado, por exemplo `x: &'a str` quando você devolve `&'a str`."
+
+[E0716]
+say = "Um valor temporário é descartado no fim da sua instrução enquanto algo ainda o pega emprestado. Guarde-o primeiro numa variável `let`, para que ele viva tanto quanto o empréstimo."
+
+[E0515]
+say = "Você está devolvendo uma referência a uma variável local, que é descartada quando a função retorna. A referência ficaria pendurada. Devolva o próprio valor com dono (uma `String`, um `Vec`)."
+
+[E0603]
+say = "Esse item é privado do seu módulo. Tudo dentro de um `mod` é privado por padrão: coloque `pub` na frente (`pub fn`, `pub struct`, `pub trait`). Lembre de conferir também cada módulo do caminho."
+
+[E0616]
+say = "Esse campo é privado. Os campos continuam privados mesmo quando a struct é `pub`. Marque o campo como `pub` ou (geralmente melhor) adicione um método `pub fn` que dê acesso a ele."
+
+[E0624]
+say = "Esse método é privado. Um método num bloco `impl` precisa do seu próprio `pub fn` para ser chamado de fora do módulo."
+
+[E0451]
+say = "Você está montando uma struct de fora do módulo dela, mas um dos campos é privado. Marque o campo como `pub`, ou crie o valor por um construtor `pub fn new(...)`."
+
+[E0038]
+say = "Esse trait não pode ser usado como `dyn Trait` (ele não é 'dyn compatible'). Um objeto trait precisa que todo método funcione por uma vtable: métodos que devolvem `Self` ou têm parâmetros genéricos próprios não funcionam. Remova-os, ou adicione `where Self: Sized` a eles para que sejam ignorados em objetos trait."
+
+[E0782]
+say = "Um trait usado como tipo precisa de `dyn` na frente: escreva `Box<dyn Part>` ou `&dyn Part`. Ou, se um único tipo bastar, use genéricos: `fn f(p: &impl Part)`."
+
+[E0746]
+say = "Não dá para devolver um `dyn Trait` puro, porque o tamanho dele não é conhecido. Devolva `Box<dyn Trait>` para entregar qualquer tipo, ou `impl Trait` se a função sempre devolve o mesmo tipo concreto."
+
+[E0191]
+say = "Esse trait tem um tipo associado que precisa ser nomeado, como `Box<dyn Iterator<Item = u32>>`. Adicione o `Item = ...` (ou outros tipos associados) entre os sinais de menor e maior."

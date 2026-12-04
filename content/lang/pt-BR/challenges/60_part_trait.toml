@@ -1,0 +1,252 @@
+title = "Peças Intercambiáveis"
+
+intro = [
+  { say = "Visitas! Cuidado com as faíscas. Bem-vindos à Fundição Mecânica, onde nasceu cada engrenagem do arquipélago." },
+  { say = "Nossa regra era simples: qualquer peça, de qualquer bancada, serve em qualquer máquina. Desde a Estática, cada bancada estampa suas peças de um jeito. Nada encaixa!" },
+  { say = "Minha balança precisa que toda peça responda a duas perguntas: como você se chama e quanto você pesa?" },
+  { say = "Tipos diferentes, mesmas perguntas. Em Rust, um conjunto compartilhado de perguntas se chama *trait*." },
+]
+outro = [
+  { say = "Engrenagens, molas, lentes... até um pedaço de sucata! Agora todas respondem à balança do mesmo jeito." },
+  { say = "A Ivy, minha aprendiz, está no pátio dos caixotes, a oeste. Vou girar a ponte para você passar." },
+  { say = "Reparou? Ensinamos um truque novinho a um simples `u32`. Tente fazer isso com um tipo embutido na maioria das linguagens!" },
+]
+
+lesson = '''
+# Traits: comportamento compartilhado
+Um **trait** é um conjunto de métodos que um tipo promete ter. Se você conhece interfaces (Java, C#, Go), protocolos (Swift) ou classes base abstratas (Python, C++), já conhece a ideia:
+
+```rust
+trait Part {
+    fn name(&self) -> String;
+    fn weight(&self) -> u32;
+}
+```
+
+O trait só lista **assinaturas**. Depois, cada tipo as preenche com o seu próprio bloco `impl Trait for Type`:
+
+```rust
+struct Cog { teeth: u32 }
+
+impl Part for Cog {
+    fn name(&self) -> String {
+        format!("cog-{}", self.teeth)
+    }
+    fn weight(&self) -> u32 {
+        self.teeth * 2
+    }
+}
+```
+
+As assinaturas precisam bater exatamente com as do trait. Se você deixar um método de fora, o compilador recusa: "not all trait items implemented".
+
+# O que muda em Rust
+- **O impl vive separado do tipo.** Uma struct não declara "eu implemento Part" quando você a define. Qualquer um pode adicionar um bloco `impl Part for ...` depois, em outro lugar.
+- Isso significa que você pode implementar **o seu próprio trait para tipos que você não escreveu**, até `u32` ou `String`:
+
+```rust
+impl Part for u32 { ... }   // um número puro agora é uma Part
+let w = 40_u32.weight();
+```
+
+- Não existe herança entre structs. Traits são o jeito do Rust de compartilhar comportamento.
+
+# Usando um trait numa função
+`&impl Part` significa "uma referência para qualquer tipo que implemente `Part`":
+
+```rust
+fn shout(part: &impl Part) -> String {
+    part.name().to_uppercase()
+}
+```
+
+Na próxima bancada você vai ver o que isso realmente significa (genéricos!).
+'''
+
+task = '''
+O trait `Part` e a `Cog` estão prontos. Termine o resto:
+
+- `Spring`: nome `"spring-<coils>"`, peso `3` por espira mais `1` pelo gancho.
+- `Lens`: nome `"lens-<mm>mm"`, peso `mm / 2` (divisão inteira).
+- `u32` (um pedaço de sucata; o número é o peso em gramas): nome `"scrap"`, o peso é o próprio número.
+- `label(part)`: `"<nome> (<peso>g)"`, por exemplo `"cog-12 (24g)"`.
+
+(Os nomes das peças são códigos estampados, por isso ficam como estão.)
+'''
+
+examples = '''
+```
+Cog { teeth: 12 }.name()      // "cog-12"
+Cog { teeth: 12 }.weight()    // 24
+Spring { coils: 5 }.name()    // "spring-5"
+Spring { coils: 5 }.weight()  // 16 (5*3 + 1)
+Spring { coils: 0 }.weight()  // 1 (o gancho)
+Lens { mm: 9 }.name()         // "lens-9mm"
+Lens { mm: 9 }.weight()       // 4 (arredonda para baixo)
+40_u32.name()                 // "scrap"
+40_u32.weight()               // 40
+
+label(&Cog { teeth: 12 })    // "cog-12 (24g)"
+label(&Spring { coils: 2 })  // "spring-2 (7g)"
+label(&Lens { mm: 30 })      // "lens-30mm (15g)"
+label(&7_u32)                // "scrap (7g)"
+```
+'''
+
+starter = '''
+trait Part {
+    fn name(&self) -> String;
+    fn weight(&self) -> u32; // em gramas
+}
+
+struct Cog {
+    teeth: u32,
+}
+
+struct Spring {
+    coils: u32,
+}
+
+struct Lens {
+    mm: u32,
+}
+
+impl Part for Cog {
+    fn name(&self) -> String {
+        format!("cog-{}", self.teeth)
+    }
+    fn weight(&self) -> u32 {
+        self.teeth * 2
+    }
+}
+
+// Nome "spring-<coils>", peso 3 por espira + 1 pelo gancho.
+impl Part for Spring {
+}
+
+// TODO: impl Part for Lens. Nome "lens-<mm>mm", peso mm / 2.
+
+// TODO: impl Part for u32. Nome "scrap", peso = o próprio número.
+
+// "cog-12 (24g)"
+fn label(part: &impl Part) -> String {
+    todo!()
+}
+'''
+
+tests = '''
+    #[test]
+    fn cogs_still_work() {
+        let c = Cog { teeth: 12 };
+        assert_eq!(c.name(), "cog-12");
+        assert_eq!(c.weight(), 24);
+    }
+
+    #[test]
+    fn springs() {
+        let s = Spring { coils: 5 };
+        assert_eq!(s.name(), "spring-5");
+        assert_eq!(s.weight(), 16, "5 espiras * 3 + 1 pelo gancho");
+    }
+
+    #[test]
+    fn lenses() {
+        let l = Lens { mm: 9 };
+        assert_eq!(l.name(), "lens-9mm");
+        assert_eq!(l.weight(), 4, "9 / 2 arredonda para baixo, dá 4");
+    }
+
+    #[test]
+    fn scrap_is_a_part_too() {
+        let scrap: u32 = 40;
+        assert_eq!(scrap.name(), "scrap");
+        assert_eq!(scrap.weight(), 40);
+    }
+
+    #[test]
+    fn labels() {
+        assert_eq!(label(&Cog { teeth: 12 }), "cog-12 (24g)");
+        assert_eq!(label(&Spring { coils: 2 }), "spring-2 (7g)");
+        assert_eq!(label(&Lens { mm: 30 }), "lens-30mm (15g)");
+        assert_eq!(label(&7_u32), "scrap (7g)");
+    }
+
+    // Qualquer tipo que implemente Part pode ir para a balança.
+    fn on_the_scale<P: Part>(part: &P) -> u32 {
+        part.weight()
+    }
+
+    #[test]
+    fn everything_fits_the_scale() {
+        let total = on_the_scale(&Cog { teeth: 1 })
+            + on_the_scale(&Spring { coils: 1 })
+            + on_the_scale(&Lens { mm: 2 })
+            + on_the_scale(&3_u32);
+        assert_eq!(total, 2 + 4 + 1 + 3);
+    }
+'''
+
+hints = [
+  '''O compilador diz que faltam `name` e `weight` em `Spring`. Copie as duas assinaturas de método do trait para dentro de `impl Part for Spring { }` e dê corpo a elas, igual ao impl de `Cog`.''',
+  '''Os outros dois impls são parecidos: `impl Part for Lens { ... }` e `impl Part for u32 { ... }`. Dentro do impl de `u32`, `self` é um `&u32`, então o peso é `*self`.''',
+  '''`label` chama os métodos do trait: `format!("{} ({}g)", part.name(), part.weight())`.''',
+]
+
+solution = '''
+trait Part {
+    fn name(&self) -> String;
+    fn weight(&self) -> u32; // em gramas
+}
+
+struct Cog {
+    teeth: u32,
+}
+
+struct Spring {
+    coils: u32,
+}
+
+struct Lens {
+    mm: u32,
+}
+
+impl Part for Cog {
+    fn name(&self) -> String {
+        format!("cog-{}", self.teeth)
+    }
+    fn weight(&self) -> u32 {
+        self.teeth * 2
+    }
+}
+
+impl Part for Spring {
+    fn name(&self) -> String {
+        format!("spring-{}", self.coils)
+    }
+    fn weight(&self) -> u32 {
+        self.coils * 3 + 1
+    }
+}
+
+impl Part for Lens {
+    fn name(&self) -> String {
+        format!("lens-{}mm", self.mm)
+    }
+    fn weight(&self) -> u32 {
+        self.mm / 2
+    }
+}
+
+impl Part for u32 {
+    fn name(&self) -> String {
+        String::from("scrap")
+    }
+    fn weight(&self) -> u32 {
+        *self
+    }
+}
+
+fn label(part: &impl Part) -> String {
+    format!("{} ({}g)", part.name(), part.weight())
+}
+'''

@@ -1,0 +1,4 @@
+# Conselhos do Ferrous para erros comuns em código de rede (Capítulo 9).
+
+[E0505]
+say = "Você está movendo um valor enquanto algo ainda o pega emprestado. Muitas vezes é um `BufReader::new(&stream)` que continua em uso quando `stream` é movido para uma thread ou outra função. Termine de usar o empréstimo primeiro, ou dê a cada lado seu próprio handle com `stream.try_clone()?`."

@@ -1,0 +1,241 @@
+title = "A mensagem da Lanterna"
+
+intro = [
+  { say = "Poucos lembram, mas a Guilda não mapeava só ilhas. Mapeamos a *língua* da Rede de Lanternas: toda mensagem que uma baliza pode enviar." },
+  { say = "Uma baliza pode dar REPORT da ilha, do vento e da maré. Pode dar PING para saber se alguém está ouvindo, ACK numa mensagem pelo número, ou QUIT. Mais nada. Nunca." },
+  { say = "A Estática retalhou nossa carta-mestra dessa língua. Desenhe-a de novo, em Rust, e nossa baliza vai falar outra vez." },
+  { say = "Uma mensagem é exatamente uma de quatro coisas, e algumas carregam dados. Agora você sabe muito bem o que é isso!" },
+]
+outro = [
+  { say = "REPORT island=Cartographers wind=7 tide=LOW. Rá! Fazia um ano que eu não ouvia a baliza falar." },
+  { say = "Guarde bem esta carta, Vigia. Estes dois enums são o coração do Protocolo Lanterna. Vamos usá-los até chegar ao Farol." },
+]
+
+lesson = '''
+# Modelando com enums
+Em muitas linguagens, uma mensagem de protocolo seria uma string, um dicionário ou uma classe com um campo `type` e um monte de campos opcionais que só às vezes são preenchidos. Em Rust, você escreve **exatamente** o que pode existir:
+
+```rust
+enum Message {
+    Report {
+        island: String,
+        wind: u32,
+        tide: Tide,
+    },
+    Ping,
+    Ack(u32),
+    Quit,
+}
+```
+
+Um `Ping` não consegue carregar uma velocidade de vento por acidente, e um `Report` não consegue esquecer a ilha. Se compila, é uma mensagem bem formada. Os rustáceos chamam isso de **tornar estados inválidos irrepresentáveis**.
+
+# Quais derives?
+`Tide` não guarda dados no heap, então pode ser `Copy`: passá-lo adiante nunca o move. `Message` não pode ser `Copy`, porque `Report` é dono de uma `String`; ganha `Clone` no lugar.
+
+# `&'static str`
+Um literal de string como `"HIGH"` vem embutido no programa, então vive tanto quanto o programa. O tipo dele é `&'static str`. Retornar um é barato: nenhuma `String` é alocada.
+
+```rust
+fn word(self) -> &'static str {
+    match self {
+        Tide::High => "HIGH",
+        Tide::Low => "LOW",
+    }
+}
+```
+
+# `matches!`
+Quando você só precisa de um sim/não de um padrão, `matches!` é mais curto que um `match` completo:
+
+```rust
+// msg: &Message
+let quiet = matches!(msg, Message::Ping);
+let windy = matches!(
+    msg,
+    Message::Report { wind, .. } if *wind > 20
+);
+```
+
+# O formato de transmissão
+Cada mensagem viaja como uma linha de texto:
+
+```
+REPORT island=Tidewater wind=12 tide=HIGH
+PING
+ACK 42
+QUIT
+```
+'''
+
+task = '''
+Desenhe a carta do Protocolo Lanterna. `Tide` já vem pronto.
+
+- Defina o enum `Message` com exatamente estas variantes: `Report { island: String, wind: u32, tide: Tide }`, `Ping`, `Ack(u32)` e `Quit`. Derive `Debug`, `Clone` e `PartialEq`.
+- `Tide::word(self)`: `"HIGH"` ou `"LOW"`.
+- `Message::report(island, wind, tide)`: um construtor prático para um `Report`.
+- `to_line(&self)`: a mensagem no formato de transmissão acima, por exemplo `REPORT island=Tidewater wind=12 tide=HIGH`.
+- `needs_reply(&self)`: reports e pings esperam resposta; acks e quits, não.
+'''
+
+examples = '''
+```
+Tide::High.word()   // "HIGH"
+Tide::Low.word()    // "LOW"
+
+let r = Message::report("Tidewater", 12,
+                        Tide::High);
+// r == Message::Report {
+//   island: "Tidewater".to_string(),
+//   wind: 12, tide: Tide::High }
+r.clone() == r      // true
+
+r.to_line()
+// "REPORT island=Tidewater wind=12 tide=HIGH"
+Message::report("Reef", 0, Tide::Low)
+    .to_line()
+// "REPORT island=Reef wind=0 tide=LOW"
+Message::Ping.to_line()     // "PING"
+Message::Ack(42).to_line()  // "ACK 42"
+Message::Quit.to_line()     // "QUIT"
+
+r.needs_reply()                // true
+Message::Ping.needs_reply()    // true
+Message::Ack(7).needs_reply()  // false
+Message::Quit.needs_reply()    // false
+```
+'''
+
+starter = '''
+// O Protocolo Lanterna. Mantenha exatamente estes nomes: o Ferro-Velho,
+// a Torre de Sinais e o Farol vão todos construir em cima deles.
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Tide {
+    High,
+    Low,
+}
+
+// TODO: o enum Message.
+//   Report { island, wind, tide }, Ping, Ack(u32), Quit
+//   Derive Debug, Clone e PartialEq.
+
+impl Tide {
+    // "HIGH" ou "LOW"
+    fn word(self) -> &'static str {
+        todo!()
+    }
+}
+
+impl Message {
+    fn report(island: &str, wind: u32, tide: Tide) -> Message {
+        todo!()
+    }
+
+    // REPORT island=Tidewater wind=12 tide=HIGH / PING / ACK 42 / QUIT
+    fn to_line(&self) -> String {
+        todo!()
+    }
+
+    // Reports e pings esperam resposta.
+    fn needs_reply(&self) -> bool {
+        todo!()
+    }
+}
+'''
+
+tests = '''
+    #[test]
+    fn tide_words() {
+        assert_eq!(Tide::High.word(), "HIGH");
+        assert_eq!(Tide::Low.word(), "LOW");
+    }
+
+    #[test]
+    fn builds_a_report() {
+        let m = Message::report("Tidewater", 12, Tide::High);
+        assert_eq!(m, Message::Report { island: "Tidewater".to_string(), wind: 12, tide: Tide::High });
+    }
+
+    #[test]
+    fn messages_compare_and_clone() {
+        let m = Message::report("Wreck Shore", 3, Tide::Low);
+        let copy = m.clone();
+        assert_eq!(m, copy, "uma mensagem clonada é igual à original");
+        assert_ne!(Message::Ack(1), Message::Ack(2), "números diferentes, acks diferentes");
+        assert_ne!(Message::Ping, Message::Quit);
+    }
+
+    #[test]
+    fn report_lines() {
+        assert_eq!(Message::report("Tidewater", 12, Tide::High).to_line(), "REPORT island=Tidewater wind=12 tide=HIGH");
+        assert_eq!(Message::report("Cartographers", 0, Tide::Low).to_line(), "REPORT island=Cartographers wind=0 tide=LOW");
+    }
+
+    #[test]
+    fn short_lines() {
+        assert_eq!(Message::Ping.to_line(), "PING");
+        assert_eq!(Message::Ack(42).to_line(), "ACK 42");
+        assert_eq!(Message::Quit.to_line(), "QUIT");
+    }
+
+    #[test]
+    fn who_needs_a_reply() {
+        assert!(Message::report("Tidewater", 12, Tide::High).needs_reply(), "um report espera um ACK");
+        assert!(Message::Ping.needs_reply(), "um ping espera resposta");
+        assert!(!Message::Ack(7).needs_reply(), "ninguém responde a um ACK");
+        assert!(!Message::Quit.needs_reply(), "QUIT só vai embora");
+    }
+'''
+
+hints = [
+  '''Escreva o enum bem onde está o TODO, com `#[derive(Debug, Clone, PartialEq)]` na linha de cima. As variantes estão listadas na tarefa; `Report` tem campos nomeados, como uma struct.''',
+  '''`report` monta a variante: `Message::Report { island: island.to_string(), wind, tide }`. Em `to_line`, faça `match self` e desestruture: `Message::Report { island, wind, tide } => format!("REPORT island={island} wind={wind} tide={}", tide.word()),`.''',
+  '''Os outros braços: `Message::Ping => "PING".to_string(),` e `Message::Ack(n) => format!("ACK {n}"),`. `needs_reply` é uma linha: `matches!(self, Message::Report { .. } | Message::Ping)`.''',
+]
+
+solution = '''
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Tide {
+    High,
+    Low,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+enum Message {
+    Report { island: String, wind: u32, tide: Tide },
+    Ping,
+    Ack(u32),
+    Quit,
+}
+
+impl Tide {
+    fn word(self) -> &'static str {
+        match self {
+            Tide::High => "HIGH",
+            Tide::Low => "LOW",
+        }
+    }
+}
+
+impl Message {
+    fn report(island: &str, wind: u32, tide: Tide) -> Message {
+        Message::Report { island: island.to_string(), wind, tide }
+    }
+
+    fn to_line(&self) -> String {
+        match self {
+            Message::Report { island, wind, tide } => {
+                format!("REPORT island={island} wind={wind} tide={}", tide.word())
+            }
+            Message::Ping => "PING".to_string(),
+            Message::Ack(n) => format!("ACK {n}"),
+            Message::Quit => "QUIT".to_string(),
+        }
+    }
+
+    fn needs_reply(&self) -> bool {
+        matches!(self, Message::Report { .. } | Message::Ping)
+    }
+}
+'''

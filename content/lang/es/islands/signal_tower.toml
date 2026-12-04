@@ -1,0 +1,54 @@
+name = "Torre de Señales"
+chapter = "Capítulo 7: Parseo y protocolos"
+
+intro = [
+  { say = "*clanc* ¡Agárrate a mí! Este viento podría arrancar a un cangrejo del muelle de un soplido." },
+  { say = "La Torre de Señales. Todos los mensajes de las balizas pasaban por aquí, línea a línea, camino del resto del archipiélago." },
+  { say = "Y ahora escucha... nada más que chisporroteos. La Estática ha deshilachado cada línea que llega." },
+  { say = "¿¡Visitas!? ¡Aquí arriba, junto a la torre! ¡Cuidado con las ráfagas, y cuidado con el cangrejo!" },
+]
+
+complete = [
+  { say = "¡La baliza de la Torre de Señales está encendida! Y mira el relé: llegan líneas de todas las islas." },
+  { say = "`REPORT island=Hive`... espera. Las líneas de la Colmena están todas revueltas. Miles a la vez, como si las obreras se gritaran unas a otras." },
+  { say = "Algo va mal por allí. Coge tu barca y ve a la Colmena, Vigía. Y llévate tu parser. Te hará falta." },
+  { say = "La Colmena... donde las obreras autómatas hacían funcionar toda la red en paralelo. Si la Estática se ha metido en ellas, la tenemos cerca." },
+]
+
+[[npc]]
+name = "Cartel"
+idle = [
+  { say = "TORRE DE SEÑALES -- Relé de la Red de Linternas. Un mensaje por línea. Sujeten el sombrero, por favor." },
+]
+
+[[npc]]
+name = "Operadora Wren"
+idle = [
+  { say = "Un buen parser es como una buena operadora: paciente con las líneas desordenadas y muy clara cuando algo va mal." },
+]
+done = [
+  { say = "El relé zumba como antes. Podría pasarme el día escuchándolo. De hecho, me lo paso." },
+  { say = "Pero las líneas de la Colmena siguen revueltas. Sea lo que sea lo que hay allí, hace mucho ruido." },
+]
+
+[[npc]]
+name = "Bitácora del Vigía Odo"
+idle = [
+  { say = "'Día 1: Viento. Día 2: Viento. Día 3: Viento, y una gaviota me ha robado el lápiz.'" },
+]
+done = [
+  { say = "'Si estás leyendo esto, la torre está en buenas manos. Me he ido al Faro con los demás. Da de comer a las gaviotas. -- Odo'" },
+  { say = "Se ha ido al Faro... ¿con los demás? Así que los Vigías no desaparecieron sin más. Se fueron a algún sitio." },
+]
+
+[[npc]]
+name = "Mensajero Pip"
+idle = [
+  { say = "He contado todas las antenas de esta roca. Catorce. No, quince. Esa es un árbol." },
+]
+done = [
+  { say = "Los mensajes por torre son más rápidos. Los mensajes por Pip son más divertidos. ¡Los dos valen!" },
+]
+
+[[npc]]
+name = "Barca de Marrow"

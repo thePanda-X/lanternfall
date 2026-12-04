@@ -1,0 +1,74 @@
+name = "Porto da Aurora"
+chapter = "Epílogo: Além do Farol"
+
+intro = [
+  { say = "Porto da Aurora. Não aparece em nenhuma das cartas antigas. A Vigia Ilse diz que os Vigias o construíram em segredo, para quem viesse depois." },
+  { say = "E olhe, Vigia! *clac clac* Agora eu consigo acenar. ...Mas continuo deixando você digitar. Velhos hábitos." },
+  { say = "Ahoy! O mar está calmo, para variar. Não se acostume. Desça até o píer leste, tenho um trabalho para você." },
+]
+
+complete = [
+  { say = "A baliza do Porto da Aurora está acesa. Cada luz do arquipélago voltou a conversar. Escute... nada de Estática. Só o mar." },
+  { say = "Os aprendizes vão aprender com o que você construiu: o protocolo, o servidor, a tripulação. É assim que os Vigias sempre fizeram." },
+  { say = "Posso ser seu aprendiz? Ou do Ferrous? Ou... dos dois? Eu já tenho um caderno!" },
+  { say = "Vigia, você foi as minhas mãos quando eu não tinha nenhuma. Agora tenho as minhas, e ainda prefiro que a gente programe junto." },
+  { say = "O compilador sempre vai ser rigoroso. Mas agora você sabe que ele esteve do seu lado o tempo todo." },
+  { say = "O mar é largo e as cartas acabam. Isso nunca parou uma boa tripulação. Zarpe quando quiser, Vigia." },
+  { say = "Fim... por enquanto." },
+]
+
+[[npc]]
+name = "Placa"
+idle = [
+  { say = "PORTO DA AURORA. Onde novos Vigias começam. Norte: a vila. Nordeste: o morro da baliza. -- Os Vigias" },
+]
+
+[[npc]]
+name = "Capitão Brine"
+idle = [
+  { say = "Uma boa tripulação é uma tripulação fixa. Contrate uma vez, mantenha ocupada, mande todo mundo pra casa junto." },
+]
+done = [
+  { say = "Todo caixote descarregado e todo estivador em casa para o jantar. Baixei a passarela ao norte. O Tam está na vila, rabiscando." },
+]
+
+[[npc]]
+name = "Aprendiz Wick"
+idle = [
+  { say = "Estou aprendendo a aparar pavios de lanterna. E a ler erros do compilador. Os erros são mais compridos." },
+  { say = "Leia de cima para baixo. O primeiro erro costuma ser o de verdade; o resto são ecos dele." },
+]
+
+[[npc]]
+name = "Aprendiz Tam"
+idle = [
+  { say = "A Guilda me deixou vir! A Orla diz que estou aqui para 'aprender com os aprendizes'. Acho que ela quis dizer ENSINAR." },
+]
+done = [
+  { say = "O quadro responde tudo agora! Abri a ponte para o morro da baliza. A Vigia Ilse está esperando lá em cima." },
+]
+
+[[npc]]
+name = "Aprendiz Ember"
+idle = [
+  { say = "É verdade que você discutiu com o Guardião dos Empréstimos e GANHOU?" },
+  { say = "Ninguém ganha do Guardião. A gente só para de perder. Com o tempo, dá na mesma." },
+]
+
+[[npc]]
+name = "Aprendiz Flint"
+idle = [
+  { say = "Eu era pescador antes de ser Vigia. No fim, uma boa rede e um bom programa são basicamente nós que você amarra de propósito." },
+]
+
+[[npc]]
+name = "Vigia Ilse"
+idle = [
+  { say = "Passei anos no Farol mantendo uma brasa acesa. É estranho estar no sol de novo." },
+]
+done = [
+  { say = "Sempre há outro horizonte, Vigia. Vá encontrar o seu. As balizas vão deixar a luz acesa." },
+]
+
+[[npc]]
+name = "Barco do Marrow"

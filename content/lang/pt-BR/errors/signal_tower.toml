@@ -1,0 +1,10 @@
+# Conselhos do Ferrous para os erros que o código de parsing torna prováveis (Capítulo 7: Torre de Sinais).
+
+[E0284]
+say = "O compilador não sabe que tipo você quer. `.parse()` pode produzir *qualquer* tipo que implemente `FromStr`, então ele precisa de uma pista: anote a variável (`let n: u32 = s.parse()?;`) ou use o turbofish (`s.parse::<u32>()`)."
+
+[E0282]
+say = "Faltam anotações de tipo: o compilador não consegue deduzir um tipo pelo jeito como o valor é usado. Anote a variável (`let words: Vec<&str> = ...`) ou a chamada do método com um turbofish, como `.parse::<u32>()` ou `.collect::<Vec<_>>()`."
+
+[E0432]
+say = "Esse caminho do `use` não existe. Confira a grafia e as maiúsculas (`std::str::FromStr`, `std::collections::HashMap`), e se cada passo do caminho é mesmo um módulo."

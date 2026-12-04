@@ -1,0 +1,47 @@
+name = "Costa del Naufragio"
+chapter = "Capítulo 0: Lo básico"
+
+intro = [
+  { say = "*clanc* ...*¡clanc-clanc!* ¡Una persona! ¡Una persona de carne y hueso en la Costa del Naufragio!" },
+  { say = "Perdona. Soy Ferrous, ayudante de los Vigías de la Red de Linternas. Bueno... antiguo ayudante." },
+  { say = "Cuando llegó la Estática, todas las balizas del archipiélago se apagaron. Las islas ya no se oyen entre sí, y los Vigías desaparecieron." },
+  { say = "Las balizas funcionan con una vieja lengua de máquinas llamada Rust. Aún sé leerla, pero se me oxidaron las pinzas. No puedo escribir ni una línea." },
+  { say = "¡Pero tú tienes manos! Juntos podríamos volver a encender las balizas, isla a isla." },
+  { say = "Empecemos por algo pequeño. Mi caja de voz está rota. Habla conmigo (acércate y pulsa E) y la arreglamos." },
+]
+
+complete = [
+  { say = "¡Mira! ¡La baliza de la Costa del Naufragio vuelve a arder!" },
+  { say = "Esa luz se ve desde Pleamar. Si queda alguien allí, sabrá que va alguien en camino." },
+  { say = "La barca de Marrow está amarrada al final del muelle este. ¡Vamos!" },
+]
+
+[[npc]]
+name = "Cartel"
+idle = [
+  { say = "FERROUS Y LOS VIGÍAS -- Reparación de Linternas. Fundado en 1847. (El resto se lo ha comido el óxido.)" },
+]
+
+[[npc]]
+name = "Engranajes"
+idle = [
+  { say = "*grrrk*" },
+  { say = "Estos engranajes mueven el puente levadizo hacia el lado este. Están atascados del todo." },
+]
+done = [
+  { say = "*brrrrrr*" },
+  { say = "Ronronean como un gatito. Un gatito de hierro que pesa muchísimo." },
+]
+
+[[npc]]
+name = "Viejo Marrow"
+idle = [
+  { say = "La cuerda no se mide sola, ¿sabes?" },
+]
+done = [
+  { say = "Buen trabajo con esa máquina de cuerdas. Los Vigías estarían orgullosos." },
+  { say = "La barca está al final del muelle cuando quieras. Devuélvemela de una pieza." },
+]
+
+[[npc]]
+name = "Barca de Marrow"

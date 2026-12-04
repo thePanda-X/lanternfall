@@ -1,0 +1,129 @@
+title = "Trocear la dirección"
+
+intro = [
+  { say = "En el archipiélago, las direcciones son así: `Pleamar:Muelle 3`. La isla, dos puntos y luego el amarre." },
+  { say = "Mi clasificador copia cada parte en cadenas nuevas. ¡Miles de copias! El archivo está a rebosar." },
+  { say = "No necesitamos copias. Un slice puede apuntar directamente dentro del texto original." },
+]
+outro = [
+  { say = "Ni una sola copia. Solo punteros al original. ¡Qué elegante!" },
+  { say = "El puente del tribunal ya está bajando. El Guardián te recibirá. Mucha suerte, Vigía." },
+]
+
+lesson = '''
+# Slices de cadena
+Un `&str` puede apuntar a **una parte** de otra cadena, sin copiar nada:
+
+```rust
+let s = String::from("Pleamar:Muelle 3");
+let island: &str = &s[0..7];    // "Pleamar"
+let rest: &str = &s[8..];       // "Muelle 3"
+```
+
+Atajos de rango: `[..i]` es "desde el principio hasta i", `[i..]` es "desde i hasta el final" y `[..]` es todo.
+
+Los índices son posiciones en **bytes**. Cortar por la mitad de un carácter de varios bytes (como una `á` con tilde) provoca un pánico. El texto ASCII siempre es seguro.
+
+# Buscar cosas: `Option`
+`s.find(':')` devuelve un `Option<usize>`: o bien `Some(índice)`, o bien `None` si no lo encuentra. Más adelante estudiaremos `Option` a fondo. De momento, dos formas de desempaquetarlo:
+
+```rust
+match s.find(':') {
+    Some(i) => println!("dos puntos en {i}"),
+    None => println!("no hay dos puntos"),
+}
+
+if let Some(i) = s.find(':') {
+    // solo se ejecuta si hay dos puntos
+}
+```
+
+# Devolver un préstamo
+`fn island_name(address: &str) -> &str` devuelve un slice de su entrada. El compilador sabe que el resultado toma prestado de `address`, así que el resultado no puede vivir más que él. Esto se llama **elisión de tiempos de vida (lifetime elision)**: con una referencia de entrada y una de salida, Rust las conecta automáticamente.
+'''
+
+task = '''
+- `island_name(address)`: la parte anterior a los `:`. Si no hay dos puntos, la dirección entera.
+- `berth(address)`: la parte posterior a los `:`. Si no hay dos puntos, una cadena vacía `""`.
+
+Devuelve slices de la entrada: no crees `String`s nuevos.
+'''
+
+examples = '''
+```
+island_name("Pleamar:Muelle 3")
+                        // "Pleamar"
+berth("Pleamar:Muelle 3")
+                        // "Muelle 3"
+
+island_name("Costa del Naufragio")
+                        // "Costa del Naufragio"
+berth("Costa del Naufragio")
+                        // "" (sin dos puntos)
+
+island_name("Gaviota:") // "Gaviota"
+berth("Gaviota:")       // "" (nada detrás)
+island_name("a:b:c")    // "a" (los primeros dos puntos)
+berth("a:b:c")          // "b:c"
+```
+'''
+
+starter = '''
+// "Pleamar:Muelle 3" -> "Pleamar"
+fn island_name(address: &str) -> &str {
+    todo!()
+}
+
+// "Pleamar:Muelle 3" -> "Muelle 3"
+fn berth(address: &str) -> &str {
+    todo!()
+}
+'''
+
+tests = '''
+    #[test]
+    fn island_part() {
+        assert_eq!(island_name("Pleamar:Muelle 3"), "Pleamar");
+    }
+
+    #[test]
+    fn berth_part() {
+        assert_eq!(berth("Pleamar:Muelle 3"), "Muelle 3");
+    }
+
+    #[test]
+    fn address_without_a_berth() {
+        assert_eq!(island_name("Costa del Naufragio"), "Costa del Naufragio");
+        assert_eq!(berth("Costa del Naufragio"), "");
+    }
+
+    #[test]
+    fn result_points_into_the_original() {
+        let address = String::from("Isla del Guardián:Embarcadero 1");
+        let name = island_name(&address);
+        assert_eq!(name.as_ptr(), address.as_ptr(), "island_name debe devolver un slice de la entrada, no una copia");
+    }
+'''
+
+hints = [
+  '''Empieza con `match address.find(':') { Some(i) => ..., None => ... }`.''',
+  '''Antes de los dos puntos: `&address[..i]`. Después: `&address[i + 1..]` (sáltate los propios dos puntos).''',
+  '''Sin dos puntos, `island_name` devuelve el propio `address`, y `berth` devuelve `""`.''',
+]
+
+solution = '''
+fn island_name(address: &str) -> &str {
+    match address.find(':') {
+        Some(i) => &address[..i],
+        None => address,
+    }
+}
+
+fn berth(address: &str) -> &str {
+    if let Some(i) = address.find(':') {
+        &address[i + 1..]
+    } else {
+        ""
+    }
+}
+'''

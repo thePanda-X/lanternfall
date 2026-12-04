@@ -1,0 +1,186 @@
+title = "Os caixotes vazios"
+
+intro = [
+  { say = "Boas-vindas ao Ferro-Velho. Tudo aqui chegou na praia quebrado, pela metade, ou nem chegou." },
+  { say = "Pegue esses caixotes. Uns têm corda, outros têm pregos... e alguns não têm nada. Nada além de maresia." },
+  { say = "Meu velho programa de triagem achava que todo caixote estava cheio. No primeiro vazio, PÁ. A máquina tombou. Nunca mais levantou." },
+  { say = "Na maioria das linguagens, um caixote vazio seria `null`, e você descobriria do pior jeito. O Rust tem uma ideia melhor: `Option`." },
+]
+outro = [
+  { say = "Etiquetados, pesados, e nem uma pane. Até os vazios ganham etiqueta agora. Respeito ao caixote vazio!" },
+  { say = "O Contador Pell cuida do galpão dos medidores no monte oeste. Estendi a passarela para você. Cuidado com as tábuas soltas." },
+]
+
+lesson = '''
+# Não existe null em Rust
+Java tem `null`, Python tem `None`, JavaScript tem dois deles. Qualquer variável pode ser "nada" em segredo, e você descobre em tempo de execução, com uma pane. Tony Hoare, que inventou o null, chamou isso de seu "erro de um bilhão de dólares".
+
+O Rust não tem null. Um valor que **pode faltar** tem outro tipo:
+
+```rust
+enum Option<T> {
+    Some(T),   // há um valor
+    None,      // não há
+}
+```
+
+Um `Option<&str>` **não** é um `&str`. Você não pode chamar métodos de string nele até ter lidado com o caso `None`. O compilador simplesmente não deixa você esquecer.
+
+# Abrindo um Option
+```rust
+let contents: Option<&str> = Some("corda");
+
+match contents {
+    Some(item) => println!("achei {item}"),
+    None => println!("vazio"),
+}
+
+if let Some(item) = contents {
+    println!("achei {item}"); // só Some
+}
+```
+
+O `match` precisa cobrir **os dois** casos. O `if let` é o atalho quando só um deles interessa.
+
+# Métodos úteis
+```rust
+let w: Option<u32> = None;
+w.unwrap_or(0)       // o valor, ou um padrão: 0
+w.is_some()          // false
+w.is_none()          // true
+w.map(|kg| kg + 5)   // None continua None
+Some(7).map(|kg| kg + 5)   // Some(12)
+```
+
+`|kg| kg + 5` é uma **closure**: uma pequena função em linha (como uma lambda ou uma arrow function). O `map` só a executa quando há um valor, e mantém um `None` como `None`. Vamos conhecer as closures direito no Arquivo.
+
+Você também vai ver `.unwrap()`: ele tira o valor, ou entra em **pânico** com `None`. É a mesma pane que o null te dá, só que escrita onde dá para ver. Evite em código de verdade.
+'''
+
+task = '''
+Termine o separador de caixotes do Rusk:
+
+- `crate_label(contents)`: `Some("corda")` dá `"caixote de corda"`, `None` dá `"caixote vazio"`.
+- `weight_or_zero(weight)`: o peso, ou `0` para um caixote que não foi pesado.
+- `with_crate(weight)`: todo caixote pesa 5 kg sozinho, então some 5 a um peso conhecido. Um peso desconhecido continua desconhecido (`None`).
+- `first_full(crates)`: o índice do primeiro caixote que tem alguma coisa dentro, ou `None` se estão todos vazios.
+'''
+
+examples = '''
+```
+crate_label(Some("corda")) // "caixote de corda"
+crate_label(Some("pregos de latão"))
+               // "caixote de pregos de latão"
+crate_label(None)          // "caixote vazio"
+
+weight_or_zero(Some(12))   // 12
+weight_or_zero(None)       // 0
+
+with_crate(Some(12))       // Some(17)
+with_crate(Some(0))        // Some(5)
+with_crate(None)           // None (não 5!)
+
+first_full([None, None,
+            Some("piche"), Some("corda")])
+                           // Some(2)
+first_full([Some("vela"), None, None, None])
+                           // Some(0)
+first_full([None, None, None, None])
+                           // None (vazios)
+```
+'''
+
+starter = '''
+// Some("corda") -> "caixote de corda", None -> "caixote vazio"
+fn crate_label(contents: Option<&str>) -> String {
+    todo!()
+}
+
+// O peso, ou 0 quando o caixote nunca foi pesado.
+fn weight_or_zero(weight: Option<u32>) -> u32 {
+    todo!()
+}
+
+// Some os 5 kg do próprio caixote. Desconhecido continua desconhecido.
+fn with_crate(weight: Option<u32>) -> Option<u32> {
+    todo!()
+}
+
+// Índice do primeiro caixote com alguma coisa dentro.
+fn first_full(crates: [Option<&str>; 4]) -> Option<usize> {
+    todo!()
+}
+'''
+
+tests = '''
+    #[test]
+    fn labels_a_full_crate() {
+        assert_eq!(crate_label(Some("corda")), "caixote de corda");
+        assert_eq!(crate_label(Some("pregos de latão")), "caixote de pregos de latão");
+    }
+
+    #[test]
+    fn labels_an_empty_crate() {
+        assert_eq!(crate_label(None), "caixote vazio");
+    }
+
+    #[test]
+    fn weighs_with_a_fallback() {
+        assert_eq!(weight_or_zero(Some(12)), 12);
+        assert_eq!(weight_or_zero(None), 0);
+    }
+
+    #[test]
+    fn adds_the_crate_weight() {
+        assert_eq!(with_crate(Some(12)), Some(17));
+        assert_eq!(with_crate(Some(0)), Some(5));
+    }
+
+    #[test]
+    fn unknown_weight_stays_unknown() {
+        assert_eq!(with_crate(None), None, "um caixote não pesado deve continuar None, não virar 5");
+    }
+
+    #[test]
+    fn finds_the_first_full_crate() {
+        assert_eq!(first_full([None, None, Some("piche"), Some("corda")]), Some(2));
+        assert_eq!(first_full([Some("vela"), None, None, None]), Some(0));
+    }
+
+    #[test]
+    fn all_crates_empty() {
+        assert_eq!(first_full([None, None, None, None]), None);
+    }
+'''
+
+hints = [
+  '''`crate_label` é um `match contents { Some(item) => ..., None => ... }`. Monte o texto com `format!("caixote de {item}")`, e transforme `"caixote vazio"` numa `String` com `.to_string()`.''',
+  '''`weight_or_zero` é uma chamada só: `weight.unwrap_or(0)`. E `with_crate` é `weight.map(|kg| kg + 5)`.''',
+  '''Para `first_full`, percorra com `for (i, c) in crates.iter().enumerate()` e `if c.is_some() { return Some(i); }`. Depois do laço, retorne `None`.''',
+]
+
+solution = '''
+fn crate_label(contents: Option<&str>) -> String {
+    match contents {
+        Some(item) => format!("caixote de {item}"),
+        None => "caixote vazio".to_string(),
+    }
+}
+
+fn weight_or_zero(weight: Option<u32>) -> u32 {
+    weight.unwrap_or(0)
+}
+
+fn with_crate(weight: Option<u32>) -> Option<u32> {
+    weight.map(|kg| kg + 5)
+}
+
+fn first_full(crates: [Option<&str>; 4]) -> Option<usize> {
+    for (i, c) in crates.iter().enumerate() {
+        if c.is_some() {
+            return Some(i);
+        }
+    }
+    None
+}
+'''

@@ -1,0 +1,133 @@
+title = "Remendando as Redes"
+
+intro = [
+  { say = "Cada rede minha leva exatamente seis peixes. Nem mais, nem menos. A máquina de triagem pesa todos..." },
+  { say = "...ou pesava. Agora só cospe besteira. Preciso do peixe mais pesado, e da pesca dividida entre os que ficam e os que voltam pro mar." },
+  { say = "Uma quantidade fixa de itens? Trabalho para arrays. E retornar dois valores de uma vez? Tuplas!" },
+]
+outro = [
+  { say = "Olha só. Separados, pesados, e os pequenos de volta no mar, que é o lugar deles." },
+  { say = "Vou baixar a passarela para o lado norte. O Capitão Brine está preso lá faz semanas." },
+]
+
+lesson = '''
+# Arrays: tamanho fixo, conhecido em tempo de compilação
+```rust
+let catch: [u32; 6] = [3, 9, 4, 9, 1, 2];
+let empty = [0; 6];          // seis zeros
+let first = catch[0];        // indexação
+let n = catch.len();         // 6
+```
+
+O tamanho faz parte do tipo: `[u32; 6]` e `[u32; 5]` são tipos diferentes. A indexação verifica os limites, então `catch[10]` entra em pânico em vez de ler memória aleatória. (Para listas que crescem existe o `Vec`, que vamos conhecer no Arquivo.)
+
+# Iterando
+```rust
+for w in catch { }            // cada valor
+for (i, w) in catch.iter().enumerate() { }
+```
+
+`.iter()` produz **referências** (`&u32`). Use `*w` para pegar o valor, ou desestruture no padrão: `for (i, &w) in ...`.
+
+# Tuplas: agrupe valores de tipos diferentes
+```rust
+let pair: (usize, u32) = (1, 9);
+let (index, weight) = pair;   // desestruturação
+let w = pair.1;               // acesso ao campo pela posição
+```
+
+Tuplas são o jeito fácil de retornar vários valores de uma função.
+'''
+
+task = '''
+- `heaviest(catch)`: retorne `(índice, peso)` do peixe mais pesado. Se vários empatarem, o primeiro vence.
+- `split_catch(catch)`: peixes com menos de 10 kg voltam para o mar. Retorne `(total_mantido, total_devolvido)`.
+'''
+
+examples = '''
+```
+heaviest([3, 9, 4, 9, 1, 2])
+  // (1, 9)  (empate: o primeiro 9 vence)
+heaviest([1, 2, 3, 4, 5, 60])
+  // (5, 60)
+heaviest([0, 0, 0, 0, 0, 0])
+  // (0, 0)  (todos iguais: índice 0)
+
+split_catch([12, 3, 10, 9, 20, 1])
+  // (42, 13)  (10 kg fica)
+split_catch([1, 1, 1, 1, 1, 1])
+  // (0, 6)  (todos devolvidos)
+split_catch([10, 10, 10, 10, 10, 10])
+  // (60, 0)  (todos ficam)
+```
+'''
+
+starter = '''
+// Retorne (índice, peso) do peixe mais pesado. Empates: o primeiro vence.
+fn heaviest(catch: [u32; 6]) -> (usize, u32) {
+    todo!()
+}
+
+// Peixes com menos de 10 kg voltam para o mar. Retorne (total_mantido, total_devolvido).
+fn split_catch(catch: [u32; 6]) -> (u32, u32) {
+    todo!()
+}
+'''
+
+tests = '''
+    #[test]
+    fn finds_the_heaviest() {
+        assert_eq!(heaviest([3, 9, 4, 9, 1, 2]), (1, 9), "o primeiro peixe de 9 kg vence o empate");
+    }
+
+    #[test]
+    fn heaviest_at_the_end() {
+        assert_eq!(heaviest([1, 2, 3, 4, 5, 60]), (5, 60));
+    }
+
+    #[test]
+    fn empty_net() {
+        assert_eq!(heaviest([0; 6]), (0, 0));
+    }
+
+    #[test]
+    fn splits_the_catch() {
+        assert_eq!(split_catch([12, 3, 10, 9, 20, 1]), (42, 13));
+    }
+
+    #[test]
+    fn all_throwbacks() {
+        assert_eq!(split_catch([1, 1, 1, 1, 1, 1]), (0, 6));
+    }
+'''
+
+hints = [
+  '''Para `heaviest`, comece com `let mut best = (0, catch[0]);` e depois faça o laço com `for (i, &w) in catch.iter().enumerate()`.''',
+  '''Só substitua `best` quando `w > best.1`. Usar `>` em vez de `>=` mantém o primeiro peixe nos empates.''',
+  '''Para `split_catch`: dois totais com `let mut`, um laço com um `if` e, no fim, retorne `(keep, back)`.''',
+]
+
+solution = '''
+fn heaviest(catch: [u32; 6]) -> (usize, u32) {
+    let mut best = (0, catch[0]);
+    for (i, &w) in catch.iter().enumerate() {
+        if w > best.1 {
+            best = (i, w);
+        }
+    }
+    best
+}
+
+fn split_catch(catch: [u32; 6]) -> (u32, u32) {
+    let mut keep = 0;
+    let mut back = 0;
+    for w in catch {
+        if w >= 10 {
+            keep += w;
+        } else {
+            back += w;
+        }
+    }
+    (keep, back)
+}
+'''

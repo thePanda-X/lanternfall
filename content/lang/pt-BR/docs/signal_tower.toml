@@ -1,0 +1,32 @@
+# Documentação flutuante do Capítulo 7: Torre de Sinais (parsing e protocolos).
+
+["FromStr"]
+doc = "O trait por trás de `str::parse`. Implemente-o para tornar seu próprio tipo \"parseável\": `impl FromStr for Tide { type Err = ParseError; fn from_str(s: &str) -> Result<Tide, ParseError> { ... } }`. Aí `\"HIGH\".parse::<Tide>()` funciona. Traga-o para o escopo com `use std::str::FromStr;`."
+["from_str"]
+doc = "O único método de `FromStr`: `fn from_str(s: &str) -> Result<Self, Self::Err>`. Você quase nunca o chama diretamente: `s.parse::<T>()` chama `T::from_str(s)` por você."
+["split_once"]
+doc = "Divide um `&str` na **primeira** ocorrência: `\"wind=12\".split_once('=')` é `Some((\"wind\", \"12\"))`, e `None` quando não há ocorrência. As duas metades são slices do original, então nada é copiado."
+["rsplit_once"]
+doc = "Como `split_once`, mas divide na **última** ocorrência: `\"a.b.c\".rsplit_once('.')` é `Some((\"a.b\", \"c\"))`."
+["splitn"]
+doc = "Divide em **no máximo** n pedaços; o último pedaço fica com o resto: `\"ACK 4 2\".splitn(2, ' ')` produz `\"ACK\"` e depois `\"4 2\"`. Retorna um iterador de slices `&str`."
+["strip_prefix"]
+doc = "Remove um prefixo, se ele estiver lá: `\"ACK 42\".strip_prefix(\"ACK \")` é `Some(\"42\")`; `None` se o texto não começar com ele. Útil em `if let`."
+["strip_suffix"]
+doc = "Remove um sufixo, se ele estiver lá: `\"12kn\".strip_suffix(\"kn\")` é `Some(\"12\")`; `None` caso contrário."
+["trim_start"]
+doc = "Retorna o slice sem os espaços do começo: `\"  PING \".trim_start()` é `\"PING \"`. Nenhuma cópia é feita."
+["trim_end"]
+doc = "Retorna o slice sem os espaços do fim, incluindo um `\\r` perdido: `\"PING\\r\".trim_end()` é `\"PING\"`. Nenhuma cópia é feita."
+["is_whitespace"]
+doc = "`c.is_whitespace()` é `true` para espaços, tabulações, quebras de linha e outros caracteres de espaço do Unicode."
+["ok"]
+doc = "`Result::ok` transforma `Ok(v)` em `Some(v)` e `Err(_)` em `None`, jogando o erro fora: `\"42\".parse::<u32>().ok()` é `Some(42)`."
+["cfg"]
+doc = "Compilação condicional: `#[cfg(test)]` só compila o item quando os testes são construídos, então o código de teste nunca vai parar no programa de verdade. Outras condições incluem `#[cfg(windows)]` e `#[cfg(debug_assertions)]`."
+["test"]
+doc = "`#[test]` marca uma função como teste unitário. Ela passa se retornar normalmente e falha se entrar em pânico (por exemplo, num `assert_eq!` que falhou). Num projeto Cargo, `cargo test` roda todos."
+["assert_ne!"]
+doc = "Entra em pânico se os dois valores forem **iguais**, mostrando ambos: `assert_ne!(parse(\"ACK x\"), Ok(Message::Ack(0)));`. O contrário de `assert_eq!`."
+["pad"]
+doc = "`f.pad(\"LOW\")` escreve uma string dentro de um impl de `Display` **e** respeita as opções de largura e alinhamento, então `format!(\"{:>5}\", tide)` dá `\"  LOW\"`. Um `write!` simples as ignora."

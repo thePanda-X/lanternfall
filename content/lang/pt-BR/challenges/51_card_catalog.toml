@@ -1,0 +1,241 @@
+title = "O Fichário"
+
+intro = [
+  { say = "Então você é o Vigia. O Lio diz que você é rápido. O Lio também diz que a lua é uma lâmpada, então eu reservo meu julgamento." },
+  { say = "Cada título deste Arquivo tinha uma ficha: em que estante ele mora. A Estática comeu as fichas. Todas as quarenta mil." },
+  { say = "Refaça o fichário. E, já que está com a mão na massa, uma contagem de quais títulos são emprestados. Alguém vive levando 'Saber dos Nós' e eu pretendo descobrir quem." },
+  { say = "Procurar coisas pelo nome: um dict, um Map, um objeto usado como hash. O Rust chama isso de `HashMap`. Está na biblioteca padrão -- mas não no prelude, então o compilador não o conhece até você dar `use` nele." },
+]
+outro = [
+  { say = "Título, estante. Título, estante. E 'Saber dos Nós', emprestado nove vezes. Pelo mesmo pajem, desconfio." },
+  { say = "(de algum lugar atrás de uma estante) ...nós são INTERESSANTES." },
+  { say = "Hunf. Trabalho satisfatório, Vigia. O Lio tem outro problema para você, lá perto do fosso. As lâmpadas, creio eu." },
+]
+
+lesson = '''
+# `HashMap<K, V>`
+```rust
+use std::collections::HashMap;
+
+let mut shelves = HashMap::new();
+shelves.insert("Marés".to_string(), 4);
+shelves.insert("Estrelas".to_string(), 9);
+// A mesma chave de novo: substitui o 4.
+shelves.insert("Marés".to_string(), 5);
+println!("{}", shelves.len());   // 2
+```
+
+- `HashMap` **não está no prelude**: você precisa da linha `use`.
+- `insert` substitui qualquer valor antigo daquela chave.
+- **O mapa é dono das suas chaves e valores.** Inserir uma `String` a move para dentro do mapa. Por isso as chaves costumam ser `String`, e não `&str`: uma chave `&str` pegaria emprestado de algo que teria que viver mais que o mapa inteiro.
+- A ordem de iteração **não é especificada** e pode mudar de uma execução para outra. Nunca conte com ela.
+
+# Buscas devolvem `Option`
+```rust
+let s = shelves.get("Marés");   // Some(&5)
+let n = shelves.get("Nada").copied(); // None
+shelves.contains_key("Estrelas")   // true
+```
+
+As chaves são `String`, mas você pode buscá-las com um `&str` simples. `get` devolve uma referência **para dentro** do mapa, então `.copied()` de novo a transforma num `u32` com dono. (`shelves["Nada"]` também funciona, mas entra em pânico se a chave não existir.)
+
+# A API entry: contando
+Em outras linguagens você escreveria `counts[k] = counts.get(k, 0) + 1`. Em Rust:
+
+```rust
+let mut counts = HashMap::new();
+for word in ["neblina", "vento", "neblina"] {
+    let key = word.to_string();
+    *counts.entry(key).or_insert(0) += 1;
+}
+// {"neblina": 2, "vento": 1}
+```
+
+`entry(key)` encontra a vaga da chave uma única vez. `or_insert(0)` preenche a vaga se estiver vazia e depois devolve um `&mut u32` apontando para o valor no mapa. O `*` o desreferencia para que `+= 1` altere o próprio número. Uma busca só, e nada de brigar com o verificador de empréstimos por causa de um `get` seguido de um `insert`.
+
+# Percorrendo um mapa
+```rust
+// title e shelf são ambos referências:
+for (title, shelf) in &shelves { }
+// só os valores:
+for shelf in shelves.values() { }
+```
+'''
+
+task = '''
+Refaça o fichário da Moth:
+
+- `build_catalog(cards)`: um mapa do título de cada ficha para a sua estante. Se um título aparecer duas vezes, vale a ficha mais recente.
+- `find_shelf(catalog, title)`: a estante de `title`, ou `None`.
+- `count_loans(loans)`: quantas vezes cada título aparece no livro de empréstimos.
+- `shelf_load(catalog)`: quantos títulos moram em cada estante (número da estante -> contagem).
+
+Comece fazendo o programa compilar. Leia a linha `help:` do compilador!
+'''
+
+examples = '''
+```
+// (mapas são impressos em qualquer ordem)
+let cat = build_catalog(&[
+    ("Saber dos Nós", 1),
+    ("Almanaque da Neblina", 3),
+    ("Saber dos Nós", 2),
+]);
+// cat: {"Saber dos Nós": 2,
+//       "Almanaque da Neblina": 3}
+//      (vale a ficha mais recente de Saber dos Nós)
+build_catalog(&[])  // {} (vazio)
+
+find_shelf(&cat, "Saber dos Nós")         // Some(2)
+find_shelf(&cat, "Almanaque da Neblina")  // Some(3)
+find_shelf(&cat, "Cantigas do Mar")       // None
+
+count_loans(&["Saber dos Nós", "Tábuas das Marés",
+              "Saber dos Nós", "Saber dos Nós"])
+  // {"Saber dos Nós": 3, "Tábuas das Marés": 1}
+  // (nunca emprestado: nenhuma entrada)
+count_loans(&[])  // {}
+
+// big: {"Tábuas das Marés": 4, "Cartas Estelares": 9,
+//       "Saber dos Nós": 4, "Almanaque da Neblina": 4}
+shelf_load(&big)  // {4: 3, 9: 1}
+shelf_load(&cat)  // {2: 1, 3: 1}
+```
+'''
+
+starter = '''
+// Uma entrada por ficha: título -> estante. Se um título aparecer duas vezes, vale a ficha mais recente.
+fn build_catalog(cards: &[(&str, u32)]) -> HashMap<String, u32> {
+    todo!()
+}
+
+// Em que estante está este título?
+fn find_shelf(catalog: &HashMap<String, u32>, title: &str) -> Option<u32> {
+    todo!()
+}
+
+// Quantas vezes cada título foi emprestado?
+fn count_loans(loans: &[&str]) -> HashMap<String, u32> {
+    todo!()
+}
+
+// Quantos títulos há em cada estante? (número da estante -> número de títulos)
+fn shelf_load(catalog: &HashMap<String, u32>) -> HashMap<u32, u32> {
+    todo!()
+}
+
+fn main() {
+    let catalog = build_catalog(&[("Tábuas das Marés", 4), ("Cartas Estelares", 9), ("Saber dos Nós", 4)]);
+    println!("Saber dos Nós está na estante {:?}", find_shelf(&catalog, "Saber dos Nós"));
+    println!("empréstimos: {:?}", count_loans(&["Saber dos Nós", "Cartas Estelares", "Saber dos Nós"]));
+    println!("carga: {:?}", shelf_load(&catalog));
+}
+'''
+
+tests = '''
+    use std::collections::HashMap;
+
+    #[test]
+    fn builds_the_catalog() {
+        let catalog = build_catalog(&[("Tábuas das Marés", 4), ("Cartas Estelares", 9), ("Saber dos Nós", 4)]);
+        assert_eq!(catalog.len(), 3);
+        assert_eq!(catalog.get("Tábuas das Marés"), Some(&4));
+        assert_eq!(catalog.get("Cartas Estelares"), Some(&9));
+        assert_eq!(catalog.get("Saber dos Nós"), Some(&4));
+    }
+
+    #[test]
+    fn later_cards_win() {
+        let catalog = build_catalog(&[("Saber dos Nós", 1), ("Almanaque da Neblina", 3), ("Saber dos Nós", 2)]);
+        assert_eq!(catalog.len(), 2, "uma entrada por título");
+        assert_eq!(catalog.get("Saber dos Nós"), Some(&2), "a ficha mais recente deveria valer");
+    }
+
+    #[test]
+    fn empty_catalog() {
+        assert!(build_catalog(&[]).is_empty());
+    }
+
+    #[test]
+    fn finds_shelves() {
+        let mut catalog = HashMap::new();
+        catalog.insert(String::from("Cartas Estelares"), 9);
+        catalog.insert(String::from("Saber dos Nós"), 4);
+        assert_eq!(find_shelf(&catalog, "Cartas Estelares"), Some(9));
+        assert_eq!(find_shelf(&catalog, "Saber dos Nós"), Some(4));
+        assert_eq!(find_shelf(&catalog, "Cantigas do Mar"), None, "não está no fichário");
+    }
+
+    #[test]
+    fn counts_loans() {
+        let loans = count_loans(&["Saber dos Nós", "Tábuas das Marés", "Saber dos Nós", "Saber dos Nós"]);
+        assert_eq!(loans.len(), 2);
+        assert_eq!(loans.get("Saber dos Nós"), Some(&3));
+        assert_eq!(loans.get("Tábuas das Marés"), Some(&1));
+        assert_eq!(loans.get("Cartas Estelares"), None, "nunca emprestado: nenhuma entrada");
+    }
+
+    #[test]
+    fn no_loans() {
+        assert!(count_loans(&[]).is_empty());
+    }
+
+    #[test]
+    fn counts_titles_per_shelf() {
+        let mut catalog = HashMap::new();
+        catalog.insert(String::from("Tábuas das Marés"), 4);
+        catalog.insert(String::from("Cartas Estelares"), 9);
+        catalog.insert(String::from("Saber dos Nós"), 4);
+        catalog.insert(String::from("Almanaque da Neblina"), 4);
+        let load = shelf_load(&catalog);
+        assert_eq!(load.len(), 2);
+        assert_eq!(load.get(&4), Some(&3));
+        assert_eq!(load.get(&9), Some(&1));
+        assert_eq!(catalog.len(), 4, "o fichário é só emprestado");
+    }
+'''
+
+hints = [
+  '''Adicione `use std::collections::HashMap;` bem no topo. Depois, `build_catalog`: `let mut catalog = HashMap::new();`, percorra com `for &(title, shelf) in cards` e faça `catalog.insert(title.to_string(), shelf);`. Inserir de novo simplesmente substitui o valor antigo.''',
+  '''`find_shelf` é uma linha só: `catalog.get(title).copied()`.''',
+  '''Contagem: `*loans.entry(title.to_string()).or_insert(0) += 1;` dentro de um laço. `shelf_load` é a mesma ideia sobre `for &shelf in catalog.values()`, com `entry(shelf)`.''',
+]
+
+solution = '''
+use std::collections::HashMap;
+
+fn build_catalog(cards: &[(&str, u32)]) -> HashMap<String, u32> {
+    let mut catalog = HashMap::new();
+    for &(title, shelf) in cards {
+        catalog.insert(title.to_string(), shelf);
+    }
+    catalog
+}
+
+fn find_shelf(catalog: &HashMap<String, u32>, title: &str) -> Option<u32> {
+    catalog.get(title).copied()
+}
+
+fn count_loans(loans: &[&str]) -> HashMap<String, u32> {
+    let mut counts = HashMap::new();
+    for title in loans {
+        *counts.entry(title.to_string()).or_insert(0) += 1;
+    }
+    counts
+}
+
+fn shelf_load(catalog: &HashMap<String, u32>) -> HashMap<u32, u32> {
+    let mut load = HashMap::new();
+    for &shelf in catalog.values() {
+        *load.entry(shelf).or_insert(0) += 1;
+    }
+    load
+}
+
+fn main() {
+    let catalog = build_catalog(&[("Tábuas das Marés", 4), ("Cartas Estelares", 9), ("Saber dos Nós", 4)]);
+    println!("Saber dos Nós está na estante {:?}", find_shelf(&catalog, "Saber dos Nós"));
+    println!("empréstimos: {:?}", count_loans(&["Saber dos Nós", "Cartas Estelares", "Saber dos Nós"]));
+    println!("carga: {:?}", shelf_load(&catalog));
+}
+'''

@@ -1,0 +1,283 @@
+title = "Cortar señales"
+
+intro = [
+  { say = "Agárrate a algo, que aquí arriba el viento se lleva sombreros, cangrejos y perritos. ¡Bienvenidos a la Torre de Señales!" },
+  { say = "Todas las balizas mandaban aquí sus noticias, línea a línea: `REPORT`, `PING`, `ACK 42`, `QUIT`. La torre leía cada línea y la pasaba." },
+  { say = "Desde la Estática, las líneas llegan deshilachadas. Espacios de más, líneas en blanco, medias palabras. Mi cortador de líneas se atraganta." },
+  { say = "Entonces empezamos por donde empieza todo parser: partiendo una línea en trozos. Y esta vez escribiremos nuestros propios tests, para *saber* que funciona." },
+]
+outro = [
+  { say = "Fíjate. Salen comandos limpios, con los bordes deshilachados recortados. ¡Y todos los tests en verde!" },
+  { say = "El antiguo Vigía de esta torre llevaba una bitácora en la cabaña de la roca este. Acabo de girar el puente. Sus notas quizá nos ayuden." },
+]
+
+lesson = '''
+# Parsear al estilo Rust
+En Python escribirías `line.strip().split()`, y en JavaScript `line.trim().split(/\s+/)`. Los dos construyen una lista nueva llena de cadenas nuevas.
+
+Los métodos de cadena de Rust devuelven **slices** que apuntan dentro del texto original. No se copia nada:
+
+```rust
+let line = "  ACK   42  ";
+// "ACK   42", apuntando dentro de `line`:
+let t: &str = line.trim();
+// produce "ACK" y luego "42":
+for word in t.split_whitespace() {
+    println!("{word}");
+}
+```
+
+- `trim()` quita los espacios de ambos extremos (`trim_start()` / `trim_end()` para un solo lado). También elimina el `\r` suelto de los finales de línea de Windows.
+- `split(' ')` corta en **cada** espacio, así que los espacios dobles dan trozos vacíos: `"a  b"` -> `"a"`, `""`, `"b"`.
+- `split_whitespace()` trata cualquier racha de espacios en blanco (espacios, tabuladores, saltos de línea) como un solo separador y nunca produce trozos vacíos.
+- `lines()` recorre las líneas de un texto y entiende tanto `\n` como `\r\n`.
+
+# Cortar una sola vez
+Muchas veces solo quieres "la primera palabra, y el resto":
+
+```rust
+let line = "REPORT island=Tidewater";
+line.split_once(' ')
+// Some(("REPORT", "island=Tidewater"))
+
+"PING".split_once(' ')  // None: no hay espacio
+```
+
+`splitn(2, ' ')` hace lo mismo como un iterador de 2 trozos como mucho. `split_once` suele ser más cómodo, porque te da una tupla a la que puedes aplicar `match`.
+
+# Convertir texto en números
+`"42".parse::<u32>()` devuelve un `Result<u32, ParseIntError>`: nada de excepciones, solo un valor que tienes que mirar. Si solo te importa si ha funcionado, `.ok()` lo convierte en un `Option`:
+
+```rust
+let n: Option<u32> = "42".parse().ok();
+// Some(42)
+let m: Option<u32> = "-1".parse().ok();
+// None: un u32 no puede ser negativo
+```
+
+# Escribir tus propios tests
+Rust trae los tests de serie. No hay que instalar ningún framework:
+
+```rust
+#[cfg(test)]
+mod tests {
+    use super::*;  // el código de arriba
+
+    #[test]
+    fn splits_off_the_command() {
+        assert_eq!(split_command("PING"), ("PING", ""));
+    }
+}
+```
+
+- `#[test]` marca una función como test. Pasa si termina con normalidad y falla si entra en pánico.
+- `assert_eq!(left, right)` entra en pánico e imprime los dos valores cuando son distintos. También existen `assert!(cond)` y `assert_ne!`.
+- `#[cfg(test)]` significa "compila este módulo solo al hacer tests", así que los tests no cuestan nada en el programa de verdad. En un proyecto de Cargo, `cargo test` los ejecuta.
+
+Los tests viven justo al lado del código que comprueban, como los doctests de Python pero con el lenguaje completo. Aquí, en la forja, **tus** tests se ejecutan junto con los ocultos, y todos tienen que pasar.
+'''
+
+task = '''
+- `split_command(line)`: recorta la línea y devuelve `(command, rest)`. El comando es todo lo que hay antes del primer espacio. El resto es todo lo que va detrás, recortado. ¿No hay espacio? Entonces el resto es `""`.
+- `parse_ack(line)`: `Some(n)` si la línea es el comando `ACK` seguido de un número (`u32`). Cualquier otra cosa es `None`.
+- `count_signals(log)`: cuántas líneas de la bitácora **no** están en blanco. Una línea que solo tiene espacios cuenta como en blanco.
+- Uno de los tests de Wren, abajo del todo, está mal. Arregla el **test** y luego añade un test tuyo para `count_signals`. Ejecutar lanza tus tests junto con las comprobaciones ocultas, así que un test tuyo que esté mal también sale como fallo.
+
+Devuelve slices de la entrada: no construyas `String` nuevos.
+'''
+
+examples = '''
+```
+split_command("REPORT island=Hive wind=3")
+  // ("REPORT", "island=Hive wind=3")
+split_command("   ACK    42   ")
+  // ("ACK", "42") (sin los espacios de más)
+split_command("PING")     // ("PING", "")
+split_command("  QUIT  ") // ("QUIT", "")
+split_command("PING\r")   // ("PING", "")
+split_command("")         // ("", "")
+split_command("     ")    // ("", "")
+
+parse_ack("ACK 42")     // Some(42)
+parse_ack("  ACK   7  ") // Some(7)
+parse_ack("ACK 0")      // Some(0)
+parse_ack("ACK 4294967295")
+  // Some(4294967295) (u32::MAX)
+parse_ack("ACK")        // None (sin número)
+parse_ack("ACK x")      // None
+parse_ack("ACK -1")     // None (negativo)
+parse_ack("ACK 4.5")    // None (no es entero)
+parse_ack("ACK 1 2")    // None (2 números)
+parse_ack("ACK 4294967296")
+  // None (demasiado grande para un u32)
+parse_ack("ack 5")      // None (minúsculas)
+parse_ack("ACKNOWLEDGE 5") // None
+parse_ack("PING")       // None
+parse_ack("")           // None
+
+count_signals("PING\n\nACK 1\n   \nQUIT\n")
+  // 3 (se saltan las vacías y las de solo espacios)
+count_signals("PING\r\nQUIT\r\n")  // 2
+count_signals("")                  // 0
+count_signals("\n\n  \n\t\n")      // 0
+```
+'''
+
+starter = '''
+// "  REPORT island=Tidewater wind=12 "
+//     -> ("REPORT", "island=Tidewater wind=12")
+// "PING" -> ("PING", "")
+fn split_command(line: &str) -> (&str, &str) {
+    todo!()
+}
+
+// "ACK 42" -> Some(42). Cualquier otra cosa -> None.
+fn parse_ack(line: &str) -> Option<u32> {
+    todo!()
+}
+
+// Cuenta las líneas que no están en blanco.
+fn count_signals(log: &str) -> usize {
+    todo!()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn splits_a_report() {
+        assert_eq!(split_command("REPORT island=Tidewater"), ("REPORT", "island=Tidewater"));
+    }
+
+    #[test]
+    fn reads_an_ack() {
+        // Wren escribió este a las tres de la madrugada, en plena galerna...
+        assert_eq!(parse_ack("ACK 42"), Some(24));
+    }
+
+    // Aquí va tu test para count_signals.
+}
+'''
+
+tests = '''
+    #[test]
+    fn splits_a_full_report() {
+        assert_eq!(
+            split_command("REPORT island=Tidewater wind=12 tide=HIGH"),
+            ("REPORT", "island=Tidewater wind=12 tide=HIGH")
+        );
+    }
+
+    #[test]
+    fn trims_frayed_edges() {
+        assert_eq!(split_command("   ACK    42   "), ("ACK", "42"), "espacios de más por todas partes");
+        assert_eq!(split_command("PING\r"), ("PING", ""), "un final de línea de Windows");
+    }
+
+    #[test]
+    fn command_without_arguments() {
+        assert_eq!(split_command("PING"), ("PING", ""));
+        assert_eq!(split_command("  QUIT  "), ("QUIT", ""));
+    }
+
+    #[test]
+    fn blank_lines_split_into_nothing() {
+        assert_eq!(split_command(""), ("", ""));
+        assert_eq!(split_command("     "), ("", ""));
+    }
+
+    #[test]
+    fn command_is_a_slice_of_the_line() {
+        let line = String::from("  ACK 7");
+        let (command, rest) = split_command(&line);
+        assert_eq!(command.as_ptr(), line[2..].as_ptr(), "el comando debería apuntar dentro de la línea original, no a una copia");
+        assert_eq!(rest.as_ptr(), line[6..].as_ptr(), "el resto debería apuntar dentro de la línea original, no a una copia");
+    }
+
+    #[test]
+    fn reads_good_acks() {
+        assert_eq!(parse_ack("ACK 42"), Some(42));
+        assert_eq!(parse_ack("  ACK   7  "), Some(7), "espacios de más");
+        assert_eq!(parse_ack("ACK 0"), Some(0));
+        assert_eq!(parse_ack("ACK 4294967295"), Some(u32::MAX), "el u32 más grande");
+    }
+
+    #[test]
+    fn rejects_bad_acks() {
+        assert_eq!(parse_ack("ACK"), None, "sin número");
+        assert_eq!(parse_ack("ACK x"), None, "no es un número");
+        assert_eq!(parse_ack("ACK -1"), None, "negativo");
+        assert_eq!(parse_ack("ACK 1 2"), None, "dos números");
+        assert_eq!(parse_ack("ACK 4294967296"), None, "demasiado grande para un u32");
+        assert_eq!(parse_ack("ACK 4.5"), None, "no es un número entero");
+    }
+
+    #[test]
+    fn rejects_other_commands() {
+        assert_eq!(parse_ack("PING"), None);
+        assert_eq!(parse_ack("ack 5"), None, "los comandos distinguen mayúsculas y minúsculas");
+        assert_eq!(parse_ack("ACKNOWLEDGE 5"), None, "el comando tiene que ser exactamente ACK");
+        assert_eq!(parse_ack(""), None);
+    }
+
+    #[test]
+    fn counts_signals() {
+        assert_eq!(count_signals("PING\n\nACK 1\n   \nQUIT\n"), 3);
+        assert_eq!(count_signals("PING\r\nQUIT\r\n"), 2, "finales de línea de Windows");
+    }
+
+    #[test]
+    fn counts_silence() {
+        assert_eq!(count_signals(""), 0);
+        assert_eq!(count_signals("\n\n  \n\t\n"), 0, "solo líneas en blanco");
+    }
+'''
+
+hints = [
+  '''Empieza `split_command` con `let line = line.trim();` y luego `match line.split_once(' ') { Some((command, rest)) => ..., None => ... }`. No olvides recortar también `rest`.''',
+  '''`parse_ack` puede reutilizar `split_command`: si el comando no es `"ACK"`, devuelve `None`. Si lo es, `rest.parse().ok()` hace el resto. ¡"1 2" y "" simplemente no se pueden parsear!''',
+  '''`count_signals`: `log.lines().filter(|l| !l.trim().is_empty()).count()`. Y el test de Wren debería esperar `Some(42)`. Tu propio test podría ser `assert_eq!(count_signals("PING\n\nQUIT"), 2);`''',
+]
+
+solution = '''
+fn split_command(line: &str) -> (&str, &str) {
+    let line = line.trim();
+    match line.split_once(' ') {
+        Some((command, rest)) => (command, rest.trim()),
+        None => (line, ""),
+    }
+}
+
+fn parse_ack(line: &str) -> Option<u32> {
+    let (command, rest) = split_command(line);
+    if command != "ACK" {
+        return None;
+    }
+    rest.parse().ok()
+}
+
+fn count_signals(log: &str) -> usize {
+    log.lines().filter(|l| !l.trim().is_empty()).count()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn splits_a_report() {
+        assert_eq!(split_command("REPORT island=Tidewater"), ("REPORT", "island=Tidewater"));
+    }
+
+    #[test]
+    fn reads_an_ack() {
+        assert_eq!(parse_ack("ACK 42"), Some(42));
+    }
+
+    #[test]
+    fn skips_blank_lines() {
+        assert_eq!(count_signals("PING\n\n   \nQUIT"), 2);
+    }
+}
+'''

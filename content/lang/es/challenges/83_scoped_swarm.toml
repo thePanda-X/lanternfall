@@ -1,0 +1,232 @@
+title = "El Telar de Panal"
+
+intro = [
+  { say = "CLAC. Tejiendo panal. Muchas lanzaderas, un panal. Cada lanzadera coge un tramo de celdas. CLAC." },
+  { say = "Las lanzaderas no pueden irse con el panal. El panal se queda. El compilador dice NO. Y el registro... CLAC... el registro se CONGELA. Telar atascado. CLAC." },
+  { say = "Obreras que solo *toman prestado* el panal, y una máquina que se congela... Eso suena a hilos con ámbito y a un interbloqueo. Vamos lanzadera a lanzadera." },
+]
+outro = [
+  { say = "¡CLAC-CLAC-CLAC-CLAC! ¡Todas las lanzaderas tejiendo! ¡El panal se queda en casa! ¡El registro fluye!" },
+  { say = "Puente norte: abierto. Plataforma de la baliza: adelante. Allí espera algo frío. CLAC. Al telar no le gusta." },
+  { say = "Rust ha frenado todas las carreras de datos al compilar. Pero los interbloqueos son errores de lógica: ningún lenguaje puede descartarlos por ti. Mantén los guards poco tiempo y casi nunca te toparás con uno." },
+]
+
+lesson = '''
+# Prestar datos a los hilos: `thread::scope`
+`thread::spawn` necesita `move` y datos con propietario porque el hilo podría vivir más que la función (exige datos `'static`). Pero muchas veces solo quieres que unas cuantas obreras mastiquen un slice **que ya tienes**, y vas a esperarlas aquí mismo.
+
+```rust
+let comb: Vec<u32> = vec![1, 2, 3, 4];
+let (l, r) = comb.split_at(2);
+let total = thread::scope(|s| {
+    let a = s.spawn(|| l.iter().sum::<u32>());
+    let b = s.spawn(|| r.iter().sum::<u32>());
+    a.join().unwrap() + b.join().unwrap()
+}); // aquí se hace join de todos los hilos del ámbito
+```
+
+El ámbito promete que todos sus hilos terminan antes de que `thread::scope` devuelva. Así que pueden **tomar prestados** datos locales: sin `Arc`, sin clones, sin `move`. (Usa `move` cuando la closure necesite su propia copia de un valor pequeño, como el contador de un bucle.)
+
+# Repartir el trabajo: `chunks` y `chunks_mut`
+`slice.chunks(n)` produce trozos de hasta `n` elementos. `chunks_mut(n)` produce trozos `&mut` que **no se solapan**. Dale uno a cada hilo y el comprobador de préstamos (borrow checker) podrá demostrar que no hay dos hilos escribiendo en la misma celda. ¡Sin cerrojo!
+
+# Interbloqueos
+Rust impide las carreras de datos, pero no los **interbloqueos** (deadlocks): dos partes que se esperan la una a la otra, para siempre. El más habitual en Rust: tener un `MutexGuard` mientras esperas algo que necesita el mismo cerrojo.
+
+```rust
+let guard = ledger.lock().unwrap();
+thread::scope(|s| {
+    s.spawn(|| {
+        // espera a que se suelte `guard`...
+        ledger.lock().unwrap().push(1);
+    });
+}); // ...mientras el ámbito espera al
+    // hilo. `guard` nunca se suelta. Atascado.
+```
+
+Un guard vive hasta el final de su ámbito. Que tus guards duren poco: mételos en un bloque `{ }` pequeño, llama a `drop(guard)` en cuanto termines o usa el cerrojo dentro de una sola expresión, como `*m.lock().unwrap() += 1;`.
+'''
+
+task = '''
+- Arregla `comb_total(cells, shuttles)`: reparte las celdas en `shuttles` trozos, suma cada trozo en su propio hilo con ámbito y suma los totales.
+- Implementa `cap_cells(cells, shuttles)`: la Estática ha llenado de más algunas celdas. Con hilos con ámbito y `chunks_mut`, cada lanzadera recorta cada celda de su trozo a `100` como mucho.
+- Arregla `ledger_total(cells, shuttles)`: se congela. Encuentra el interbloqueo y arréglalo sin quitar la línea del log.
+
+`chunk_size` ya viene hecha. Nunca devuelve 0, ni siquiera con un panal vacío.
+
+Si Ferrous desenchufa a los 5 segundos, esa es la congelación: mira la última comprobación que empezó y nunca terminó.
+'''
+
+examples = '''
+```
+let cells: Vec<u32> = (1..=10).collect();
+comb_total(&cells, 3)    // 55
+comb_total(&cells, 1)    // 55 (una lanzadera)
+comb_total(&cells, 200)  // 55
+  // (más lanzaderas que celdas no es problema)
+comb_total(&[], 4)       // 0
+cells.len()              // 10 (sigue aquí)
+
+ledger_total(&cells, 4)  // 55, sin congelarse
+ledger_total(&[], 3)     // 0
+  // cada llamada imprime:
+  // telar: registro abierto con 0 entradas
+
+let mut c = vec![50, 150, 100, 101, 0, 999];
+cap_cells(&mut c, 3);
+c  // [50, 100, 100, 100, 0, 100]
+let mut e: Vec<u32> = vec![];
+cap_cells(&mut e, 4);
+e  // [] (panal vacío, nada que hacer)
+```
+'''
+
+starter = '''
+use std::sync::Mutex;
+use std::thread;
+
+// Cuántas celdas le tocan a cada lanzadera (nunca 0).
+fn chunk_size(len: usize, shuttles: usize) -> usize {
+    len.div_ceil(shuttles.max(1)).max(1)
+}
+
+// Cada lanzadera suma su tramo del panal; suma los totales de todas las lanzaderas.
+fn comb_total(cells: &[u32], shuttles: usize) -> u32 {
+    let mut handles = Vec::new();
+    for chunk in cells.chunks(chunk_size(cells.len(), shuttles)) {
+        handles.push(thread::spawn(move || chunk.iter().sum::<u32>()));
+    }
+    handles.into_iter().map(|h| h.join().unwrap()).sum()
+}
+
+// Cada lanzadera recorta cada celda de su propio trozo a 100 como mucho.
+fn cap_cells(cells: &mut [u32], shuttles: usize) {
+    todo!()
+}
+
+// Cada lanzadera escribe el total de su trozo en el registro compartido.
+// El telar se CONGELA aquí. ¿Por qué?
+fn ledger_total(cells: &[u32], shuttles: usize) -> u32 {
+    let ledger = Mutex::new(Vec::new());
+    let entries = ledger.lock().unwrap();
+    println!("telar: registro abierto con {} entradas", entries.len());
+    thread::scope(|s| {
+        for chunk in cells.chunks(chunk_size(cells.len(), shuttles)) {
+            s.spawn(|| {
+                let sum: u32 = chunk.iter().sum();
+                ledger.lock().unwrap().push(sum);
+            });
+        }
+    });
+    let total = ledger.lock().unwrap().iter().sum();
+    total
+}
+'''
+
+tests = '''
+    #[test]
+    fn totals_the_comb() {
+        let cells: Vec<u32> = (1..=10).collect();
+        assert_eq!(comb_total(&cells, 3), 55);
+        assert_eq!(cells.len(), 10, "el panal tiene que seguir aquí después");
+    }
+
+    #[test]
+    fn one_shuttle_or_many() {
+        let cells: Vec<u32> = (1..=100).collect();
+        assert_eq!(comb_total(&cells, 1), 5050);
+        assert_eq!(comb_total(&cells, 7), 5050);
+        assert_eq!(comb_total(&cells, 200), 5050, "más lanzaderas que celdas no es problema");
+    }
+
+    #[test]
+    fn an_empty_comb() {
+        assert_eq!(comb_total(&[], 4), 0);
+    }
+
+    #[test]
+    fn caps_overfilled_cells() {
+        let mut cells = vec![50, 150, 100, 101, 0, 999, 7];
+        cap_cells(&mut cells, 3);
+        assert_eq!(cells, vec![50, 100, 100, 100, 0, 100, 7]);
+    }
+
+    #[test]
+    fn caps_a_big_comb() {
+        let mut cells: Vec<u32> = (0..1000).collect();
+        cap_cells(&mut cells, 8);
+        let expected: Vec<u32> = (0..1000).map(|c| c.min(100)).collect();
+        assert_eq!(cells, expected);
+        let mut empty: Vec<u32> = vec![];
+        cap_cells(&mut empty, 4);
+        assert!(empty.is_empty());
+    }
+
+    #[test]
+    fn the_ledger_flows() {
+        let cells: Vec<u32> = (1..=10).collect();
+        assert_eq!(ledger_total(&cells, 4), 55);
+    }
+
+    #[test]
+    fn the_ledger_with_many_shuttles() {
+        let cells: Vec<u32> = (1..=500).collect();
+        assert_eq!(ledger_total(&cells, 16), 125250);
+        assert_eq!(ledger_total(&[], 3), 0);
+    }
+'''
+
+hints = [
+  '''`comb_total` toma prestado `cells`, pero `thread::spawn` exige datos que puedan vivir para siempre. Envuelve el bucle en `thread::scope(|s| { ... })` y usa `s.spawn(...)` en lugar de `thread::spawn(...)`. Deja el `move` (mueve la referencia `chunk` al hilo) y devuelve la suma desde la closure del ámbito.''',
+  '''Para `cap_cells`: `let size = chunk_size(cells.len(), shuttles); thread::scope(|s| { for chunk in cells.chunks_mut(size) { s.spawn(move || { for c in chunk.iter_mut() { *c = (*c).min(100); } }); } });`''',
+  '''El registro: `entries` es un guard del cerrojo, y lo mantiene cerrado hasta el final de la función. Las lanzaderas esperan al cerrojo, y el ámbito espera a las lanzaderas. Añade `drop(entries);` justo después del `println!`.''',
+]
+
+solution = '''
+use std::sync::Mutex;
+use std::thread;
+
+fn chunk_size(len: usize, shuttles: usize) -> usize {
+    len.div_ceil(shuttles.max(1)).max(1)
+}
+
+fn comb_total(cells: &[u32], shuttles: usize) -> u32 {
+    thread::scope(|s| {
+        let mut handles = Vec::new();
+        for chunk in cells.chunks(chunk_size(cells.len(), shuttles)) {
+            handles.push(s.spawn(move || chunk.iter().sum::<u32>()));
+        }
+        handles.into_iter().map(|h| h.join().unwrap()).sum()
+    })
+}
+
+fn cap_cells(cells: &mut [u32], shuttles: usize) {
+    let size = chunk_size(cells.len(), shuttles);
+    thread::scope(|s| {
+        for chunk in cells.chunks_mut(size) {
+            s.spawn(move || {
+                for c in chunk.iter_mut() {
+                    *c = (*c).min(100);
+                }
+            });
+        }
+    });
+}
+
+fn ledger_total(cells: &[u32], shuttles: usize) -> u32 {
+    let ledger = Mutex::new(Vec::new());
+    let entries = ledger.lock().unwrap();
+    println!("telar: registro abierto con {} entradas", entries.len());
+    drop(entries);
+    thread::scope(|s| {
+        for chunk in cells.chunks(chunk_size(cells.len(), shuttles)) {
+            s.spawn(|| {
+                let sum: u32 = chunk.iter().sum();
+                ledger.lock().unwrap().push(sum);
+            });
+        }
+    });
+    let total = ledger.lock().unwrap().iter().sum();
+    total
+}
+'''

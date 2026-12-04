@@ -1,0 +1,51 @@
+name = "O Arquivo"
+chapter = "Capítulo 5: Coleções e Iteradores"
+
+intro = [
+  { say = "O Arquivo. Todo diário que um Vigia já escreveu vem parar aqui: vento, marés, navios, tudo. Séculos disso." },
+  { say = "Hm. Tem papel boiando no porto. Papel não deveria ir parar aí." },
+  { say = "Visitantes! Visitantes de verdade! Desculpa -- cuidado onde pisa, essa pilha é o ano 312. Por aqui, por favor!" },
+]
+
+complete = [
+  { say = "A baliza do Arquivo está acesa. Cada diário em sua estante, cada ficha em sua gaveta. Como deve ser." },
+  { say = "Li o Índice que você montou, Vigia. As últimas anotações de todos os Vigias apontam para o mesmo lugar. O Farol." },
+  { say = "Então foi para lá que eles foram. E é para lá que nós vamos... um dia. Primeiro, a Fundição Mecânica, a leste daqui." },
+  { say = "Volte para visitar! Até lá eu já terei guardado o ano 312 inteiro. Provavelmente. Talvez." },
+]
+
+[[npc]]
+name = "Pajem Lio"
+idle = [
+  { say = "A Arquivista Moth diz que um pajem deve ser visto e não ouvido. Eu digo que deve ser visto E ouvido. Ainda estamos discutindo." },
+]
+done = [
+  { say = "Estantes em ordem, lâmpadas acesas. Hoje talvez eu até consiga LER alguma coisa em vez de carregar!" },
+  { say = "Sabia que um Vec pode guardar um Vec? Uma vez eu pus uma estante inteira em cima de uma estante. A Moth não achou graça." },
+]
+
+[[npc]]
+name = "Placa"
+idle = [
+  { say = "O ARQUIVO. Cada diário em seu lugar. Favor não alimentar as traças. -- A Arquivista" },
+]
+
+[[npc]]
+name = "Arquivista Moth"
+idle = [
+  { say = "Uma biblioteca sem índice é só uma pilha muito grande. Eu não guardo pilhas." },
+]
+done = [
+  { say = "O Índice está completo. Já li três vezes. Talvez leia uma quarta." },
+  { say = "Se precisar encontrar alguma coisa, Vigia -- qualquer coisa --, você sabe onde fica o Arquivo." },
+]
+
+[[npc]]
+name = "Atril"
+idle = [
+  { say = "Um diário aberto, preso por uma pedra. 'Ano 498. Neblina. Vento 12. Maré alta. O Farol chamou de novo esta noite. Respondemos ao amanhecer.'" },
+  { say = "Assinado pelos Vigias. Todos eles. ...Esta é a última página do livro." },
+]
+
+[[npc]]
+name = "Barco do Marrow"

@@ -1,0 +1,140 @@
+title = "A Máquina de Cordas do Marrow"
+
+intro = [
+  { say = "Hm. Um caranguejo que anda e uma cara nova. Não recebo visitas desde a Estática." },
+  { say = "Minha máquina de medir corda está emburrada há meses. Conserte e fico te devendo uma." },
+  { say = "Este é um conjunto de funções. Em vez de olhar o que ele imprime, a forja vai rodar verificações ocultas que chamam suas funções." },
+]
+outro = [
+  { say = "Treze metros, certinho até o nó. Nada mal." },
+  { say = "Se você pretende reacender a baliza, o velho programa de temporização precisa de conserto. Seu caranguejo sabe o caminho." },
+  { say = "Sei mesmo! Fale comigo quando quiser começar." },
+]
+
+lesson = '''
+# Funções
+```rust
+fn add(a: i32, b: i32) -> i32 {
+    a + b
+}
+```
+
+- Os tipos dos parâmetros são **obrigatórios**. O Rust não infere assinaturas de funções.
+- `-> i32` é o tipo de retorno. Omita se a função não retorna nada.
+- A **última expressão** no corpo de uma função é o valor de retorno. Repare: sem ponto e vírgula!
+
+# Expressões vs. instruções
+Colocar `;` transforma uma expressão em uma instrução (statement), que não tem valor. Então `a + b;` faz a função retornar `()` (o tipo unit, "vazio"), e o compilador reclama. Você ainda pode sair mais cedo com `return x;`.
+
+# `if` é uma expressão
+```rust
+let label = if depth > 30 { "fundo" } else { "raso" };
+```
+
+Não há parênteses em volta da condição, e as chaves são sempre obrigatórias. O Rust não tem o ternário `?:`, porque o `if` já faz esse papel.
+
+# `todo!()`
+`todo!()` é um marcador que compila, mas entra em pânico se for executado. Substitua por código de verdade.
+'''
+
+task = '''
+Corrija e termine as três funções:
+
+- `rope_needed(depth, knots)`: 2 metros de corda por metro de profundidade, mais 1 metro por nó.
+- `is_safe(depth)`: `true` se a profundidade for no máximo 30.
+- `crate_for(kg)`: peixes com menos de 10 kg vão para o caixote `1`, com menos de 50 kg para o caixote `2`, e o resto para o caixote `3`.
+
+Mantenha os nomes e as assinaturas das funções como estão: as verificações ocultas chamam essas funções.
+'''
+
+examples = '''
+```
+rope_needed(5, 3)   // 13 (5*2 + 3)
+rope_needed(40, 0)  // 80 (sem nós)
+rope_needed(0, 0)   // 0
+
+is_safe(0)          // true
+is_safe(30)         // true  (30 conta)
+is_safe(31)         // false
+
+crate_for(3)        // 1
+crate_for(9)        // 1
+crate_for(10)       // 2 (não é menos de 10)
+crate_for(49)       // 2
+crate_for(50)       // 3 (não é menos de 50)
+```
+'''
+
+starter = '''
+// Cada metro de profundidade precisa de 2 metros de corda, mais 1 metro por nó.
+fn rope_needed(depth: u32, knots: u32) -> u32 {
+    depth * 2 + knots;
+}
+
+// O Marrow só mergulha onde a água tem no máximo 30 metros de profundidade.
+fn is_safe(depth: u32) -> bool {
+    todo!()
+}
+
+// Menos de 10 kg -> caixote 1, menos de 50 kg -> caixote 2, senão caixote 3.
+fn crate_for(kg: u32) -> u32 {
+    todo!()
+}
+'''
+
+tests = '''
+    #[test]
+    fn rope_for_shallow_water() {
+        assert_eq!(rope_needed(5, 3), 13, "5 m de profundidade com 3 nós");
+    }
+
+    #[test]
+    fn rope_for_deep_water() {
+        assert_eq!(rope_needed(40, 0), 80, "40 m de profundidade sem nós");
+    }
+
+    #[test]
+    fn thirty_meters_is_safe() {
+        assert!(is_safe(30), "30 m deveria ser seguro");
+        assert!(is_safe(0), "0 m deveria ser seguro");
+    }
+
+    #[test]
+    fn thirty_one_meters_is_not_safe() {
+        assert!(!is_safe(31), "31 m NÃO deveria ser seguro");
+    }
+
+    #[test]
+    fn sorts_fish_into_crates() {
+        assert_eq!(crate_for(3), 1, "um peixe de 3 kg");
+        assert_eq!(crate_for(10), 2, "um peixe de 10 kg");
+        assert_eq!(crate_for(49), 2, "um peixe de 49 kg");
+        assert_eq!(crate_for(50), 3, "um peixe de 50 kg");
+    }
+'''
+
+hints = [
+  '''Leia a linha `help:` do compilador no primeiro erro. Ela aponta direto para o problema em `rope_needed`.''',
+  '''`is_safe` pode ser uma única expressão: `depth <= 30`. Nem precisa de `if`!''',
+  '''Para `crate_for`, encadeie: `if kg < 10 { 1 } else if kg < 50 { 2 } else { 3 }`. Lembre: nada de ponto e vírgula dentro dos ramos.''',
+]
+
+solution = '''
+fn rope_needed(depth: u32, knots: u32) -> u32 {
+    depth * 2 + knots
+}
+
+fn is_safe(depth: u32) -> bool {
+    depth <= 30
+}
+
+fn crate_for(kg: u32) -> u32 {
+    if kg < 10 {
+        1
+    } else if kg < 50 {
+        2
+    } else {
+        3
+    }
+}
+'''

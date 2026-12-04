@@ -1,0 +1,287 @@
+title = "Encaixes Padronizados"
+
+intro = [
+  { say = "Fique parado. ...Vigia, um vírgula seis metros. Caranguejo, zero vírgula três. Anotado." },
+  { say = "Este é o Salão dos Padrões. Todo parafuso do arquipélago é feito num padrão, etiquetado num padrão, guardado na prateleira num padrão." },
+  { say = "Mas minha prateleira de parafusos não sabe comparar parafusos, não sabe imprimi-los, nem sequer copiá-los. E minhas regras de encaixe são reescritas para cada peça. Inaceitável." },
+  { say = "Quase tudo isso o Rust escreve para nós! Derives, métodos padrão e o trait `Display` da biblioteca padrão." },
+]
+outro = [
+  { say = "M5x40, M6x10, M6x20. Ordenados, etiquetados, e toda arruela medida pela mesma regra. Lindo." },
+  { say = "Baixei a ponte leste, que volta direto para a forja do Brann. Ele anda resmungando sobre tenazes." },
+  { say = "Ela me mediu de novo na saída. Continuo com zero vírgula três." },
+]
+
+lesson = '''
+# Métodos padrão
+Um trait pode dar a um método um **corpo padrão**. Todo tipo que implementa o trait o ganha de graça, e ainda pode sobrescrevê-lo:
+
+```rust
+trait Fitting {
+    fn size_mm(&self) -> u32;               // obrigatório
+    fn fits(&self, hole_mm: u32) -> bool {  // padrão
+        self.size_mm() <= hole_mm
+    }
+}
+
+impl Fitting for Bolt {
+    fn size_mm(&self) -> u32 { self.size_mm }
+    // fits() vem do padrão
+}
+```
+
+O corpo padrão pode chamar os outros métodos do trait, até os obrigatórios.
+
+# Derives
+`#[derive(...)]` pede ao compilador que escreva para você impls de traits padrão:
+
+- `Debug` permite imprimir com `{:?}`, `Clone` dá `.clone()` e `Copy` faz o valor ser copiado em vez de movido (só para dados pequenos e simples).
+- `PartialEq`/`Eq` dão `==`. `PartialOrd`/`Ord` dão `<`, `>`, `max` e `.sort()`.
+
+A ordenação derivada compara os campos **na ordem em que foram declarados**, como comparar palavras letra por letra. Então, com `struct Bolt { size_mm, length_mm }`, um tamanho menor sempre vem primeiro, e o comprimento só desempata.
+
+Por que "Partial"? Floats têm `NaN`, que não é igual a nada, nem a si mesmo. Então `f64` é só `PartialEq` e `PartialOrd`. `.sort()` precisa de uma ordem **total**, por isso exige `Ord` (e `Ord` exige `Eq`).
+
+# `Display`: como um tipo é impresso
+`{:?}` usa `Debug`, que é feito para programadores. `{}` usa `Display`, feito para pessoas, e você sempre o escreve à mão:
+
+```rust
+use std::fmt;
+
+impl fmt::Display for Bolt {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        write!(f, "M{}x{}", self.size_mm, self.length_mm)
+    }
+}
+```
+
+`write!` funciona como `format!`, mas escreve no formatter. Quando um tipo tem `Display`, ele também ganha `.to_string()` de brinde: a biblioteca padrão implementa `ToString` para todo tipo que implementa `Display`.
+
+# A regra do órfão
+Você só pode implementar um trait para um tipo se **o seu crate define o trait ou o tipo**. `impl Display for Bolt` pode, porque `Bolt` é seu. `impl Display for Vec<u32>` não pode, porque nenhum dos dois é seu. Essa regra (chamada **coerência**) garante que duas bibliotecas nunca forneçam impls conflitantes.
+'''
+
+task = '''
+- Torne `Bolt` comparável, ordenável e copiável: derive `Clone, Copy, PartialEq, Eq, PartialOrd, Ord` (ao lado de `Debug`).
+- `impl Display for Bolt`: um parafuso é impresso como `M<tamanho>x<comprimento>`, por exemplo `M6x20`.
+- `Washer` sobrescreve `fits`: arruelas cedem, então uma arruela cabe em qualquer furo até **1 mm menor** que ela. Uma arruela de 7 mm cabe num furo de 6 mm, mas não num de 5 mm. Cuidado com uma arruela de **0 mm**: `size - 1` causaria underflow num `u32` (tente `size <= hole + 1`).
+- `sorted_rack(bolts)`: ordene os parafusos (menor tamanho primeiro, depois o mais curto) e devolva as etiquetas deles.
+
+Os parafusos usam os `fits` e `standard` padrão.
+'''
+
+examples = '''
+```
+// bolt(s, l) = Bolt { size_mm: s,
+//                     length_mm: l }
+// washer(n)  = Washer { size_mm: n }
+
+bolt(6, 20).to_string()     // "M6x20"
+bolt(12, 100).to_string()   // "M12x100"
+format!("{}", bolt(6, 20))  // "M6x20"
+
+bolt(6, 20) == bolt(6, 20)   // true
+bolt(6, 20) == bolt(6, 30)   // false
+bolt(5, 40) < bolt(6, 10)    // true
+                             // (tamanho primeiro)
+bolt(6, 10) < bolt(6, 20)    // true
+                             // (depois comprimento)
+bolt(3, 1).max(bolt(2, 99))  // bolt(3, 1)
+let b = a;  // uma cópia: `a` continua utilizável
+
+bolt(6, 20).fits(8)     // true
+bolt(6, 20).fits(6)     // true
+bolt(6, 20).fits(5)     // false
+bolt(6, 20).standard()  // "STD-6"
+
+washer(7).fits(9)     // true
+washer(7).fits(7)     // true
+washer(7).fits(6)     // true (1 mm menor)
+washer(7).fits(5)     // false
+washer(7).standard()  // "STD-7"
+washer(0).fits(0)     // true (sem underflow)
+washer(1).fits(0)     // true
+
+sorted_rack(vec![bolt(6, 20), bolt(8, 16),
+                 bolt(5, 40), bolt(6, 10)])
+  // ["M5x40", "M6x10", "M6x20", "M8x16"]
+sorted_rack(vec![])  // []
+```
+'''
+
+starter = '''
+use std::fmt;
+
+trait Fitting {
+    fn size_mm(&self) -> u32;
+
+    // Um encaixe cabe num furo pelo menos tão largo quanto ele.
+    fn fits(&self, hole_mm: u32) -> bool {
+        self.size_mm() <= hole_mm
+    }
+
+    // O código padrão estampado em todo encaixe.
+    fn standard(&self) -> String {
+        format!("STD-{}", self.size_mm())
+    }
+}
+
+#[derive(Debug)]
+struct Bolt {
+    size_mm: u32,
+    length_mm: u32,
+}
+
+struct Washer {
+    size_mm: u32,
+}
+
+impl Fitting for Bolt {
+    fn size_mm(&self) -> u32 {
+        self.size_mm
+    }
+}
+
+impl Fitting for Washer {
+    fn size_mm(&self) -> u32 {
+        self.size_mm
+    }
+    // TODO: sobrescreva fits(): uma arruela cabe num furo até 1 mm menor que ela.
+}
+
+// "M6x20"
+impl fmt::Display for Bolt {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        todo!()
+    }
+}
+
+// Menor tamanho primeiro, depois o mais curto. Devolve etiquetas como "M6x20".
+fn sorted_rack(mut bolts: Vec<Bolt>) -> Vec<String> {
+    bolts.sort();
+    todo!()
+}
+'''
+
+tests = '''
+    fn bolt(size_mm: u32, length_mm: u32) -> Bolt {
+        Bolt { size_mm, length_mm }
+    }
+
+    #[test]
+    fn bolts_print_to_standard() {
+        assert_eq!(format!("{}", bolt(6, 20)), "M6x20");
+        assert_eq!(bolt(12, 100).to_string(), "M12x100");
+    }
+
+    #[test]
+    fn bolts_compare() {
+        assert_eq!(bolt(6, 20), bolt(6, 20));
+        assert_ne!(bolt(6, 20), bolt(6, 30));
+        assert!(bolt(5, 40) < bolt(6, 10), "o tamanho é comparado primeiro");
+        assert!(bolt(6, 10) < bolt(6, 20), "depois o comprimento");
+        assert_eq!(bolt(3, 1).max(bolt(2, 99)), bolt(3, 1));
+    }
+
+    #[test]
+    fn bolts_copy() {
+        let a = bolt(8, 16);
+        let b = a; // uma cópia, não um move
+        assert_eq!(a, b);
+        let c = a.clone();
+        assert_eq!(c, a);
+    }
+
+    #[test]
+    fn bolts_use_the_default_rules() {
+        assert!(bolt(6, 20).fits(6));
+        assert!(bolt(6, 20).fits(8));
+        assert!(!bolt(6, 20).fits(5));
+        assert_eq!(bolt(6, 20).standard(), "STD-6");
+    }
+
+    #[test]
+    fn washers_flex() {
+        let w = Washer { size_mm: 7 };
+        assert!(w.fits(9));
+        assert!(w.fits(7));
+        assert!(w.fits(6), "uma arruela de 7mm se espreme num furo de 6mm");
+        assert!(!w.fits(5), "mas não num furo de 5mm");
+        assert_eq!(w.standard(), "STD-7", "as arruelas mantêm o standard padrão");
+    }
+
+    #[test]
+    fn washer_of_zero() {
+        assert!(Washer { size_mm: 0 }.fits(0));
+        assert!(Washer { size_mm: 1 }.fits(0));
+    }
+
+    #[test]
+    fn racks_in_order() {
+        let rack = sorted_rack(vec![bolt(6, 20), bolt(8, 16), bolt(5, 40), bolt(6, 10)]);
+        assert_eq!(rack, vec!["M5x40", "M6x10", "M6x20", "M8x16"]);
+    }
+
+    #[test]
+    fn empty_rack() {
+        assert!(sorted_rack(vec![]).is_empty());
+    }
+'''
+
+hints = [
+  '''O erro em `bolts.sort()` diz que `Bolt` não implementa `Ord`. Estenda o derive: `#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]`.''',
+  '''Display: `write!(f, "M{}x{}", self.size_mm, self.length_mm)`. A arruela: escreva o seu próprio `fn fits(&self, hole_mm: u32) -> bool` dentro do impl dela. Cuidado: `hole_mm - 1` num `u32` pode dar underflow, então compare `self.size_mm <= hole_mm + 1`.''',
+  '''Depois de ordenar: `bolts.iter().map(|b| b.to_string()).collect()`.''',
+]
+
+solution = '''
+use std::fmt;
+
+trait Fitting {
+    fn size_mm(&self) -> u32;
+
+    fn fits(&self, hole_mm: u32) -> bool {
+        self.size_mm() <= hole_mm
+    }
+
+    fn standard(&self) -> String {
+        format!("STD-{}", self.size_mm())
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct Bolt {
+    size_mm: u32,
+    length_mm: u32,
+}
+
+struct Washer {
+    size_mm: u32,
+}
+
+impl Fitting for Bolt {
+    fn size_mm(&self) -> u32 {
+        self.size_mm
+    }
+}
+
+impl Fitting for Washer {
+    fn size_mm(&self) -> u32 {
+        self.size_mm
+    }
+    fn fits(&self, hole_mm: u32) -> bool {
+        self.size_mm <= hole_mm + 1
+    }
+}
+
+impl fmt::Display for Bolt {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        write!(f, "M{}x{}", self.size_mm, self.length_mm)
+    }
+}
+
+fn sorted_rack(mut bolts: Vec<Bolt>) -> Vec<String> {
+    bolts.sort();
+    bolts.iter().map(|b| b.to_string()).collect()
+}
+'''

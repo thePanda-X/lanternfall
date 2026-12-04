@@ -1,0 +1,64 @@
+name = "El Desguace"
+chapter = "Capítulo 4: Option, Result y errores"
+
+intro = [
+  { say = "El Desguace. Cada barco que la Estática estrelló contra las rocas acaba aquí, tarde o temprano." },
+  { say = "Cuidado dónde pisas. En este sitio nada tiene garantizado estar ahí, y nada tiene garantizado funcionar." },
+  { say = "Lo que lo convierte en el lugar perfecto para aprender cómo trata Rust las cosas que faltan... y las que fallan." },
+  { say = "¡Eh! ¡Vosotros dos! No toquéis ese casco, que es estructural. Venid aquí, donde pueda veros." },
+]
+
+complete = [
+  { say = "¡La baliza vuelve a arder en la Roca de la Baliza! Mírala, reluciendo en cada pieza de latón del desguace." },
+  { say = "Es la primera vez en años que un barco puede ver este sitio *antes* de chocar con él. Menos naufragios para mí. Y ni me importa." },
+  { say = "Cinco balizas encendidas. Lo he contado dos veces. Sin errores." },
+  { say = "Al norte está el Archivo, donde los Vigías guardaban sus bitácoras. Llévate el `ParseError`, Vigía. Nos hará falta." },
+]
+
+[[npc]]
+name = "Cartel"
+idle = [
+  { say = "EL DESGUACE. Material rescatado, se vende tal cual. Contenido: Some(tesoro) o None. No se admiten devoluciones." },
+]
+
+[[npc]]
+name = "Chatarrero Rusk"
+idle = [
+  { say = "Primera regla del rescate: nunca des por hecho que la caja está llena. Segunda regla: nunca des por hecho que la caja es una caja." },
+]
+done = [
+  { say = "Todo el desguace en un solo manifiesto, y cada línea revuelta con nombre y apellidos. Podría acostumbrarme a esto." },
+  { say = "Si un manifiesto está mal, quiero que me lo *digan*, no llevarme una sorpresa. Resulta que ese es todo el truco." },
+]
+
+[[npc]]
+name = "Contable Pell"
+idle = [
+  { say = "Un hueco en blanco no es un cero. Un hueco en blanco no es un cero. Lo repito cada mañana para no olvidarlo nunca." },
+]
+done = [
+  { say = "Cada error en su propia columna. Empty, NoWeight, BadWeight. Nunca me había alegrado tanto de ver cosas salir mal." },
+]
+
+[[npc]]
+name = "La Grúa"
+idle = [
+  { say = "ESPERANDO ÓRDENES. FORMATO DE ÓRDENES: LIFT, ESPACIO, NÚMERO. GRACIAS." },
+]
+done = [
+  { say = "TODAS LAS ÓRDENES VALIDADAS ANTES DE ELEVAR. CERO COSAS CAÍDAS SOBRE CERO PERSONAS. NUEVO RÉCORD." },
+  { say = "Me cae bien esta grúa. Dice qué ha fallado y luego se *detiene*. Muy de Rust por su parte." },
+]
+
+[[npc]]
+name = "Nib"
+idle = [
+  { say = "¡Ayer encontré una caja! Dentro había otra caja. Y ESA estaba vacía." },
+  { say = "Ah. Un `Option<Option<Crate>>`. Todo un clásico." },
+]
+done = [
+  { say = "Rusk dice que de mayor podré dedicarme al rescate. Estoy practicando: Some(perno), None, None, Some(cuchara)..." },
+]
+
+[[npc]]
+name = "Barca de Marrow"

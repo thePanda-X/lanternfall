@@ -1,0 +1,57 @@
+# Documentação flutuante do Capítulo 6 (Fundição Mecânica): traits, genéricos, lifetimes, módulos.
+
+# ---------------------------------------------------------------- palavras-chave
+["trait"]
+doc = "Declara um conjunto de métodos que os tipos podem implementar, como uma interface: `trait Part { fn weight(&self) -> u32; }`. Os métodos podem ter corpo padrão. Implemente com `impl Part for Cog { ... }`."
+["dyn"]
+doc = "Marca um **objeto trait**: `dyn Part` é \"algum tipo que implementa Part\", escolhido em tempo de execução. O tamanho dele é desconhecido, então ele vive atrás de um ponteiro: `Box<dyn Part>`, `&dyn Part`. As chamadas passam por uma vtable (despacho dinâmico)."
+["where"]
+doc = "Lista os limites de trait (bounds) depois de uma assinatura, quando são longos demais para ler na mesma linha: `fn f<A, B>(a: &A, b: &B) where A: Part, B: Part + Clone { }`."
+["mod"]
+doc = "Declara um módulo, um espaço de nomes para itens: `mod parts { pub struct Cog; }`. Refira-se aos itens pelo caminho: `parts::Cog`. Tudo lá dentro é privado, a não ser que esteja marcado com `pub`."
+["pub"]
+doc = "Torna um item visível fora do seu módulo. Cada item escolhe separadamente: `pub struct` não torna os campos públicos, e cada método precisa do seu próprio `pub fn`. `pub(crate)` significa visível só dentro deste crate."
+["crate"]
+doc = "Num caminho, a raiz do crate atual: `crate::parts::Cog`. Em `pub(crate)`, limita a visibilidade a este crate."
+["super"]
+doc = "Num caminho, o módulo pai: dentro de `mod line`, `super::parts::Part` significa \"o módulo `parts` ao meu lado\"."
+["Self"]
+doc = "O tipo que está sendo implementado. Dentro de `impl Cog`, `Self` significa `Cog`: `fn new() -> Self { Self { teeth: 8 } }`. Dentro de um trait, é qualquer tipo que implemente o trait."
+
+# ---------------------------------------------------------------- tipos e traits
+["Box"]
+doc = "Um ponteiro com dono para um valor no heap: `Box::new(value)`. O valor é liberado quando a box é descartada. Usado principalmente para objetos trait, `Box<dyn Part>`, e para tipos recursivos."
+["Box::new"]
+doc = "Move um valor para o heap e devolve a `Box` dona dele: `let b: Box<dyn Part> = Box::new(Cog { teeth: 8 });`."
+["Display"]
+doc = "`std::fmt::Display`: como um tipo é impresso com `{}`, para pessoas. Nunca é derivado, você o escreve: `impl fmt::Display for Bolt { fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result { write!(f, \"M{}\", self.size) } }`. Você ganha `.to_string()` de brinde."
+["Debug"]
+doc = "`std::fmt::Debug`: como um tipo é impresso com `{:?}` (e `{:#?}` para saída bonita), para programadores. Geralmente derivado: `#[derive(Debug)]`."
+["fmt"]
+doc = "O módulo `std::fmt`: traits de formatação (`Display`, `Debug`) e seus auxiliares `Formatter` e `Result`. `use std::fmt;` e depois escreva `fmt::Display`."
+["Formatter"]
+doc = "`fmt::Formatter`: onde os impls de `Display`/`Debug` escrevem sua saída. Use `write!(f, ...)`; ele também carrega as opções de largura e precisão de `{:>8}` e companhia."
+["PartialEq"]
+doc = "O trait por trás de `==` e `!=`. Derive-o para comparar todos os campos: `#[derive(PartialEq)]`. \"Parcial\" porque alguns valores (o `NaN` dos floats) não são iguais a si mesmos."
+["Eq"]
+doc = "Um trait marcador: `==` é uma equivalência completa (todo valor é igual a si mesmo). Derive junto com `PartialEq` em tipos sem floats. Necessário para `Ord` e para chaves de `HashMap`."
+["PartialOrd"]
+doc = "O trait por trás de `<`, `>`, `<=`, `>=`. A ordenação derivada compara os campos na **ordem de declaração**, e as variantes de enum na ordem em que foram escritas."
+["Ord"]
+doc = "Uma ordem total: quaisquer dois valores podem ser comparados. Exigido por `.sort()`, `.max()`, `.min()` e pelas chaves de `BTreeMap`. Derive com `#[derive(PartialEq, Eq, PartialOrd, Ord)]`."
+["Clone"]
+doc = "O trait por trás de `.clone()`: uma cópia explícita, possivelmente cara. Derive com `#[derive(Clone)]` quando todos os campos forem `Clone`."
+["Copy"]
+doc = "Trait marcador: os valores são copiados bit a bit em vez de movidos, então a variável antiga continua utilizável. Só para dados pequenos e simples (números, `bool`, `char`, structs desses). Exige `Clone`."
+["ToString"]
+doc = "Fornece `.to_string()`. Você nunca o implementa diretamente: todo tipo com `Display` o ganha automaticamente."
+
+# ---------------------------------------------------------------- métodos e macros
+["write!"]
+doc = "Como `format!`, mas escreve num destino (um `Formatter` ou uma `String`) e devolve um `Result`: `write!(f, \"{}x{}\", w, h)`. O corpo típico de um impl de `Display`."
+["split_once"]
+doc = "Divide uma string na primeira ocorrência, devolvendo os dois lados: `\"cog x3\".split_once(' ')` é `Some((\"cog\", \"x3\"))`, ou `None` se não houver ocorrência."
+["strip_prefix"]
+doc = "Remove um prefixo se ele estiver lá: `\"x3\".strip_prefix('x')` é `Some(\"3\")`; sem o prefixo você recebe `None`."
+["max_by_key"]
+doc = "Método de iterador: o item com a maior chave: `parts.iter().max_by_key(|p| p.weight())`. Em caso de empate, devolve o **último** máximo."

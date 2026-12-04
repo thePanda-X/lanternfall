@@ -1,0 +1,61 @@
+name = "Gremio de Cartógrafos"
+chapter = "Capítulo 3: Structs y enums"
+
+intro = [
+  { say = "¡El Gremio de Cartógrafos! Aquí se dibujó cada carta náutica del archipiélago. Costas, corrientes, las rutas entre balizas..." },
+  { say = "Mmm. Ese poste dice que el muelle está en el mar. Y ese otro apunta al cielo. La Estática ha pasado por aquí." },
+  { say = "Hasta ahora nuestros programas hacían malabares con números y cadenas sueltas. Esta isla va de darles *forma* a los datos: structs y enums." },
+  { say = "¡¿Una barca?! ¡Espera, espera, no te vayas! ¡Aquí arriba, junto a la casita!" },
+]
+
+complete = [
+  { say = "La baliza del Gremio está encendida. Escucha: está enviando su primer informe en un año." },
+  { say = "He bajado el viejo puente del mirador oeste. En los días claros se ve el Desguace desde allí. Aunque ya casi no hay días claros." },
+  { say = "¡Cuatro balizas! Y llevamos con nosotros la carta del Gremio. Próxima parada: el Desguace, donde nada tiene garantizado estar donde debería." },
+]
+
+[[npc]]
+name = "Cartel"
+idle = [
+  { say = "GREMIO DE CARTÓGRAFOS. Estás aquí: (12, 20). ...Alguien lo ha tachado y ha escrito: ¿(20, 12)?" },
+  { say = "Dos números y ningún nombre. Ya ves por qué necesitan nuestra ayuda." },
+]
+
+[[npc]]
+name = "Aprendiz Tam"
+idle = [
+  { say = "¿Es (x, y) o (y, x)? Me lo apunté en la mano para no olvidarlo, y luego me lavé la mano." },
+]
+done = [
+  { say = "He vuelto a etiquetar cada chincheta de la casita. ¡Nombres de campo! ¡En todo! Hasta en mi fiambrera." },
+  { say = "Juno está en la colina de la brújula, cruzando el puente del este. Conoce todas las direcciones que existen. Las cuatro." },
+]
+
+[[npc]]
+name = "Agrimensora Juno"
+idle = [
+  { say = "Norte, este, sur, oeste. Cuatro direcciones. Lo he comprobado. Muchas veces. No hay más, diga lo que diga la Estática." },
+]
+done = [
+  { say = "El barómetro dice: despejado, luego niebla, 600 m de visibilidad. Medición: sí. Un día de los míos." },
+  { say = "La Sede del Gremio está cruzando el puente del norte. Orla no muerde. Más que nada, suspira mirando mapas." },
+]
+
+[[npc]]
+name = "Maestra Orla"
+idle = [
+  { say = "Una carta es una promesa sobre el mundo: así son las cosas. Haz esa promesa con cuidado." },
+]
+done = [
+  { say = "Hubo un tiempo en que todas las balizas hablaban el idioma del Gremio. Gracias a ti, la nuestra vuelve a hacerlo." },
+  { say = "Cuida bien de los apuntes de Tam por el camino. Ese crío dirigirá este gremio algún día. Que el cielo nos asista." },
+]
+
+[[npc]]
+name = "Cartel"
+idle = [
+  { say = "MIRADOR OESTE. Justo al nordeste: el Desguace. Justo al sur: el mar. Justo al oeste: más mar. Los cartógrafos son muy minuciosos." },
+]
+
+[[npc]]
+name = "Barca de Marrow"

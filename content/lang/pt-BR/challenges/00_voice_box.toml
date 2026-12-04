@@ -1,0 +1,92 @@
+title = "Uma Voz nos Destroços"
+
+intro = [
+  { say = "Minha caixa de voz roda um programinha em Rust. A Estática embaralhou tudo, e agora eu só consigo fazer clique." },
+  { say = "Vou abrir meu painel de acesso. Todo programa em Rust começa em `fn main()` -- vamos devolver a minha voz." },
+]
+outro = [
+  { say = "Eu sou Ferrous, construído em 1847! Rá! Consigo me ouvir de novo!" },
+  { say = "Agora: a ponte levadiça para o lado leste está emperrada. Quem a move é o Engrenagem enferrujado, perto do canal. Vamos dar uma olhada." },
+]
+
+lesson = '''
+Todo programa em Rust começa em `fn main()`. Para imprimir uma linha, use a macro `println!`. O `!` indica uma macro, e não uma função. Macros fazem coisas que funções não conseguem, como verificar sua string de formatação em tempo de compilação.
+
+```rust
+fn main() {
+    let ship = "Gull";
+    let crew = 12;
+    println!("O {} tem {} tripulantes", ship, crew);
+    println!("O {ship} tem {crew} tripulantes");
+}
+```
+
+- `let` declara uma variável. O Rust infere os tipos: `ship` é um `&str` (um slice de string) e `crew` é um `i32`.
+- `{}` é um espaço reservado, preenchido pelos argumentos depois da string, em ordem.
+- `{name}` coloca uma variável direto na string, como as f-strings do Python ou os template literals do JavaScript.
+- Instruções (statements) terminam com ponto e vírgula `;`.
+'''
+
+task = '''
+Faça o Ferrous dizer exatamente estas duas linhas:
+
+```
+Eu sou Ferrous, construído em 1847.
+Minha caldeira comporta 3 galões.
+```
+
+Use as variáveis `name`, `year` e `gallons`. Não digite os valores dentro das strings você mesmo!
+'''
+
+examples = '''
+```
+// Cada valor vem de uma variável:
+name    = "Ferrous"  // linha 1
+year    = 1847       // linha 1
+gallons = 3          // linha 2
+
+// Se name fosse "Rusty" e year fosse 1900,
+// a linha 1 imprimiria:
+Eu sou Rusty, construído em 1900.
+```
+'''
+
+starter = '''
+fn main() {
+    let name = "Ferrous";
+    let year = 1847;
+    let gallons = 3;
+
+    // Linha 1: Eu sou Ferrous, construído em 1847.
+    println!("...");
+
+    // Linha 2: Minha caldeira comporta 3 galões.
+}
+'''
+
+expected_stdout = '''
+Eu sou Ferrous, construído em 1847.
+Minha caldeira comporta 3 galões.
+'''
+
+hints = [
+  '''Coloque `{}` na string onde um valor deve entrar e liste a variável depois da string: `println!("Eu sou {}", name);`''',
+  '''Você também pode escrever o nome da variável dentro das chaves: `println!("Eu sou {name}");`''',
+  '''Você precisa de duas chamadas a `println!`, uma por linha. Atenção à pontuação: a primeira linha termina com ponto final.''',
+]
+
+forbid = [
+  { pattern = "sou Ferrous", why = "Use a variável `name` em vez de digitar \"Ferrous\" na string. A ideia é aprender os espaços reservados!" },
+  { pattern = "construído em 1847", why = "Use a variável `year` em vez de digitar 1847 na string. A ideia é aprender os espaços reservados!" },
+  { pattern = "comporta 3 galões", why = "Use a variável `gallons` em vez de digitar 3 na string." },
+]
+
+solution = '''
+fn main() {
+    let name = "Ferrous";
+    let year = 1847;
+    let gallons = 3;
+    println!("Eu sou {name}, construído em {year}.");
+    println!("Minha caldeira comporta {} galões.", gallons);
+}
+'''

@@ -1,0 +1,148 @@
+title = "El contador de salidas del Capitán Brine"
+
+intro = [
+  { say = "¡Por fin alguien cruza ese puente! Llevo semanas mirando al mar." },
+  { say = "Mi flota solo zarpa cuando las olas se calman. Mi máquina de contar predice cuándo. Predecía. En pasado." },
+  { say = "Bucles que producen un valor: ¡Rust sabe hacerlo! Y un `return` anticipado o dos." },
+]
+outro = [
+  { say = "¡Índice tres! ¡Dos olas tranquilas seguidas! ¡Izad las velas!" },
+  { say = "Hmm, devolver -1 para decir 'no encontrado' funciona... pero es un poco chapuza. Más adelante aprenderemos una forma mejor." },
+  { say = "Rust tiene un tipo especial solo para 'a lo mejor hay un valor'. Acuérdate de esto." },
+]
+
+lesson = '''
+# `loop` puede devolver un valor
+`loop` se repite hasta que haces `break`, y `break` puede sacar un valor del bucle:
+
+```rust
+let mut tries = 0;
+let result = loop {
+    tries += 1;
+    if tries == 5 {
+        break tries * 10;   // el bucle se evalúa como 50
+    }
+};
+```
+
+# `return` anticipado
+En mitad de una función, `return x;` sale de inmediato. Es habitual dentro de los bucles cuando ya has encontrado lo que buscabas.
+
+# Parámetros mutables
+Los parámetros también son inmutables por defecto. Para cambiar uno localmente, escribe `fn f(mut height: u64)`. El valor de quien llama no se ve afectado, porque la función recibe su propia copia.
+
+# Bucles con etiqueta
+```rust
+'outer: for x in 0..10 {
+    for y in 0..10 {
+        if x * y == 42 { break 'outer; }
+    }
+}
+```
+
+# Los índices son `usize`
+`array.len()` y los índices son `usize`. Para devolver un índice como `i32`, conviértelo con `i as i32`.
+'''
+
+task = '''
+- `steps_to_calm(height)`: si la altura es par, divídela entre dos; si es impar, multiplícala por tres y súmale 1. Cuenta los pasos hasta que la altura llegue a 1. Usa `loop` y `break` con un valor.
+- `launch_index(waves)`: encuentra el primer índice `i` en el que `waves[i]` y `waves[i + 1]` son ambos menores que 3. Devuelve `-1` si no hay ningún sitio así.
+'''
+
+examples = '''
+```
+steps_to_calm(1)    // 0   (ya está en calma)
+steps_to_calm(2)    // 1   (2 -> 1)
+steps_to_calm(6)    // 8   (6 3 10 5 16 8
+                    //      4 2 1)
+steps_to_calm(27)   // 111
+
+launch_index([5, 2, 4, 1, 1, 6, 0, 0])
+  // 3   (1, 1 en los índices 3 y 4)
+launch_index([0, 0, 9, 9, 9, 9, 9, 9])
+  // 0   (calma desde el principio)
+launch_index([9, 9, 9, 9, 9, 9, 2, 2])
+  // 6   (la última pareja posible)
+launch_index([5, 5, 5, 5, 5, 5, 5, 5])
+  // -1  (nunca hay calma)
+launch_index([2, 9, 2, 9, 2, 9, 2, 9])
+  // -1  (olas tranquilas, pero nunca 2 seguidas)
+```
+'''
+
+starter = '''
+// Par: divide entre dos. Impar: multiplica por tres y suma 1. Cuenta los pasos hasta llegar a 1.
+fn steps_to_calm(height: u64) -> u32 {
+    todo!()
+}
+
+// Primer índice en el que dos olas seguidas son ambas < 3, o -1 si no hay ninguno.
+fn launch_index(waves: [u32; 8]) -> i32 {
+    todo!()
+}
+'''
+
+tests = '''
+    #[test]
+    fn already_calm() {
+        assert_eq!(steps_to_calm(1), 0);
+    }
+
+    #[test]
+    fn six_takes_eight_steps() {
+        assert_eq!(steps_to_calm(6), 8, "6, 3, 10, 5, 16, 8, 4, 2, 1");
+    }
+
+    #[test]
+    fn twenty_seven_is_a_storm() {
+        assert_eq!(steps_to_calm(27), 111);
+    }
+
+    #[test]
+    fn finds_a_calm_window() {
+        assert_eq!(launch_index([5, 2, 4, 1, 1, 6, 0, 0]), 3);
+    }
+
+    #[test]
+    fn calm_at_the_start() {
+        assert_eq!(launch_index([0, 0, 9, 9, 9, 9, 9, 9]), 0);
+    }
+
+    #[test]
+    fn calm_at_the_very_end() {
+        assert_eq!(launch_index([9, 9, 9, 9, 9, 9, 2, 2]), 6);
+    }
+
+    #[test]
+    fn never_calm() {
+        assert_eq!(launch_index([5; 8]), -1);
+    }
+'''
+
+hints = [
+  '''Cambia el parámetro a `mut height: u64` para poder actualizarlo, y lleva la cuenta con `let mut steps = 0;`.''',
+  '''Dentro del `loop`: si `height <= 1`, `break steps;`. Si no, actualiza la altura con una expresión `if` y suma 1 a `steps`. Haz que el `loop` sea la última expresión de la función.''',
+  '''Para `launch_index`: `for i in 0..waves.len() - 1` y dentro, `if waves[i] < 3 && waves[i + 1] < 3 { return i as i32; }`. Después del bucle, devuelve `-1`.''',
+]
+
+solution = '''
+fn steps_to_calm(mut height: u64) -> u32 {
+    let mut steps = 0;
+    loop {
+        if height <= 1 {
+            break steps;
+        }
+        height = if height % 2 == 0 { height / 2 } else { height * 3 + 1 };
+        steps += 1;
+    }
+}
+
+fn launch_index(waves: [u32; 8]) -> i32 {
+    for i in 0..waves.len() - 1 {
+        if waves[i] < 3 && waves[i + 1] < 3 {
+            return i as i32;
+        }
+    }
+    -1
+}
+'''

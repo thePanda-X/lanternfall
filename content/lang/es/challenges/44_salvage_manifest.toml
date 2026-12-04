@@ -1,0 +1,422 @@
+title = "El manifiesto de rescate"
+
+intro = [
+  { say = "Aquí está, Vigía. El gordo. Todos los naufragios del desguace, anotados en el manifiesto de los antiguos Vigías." },
+  { say = "Líneas como `ITEM name=ancla weight=120 tide=LOW`. Hay cosas a las que solo se llega con la marea baja, ¿sabes?" },
+  { say = "Pero la Estática se metió en la tinta. La mitad de las líneas están revueltas. Si el lector se atraganta con una sola línea mala, perdemos el desguace entero." },
+  { say = "Fíjate en ese formato: un comando y luego campos `key=value`. ¡Es casi el Protocolo Linterna! Los errores que definamos aquí también los usará el Faro." },
+  { say = "Así que pongámosles nombre con cuidado. Un buen error dice exactamente qué ha fallado, y lleva consigo el texto malo para que alguien pueda arreglarlo." },
+]
+outro = [
+  { say = "Cada línea buena, leída; cada línea mala, señalada con el dedo. Todo el desguace en una lista. ¡Ja!" },
+  { say = "Y mira, la baliza está prendiendo. Nuestros barcos se perdieron en el mar porque nadie podía pedir ayuda. Nunca más." },
+  { say = "Guarda bien ese `ParseError`, Vigía. Cuando lleguemos a la Torre de Señales, será justo lo que necesita un parser de protocolo." },
+]
+
+lesson = '''
+# Muchos campos, un solo tipo de error
+Un parser puede fallar de muchas maneras. Dale una variante a cada una, y haz que la variante **lleve el texto culpable**:
+
+```rust
+#[derive(Debug, Clone, PartialEq)]
+enum ParseError {
+    Empty,                      // ""
+    UnknownCommand(String),     // "FLY"
+    MissingField(&'static str), // "tide"
+    BadNumber(String),          // "12x"
+    BadTide(String),            // "MID"
+    UnknownField(String),       // "color"
+}
+```
+
+`&'static str` es un slice de cadena que vive durante todo el programa, que es exactamente lo que es un literal como `"tide"`. Los nombres de campo están fijos en nuestro código, así que no hace falta reservar un `String` para ellos.
+
+# Reunir campos opcionales
+Los campos pueden llegar en cualquier orden. Guarda cada uno en un `Option` y exígelos al final con `ok_or` y `?`:
+
+```rust
+let mut tide: Option<Tide> = None;
+// ... en el bucle sobre los campos:
+"tide" => tide = Some(parse_tide(value)?),
+// ... después del bucle:
+let tide = tide
+    .ok_or(ParseError::MissingField("tide"))?;
+```
+
+Para el peso, convierte el `ParseIntError` en tu propio error antes del `?`: `.map_err(|_| ParseError::BadNumber(value.to_string()))`. Aquí una impl de `From` no ayudaría: un `ParseIntError` no recuerda el texto con el que se atragantó, y el mensaje de error es mucho más útil con él.
+
+Para obtener la primera palabra, sácala del iterador a mano: `let mut words = line.split_whitespace();` y luego `words.next()` devuelve un `Option<&str>` (`None` cuando no quedan palabras), y un bucle `for` sobre `words` recorre el resto.
+
+# Una lista que crece: Vec
+```rust
+let mut items = Vec::new();
+items.push(item);
+Ok(items)
+```
+
+(El Archivo te enseñará todo sobre `Vec`.)
+
+# ¿panic! o Result?
+- **Result** para cosas que pueden salir mal en un programa correcto: una entrada mala, un archivo que falta, una línea revuelta del manifiesto. Quien llama decide qué hacer.
+- **panic!** para bugs: una promesa rota *en el código*, cuando seguir adelante sería peor que parar. Por ejemplo, que te pidan repartir una carga entre cero barcos significa que el código que llama está mal, no los datos.
+
+```rust
+if boats == 0 {
+    panic!("no hay barcos que cargar");
+}
+```
+
+`assert!(condition, "mensaje")` hace lo mismo en una línea. `unwrap()` y `expect("por qué")` también son pánicos: úsalos solo cuando un fallo sería de verdad un bug.
+'''
+
+task = '''
+Las líneas del manifiesto son así: `ITEM name=ancla weight=120 tide=LOW` (con los campos en cualquier orden).
+
+1. `Display` para `ParseError`: `empty line`, `unknown command: X`, `missing field: X`, `bad number: X`, `bad tide: X`, `unknown field: X`. (Son los motivos de error del Protocolo Linterna, así que van en inglés.)
+2. `parse_tide(text)`: `"HIGH"` o `"LOW"` (exactamente); si no, `BadTide(text)`.
+3. `parse_item(line)`, comprobando en este orden:
+   - ninguna palabra: `Empty`
+   - la primera palabra no es `ITEM`: `UnknownCommand(word)`
+   - cada campo de izquierda a derecha: sin `=` da `UnknownField(el campo entero)`, una clave desconocida da `UnknownField(key)`, un peso malo da `BadNumber(value)`, una marea mala da `BadTide(value)`
+   - después, los campos que faltan, en el orden `name`, `weight`, `tide`: `MissingField("name")`...
+4. `parse_manifest(text)`: convierte cada línea en un `Vec<Item>`, **saltándote las líneas en blanco**. Si alguna línea es mala, devuelve el primer error.
+5. `share_per_boat(items, boats)`: el peso total dividido entre `boats`. Cero barcos es un bug de quien llama: `panic!` con un mensaje que contenga `no hay barcos`.
+'''
+
+examples = '''
+```
+// Display (.to_string()):
+Empty                  // "empty line"
+UnknownCommand("FLY")  // "unknown command: FLY"
+MissingField("tide")   // "missing field: tide"
+BadNumber("12x")       // "bad number: 12x"
+BadTide("MID")         // "bad tide: MID"
+UnknownField("color")  // "unknown field: color"
+
+parse_tide("HIGH")  // Ok(High)
+parse_tide("LOW")   // Ok(Low)
+parse_tide("low")   // Err(BadTide("low"))
+                    // (solo mayúsculas)
+parse_tide("MID")   // Err(BadTide("MID"))
+
+parse_item("ITEM name=ancla weight=120 tide=LOW")
+  // Ok(Item { name: "ancla",
+  //           weight: 120, tide: Low })
+parse_item(" ITEM tide=HIGH weight=7  name=campana ")
+  // Ok(Item { name: "campana",
+  //           weight: 7, tide: High })
+  // (cualquier orden; los espacios de más dan igual)
+parse_item("")     // Err(Empty)
+parse_item("   ")  // Err(Empty)
+parse_item("FLY name=gaviota")
+  // Err(UnknownCommand("FLY"))
+parse_item("item name=remo weight=1 tide=LOW")
+  // Err(UnknownCommand("item"))
+parse_item("ITEM name=remo weight=12x tide=LOW")
+  // Err(BadNumber("12x"))
+parse_item("ITEM name=remo weight=-4 tide=LOW")
+  // Err(BadNumber("-4"))
+parse_item("ITEM name=remo weight=1 tide=MID")
+  // Err(BadTide("MID"))
+parse_item("ITEM name=remo color=rojo weight=1 tide=LOW")
+  // Err(UnknownField("color"))
+parse_item("ITEM name=remo weight12 tide=LOW")
+  // Err(UnknownField("weight12")) (sin =)
+parse_item("ITEM weight=1 tide=LOW")
+  // Err(MissingField("name"))
+parse_item("ITEM name=remo tide=LOW")
+  // Err(MissingField("weight"))
+parse_item("ITEM name=remo weight=3")
+  // Err(MissingField("tide"))
+parse_item("ITEM")
+  // Err(MissingField("name"))
+parse_item("ITEM weight=montones")
+  // Err(BadNumber("montones"))
+  // (los errores de campo van antes
+  //  que los campos que faltan)
+
+// text tiene estas líneas:
+//   ITEM name=ancla weight=120 tide=LOW
+//   (línea vacía)
+//   (línea de espacios)
+//   ITEM name=campana weight=40 tide=HIGH
+parse_manifest(text)
+  // Ok([item ancla, item campana])
+  // (se saltan las líneas en blanco)
+parse_manifest("")  // Ok([])
+// text tiene estas líneas:
+//   ITEM name=ancla weight=120 tide=LOW
+//   ITEM name=?? weight=?? tide=LOW
+//   STATIC
+parse_manifest(text)
+  // Err(BadNumber("??")) (el primer error)
+
+// items: ancla (120), campana (40)
+share_per_boat(&items, 2)  // 80
+share_per_boat(&items, 3)  // 53 (redondea hacia abajo)
+share_per_boat(&[], 4)     // 0
+share_per_boat(&items, 0)  // pánico; el mensaje
+                           // contiene "no hay barcos"
+```
+'''
+
+starter = '''
+use std::fmt;
+
+// Del Gremio de Cartógrafos:
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Tide {
+    High,
+    Low,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+struct Item {
+    name: String,
+    weight: u32,
+    tide: Tide,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+enum ParseError {
+    Empty,
+    UnknownCommand(String),
+    MissingField(&'static str),
+    BadNumber(String),
+    BadTide(String),
+    UnknownField(String),
+}
+
+impl fmt::Display for ParseError {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        todo!()
+    }
+}
+
+// "HIGH" -> Tide::High, "LOW" -> Tide::Low
+fn parse_tide(text: &str) -> Result<Tide, ParseError> {
+    todo!()
+}
+
+// "ITEM name=ancla weight=120 tide=LOW"
+fn parse_item(line: &str) -> Result<Item, ParseError> {
+    let mut words = line.split_whitespace();
+    // 1. el comando: words.next()
+    // 2. los campos: for field in words { ... }
+    // 3. los campos que faltan
+    todo!()
+}
+
+// Cada línea que no esté en blanco, o el primer error.
+fn parse_manifest(text: &str) -> Result<Vec<Item>, ParseError> {
+    todo!()
+}
+
+// Peso total / barcos. Cero barcos es un bug: pánico.
+fn share_per_boat(items: &[Item], boats: u32) -> u32 {
+    todo!()
+}
+'''
+
+tests = '''
+    fn item(name: &str, weight: u32, tide: Tide) -> Item {
+        Item { name: name.to_string(), weight, tide }
+    }
+
+    #[test]
+    fn displays_every_error() {
+        assert_eq!(ParseError::Empty.to_string(), "empty line");
+        assert_eq!(ParseError::UnknownCommand("FLY".into()).to_string(), "unknown command: FLY");
+        assert_eq!(ParseError::MissingField("tide").to_string(), "missing field: tide");
+        assert_eq!(ParseError::BadNumber("12x".into()).to_string(), "bad number: 12x");
+        assert_eq!(ParseError::BadTide("MID".into()).to_string(), "bad tide: MID");
+        assert_eq!(ParseError::UnknownField("color".into()).to_string(), "unknown field: color");
+    }
+
+    #[test]
+    fn reads_the_tide() {
+        assert_eq!(parse_tide("HIGH"), Ok(Tide::High));
+        assert_eq!(parse_tide("LOW"), Ok(Tide::Low));
+        assert_eq!(parse_tide("low"), Err(ParseError::BadTide("low".into())), "las mareas van en mayúsculas");
+        assert_eq!(parse_tide("MID"), Err(ParseError::BadTide("MID".into())));
+    }
+
+    #[test]
+    fn parses_an_item() {
+        assert_eq!(parse_item("ITEM name=ancla weight=120 tide=LOW"), Ok(item("ancla", 120, Tide::Low)));
+    }
+
+    #[test]
+    fn fields_in_any_order() {
+        assert_eq!(parse_item("  ITEM tide=HIGH weight=7  name=campana "), Ok(item("campana", 7, Tide::High)));
+    }
+
+    #[test]
+    fn empty_and_unknown_commands() {
+        assert_eq!(parse_item(""), Err(ParseError::Empty));
+        assert_eq!(parse_item("   "), Err(ParseError::Empty));
+        assert_eq!(parse_item("FLY name=gaviota"), Err(ParseError::UnknownCommand("FLY".into())));
+        assert_eq!(parse_item("item name=ancla weight=1 tide=LOW"), Err(ParseError::UnknownCommand("item".into())));
+    }
+
+    #[test]
+    fn bad_values() {
+        assert_eq!(parse_item("ITEM name=mástil weight=12x tide=LOW"), Err(ParseError::BadNumber("12x".into())));
+        assert_eq!(parse_item("ITEM name=mástil weight=-4 tide=LOW"), Err(ParseError::BadNumber("-4".into())));
+        assert_eq!(parse_item("ITEM name=mástil weight=12 tide=MID"), Err(ParseError::BadTide("MID".into())));
+    }
+
+    #[test]
+    fn unknown_fields() {
+        assert_eq!(parse_item("ITEM name=mástil color=rojo weight=1 tide=LOW"), Err(ParseError::UnknownField("color".into())));
+        assert_eq!(parse_item("ITEM name=mástil weight12 tide=LOW"), Err(ParseError::UnknownField("weight12".into())));
+    }
+
+    #[test]
+    fn missing_fields() {
+        assert_eq!(parse_item("ITEM weight=1 tide=LOW"), Err(ParseError::MissingField("name")));
+        assert_eq!(parse_item("ITEM name=remo tide=LOW"), Err(ParseError::MissingField("weight")));
+        assert_eq!(parse_item("ITEM name=remo weight=3"), Err(ParseError::MissingField("tide")));
+        assert_eq!(parse_item("ITEM"), Err(ParseError::MissingField("name")));
+    }
+
+    #[test]
+    fn errors_in_fields_come_before_missing_fields() {
+        assert_eq!(parse_item("ITEM weight=montones"), Err(ParseError::BadNumber("montones".into())));
+    }
+
+    #[test]
+    fn parses_a_whole_manifest() {
+        let manifest = "ITEM name=ancla weight=120 tide=LOW\n\n  \nITEM name=campana weight=40 tide=HIGH\n";
+        assert_eq!(
+            parse_manifest(manifest),
+            Ok(vec![item("ancla", 120, Tide::Low), item("campana", 40, Tide::High)]),
+            "las líneas en blanco se saltan"
+        );
+        assert_eq!(parse_manifest(""), Ok(vec![]));
+    }
+
+    #[test]
+    fn a_scrambled_line_spoils_the_manifest() {
+        let manifest = "ITEM name=ancla weight=120 tide=LOW\nITEM name=?? weight=?? tide=LOW\nSTATIC\n";
+        assert_eq!(parse_manifest(manifest), Err(ParseError::BadNumber("??".into())), "informa de la PRIMERA línea mala");
+    }
+
+    #[test]
+    fn shares_the_load() {
+        let items = [item("ancla", 120, Tide::Low), item("campana", 40, Tide::High)];
+        assert_eq!(share_per_boat(&items, 2), 80);
+        assert_eq!(share_per_boat(&items, 3), 53);
+        assert_eq!(share_per_boat(&[], 4), 0);
+    }
+
+    #[test]
+    #[should_panic(expected = "no hay barcos")]
+    fn zero_boats_is_a_bug() {
+        share_per_boat(&[item("remo", 3, Tide::Low)], 0);
+    }
+'''
+
+hints = [
+  '''Empieza por lo pequeño. `Display` es un único `match self` con un `write!(f, "bad number: {s}")` por variante. `parse_tide` es un `match text { "HIGH" => Ok(Tide::High), "LOW" => Ok(Tide::Low), other => Err(ParseError::BadTide(other.to_string())) }`.''',
+  '''En `parse_item`: `let command = words.next().ok_or(ParseError::Empty)?;` y luego comprueba `command != "ITEM"`. Ten `let mut name = None;` (y lo mismo con weight y tide), y para cada campo: `let (key, value) = field.split_once('=').ok_or(ParseError::UnknownField(field.to_string()))?;` y después `match key { "name" => ..., "weight" => ..., "tide" => ..., _ => return Err(ParseError::UnknownField(key.to_string())) }`.''',
+  '''Termina `parse_item` con `Ok(Item { name: name.ok_or(ParseError::MissingField("name"))?, ... })`. `parse_manifest`: recorre `text.lines()`, haz `continue` si `line.trim().is_empty()` y si no `items.push(parse_item(line)?)`. `share_per_boat`: `if boats == 0 { panic!("no hay barcos que cargar"); }`, luego suma `item.weight` en un bucle y divide.''',
+]
+
+solution = '''
+use std::fmt;
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Tide {
+    High,
+    Low,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+struct Item {
+    name: String,
+    weight: u32,
+    tide: Tide,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+enum ParseError {
+    Empty,
+    UnknownCommand(String),
+    MissingField(&'static str),
+    BadNumber(String),
+    BadTide(String),
+    UnknownField(String),
+}
+
+impl fmt::Display for ParseError {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            ParseError::Empty => write!(f, "empty line"),
+            ParseError::UnknownCommand(c) => write!(f, "unknown command: {c}"),
+            ParseError::MissingField(name) => write!(f, "missing field: {name}"),
+            ParseError::BadNumber(s) => write!(f, "bad number: {s}"),
+            ParseError::BadTide(s) => write!(f, "bad tide: {s}"),
+            ParseError::UnknownField(k) => write!(f, "unknown field: {k}"),
+        }
+    }
+}
+
+fn parse_tide(text: &str) -> Result<Tide, ParseError> {
+    match text {
+        "HIGH" => Ok(Tide::High),
+        "LOW" => Ok(Tide::Low),
+        other => Err(ParseError::BadTide(other.to_string())),
+    }
+}
+
+fn parse_item(line: &str) -> Result<Item, ParseError> {
+    let mut words = line.split_whitespace();
+    let command = words.next().ok_or(ParseError::Empty)?;
+    if command != "ITEM" {
+        return Err(ParseError::UnknownCommand(command.to_string()));
+    }
+    let mut name = None;
+    let mut weight = None;
+    let mut tide = None;
+    for field in words {
+        let (key, value) = field.split_once('=').ok_or(ParseError::UnknownField(field.to_string()))?;
+        match key {
+            "name" => name = Some(value.to_string()),
+            "weight" => {
+                let kg = value.parse::<u32>().map_err(|_| ParseError::BadNumber(value.to_string()))?;
+                weight = Some(kg);
+            }
+            "tide" => tide = Some(parse_tide(value)?),
+            _ => return Err(ParseError::UnknownField(key.to_string())),
+        }
+    }
+    Ok(Item {
+        name: name.ok_or(ParseError::MissingField("name"))?,
+        weight: weight.ok_or(ParseError::MissingField("weight"))?,
+        tide: tide.ok_or(ParseError::MissingField("tide"))?,
+    })
+}
+
+fn parse_manifest(text: &str) -> Result<Vec<Item>, ParseError> {
+    let mut items = Vec::new();
+    for line in text.lines() {
+        if line.trim().is_empty() {
+            continue;
+        }
+        items.push(parse_item(line)?);
+    }
+    Ok(items)
+}
+
+fn share_per_boat(items: &[Item], boats: u32) -> u32 {
+    if boats == 0 {
+        panic!("no hay barcos que cargar");
+    }
+    let mut total = 0;
+    for item in items {
+        total += item.weight;
+    }
+    total / boats
+}
+'''

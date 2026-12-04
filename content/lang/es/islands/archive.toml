@@ -1,0 +1,51 @@
+name = "El Archivo"
+chapter = "Capítulo 5: Colecciones e iteradores"
+
+intro = [
+  { say = "El Archivo. Aquí acaba cada bitácora que ha escrito un Vigía: viento, mareas, barcos, de todo. Siglos de papeles." },
+  { say = "Hm. Hay papel flotando en el puerto. Ahí no es donde va el papel." },
+  { say = "¡Visitas! ¡Visitas de verdad! Perdón, cuidado dónde pisáis, ese montón es el año 312. ¡Por aquí, por favor!" },
+]
+
+complete = [
+  { say = "La baliza del Archivo está encendida. Cada bitácora en su estante, cada ficha en su cajón. Como debe ser." },
+  { say = "He leído el Índice que has construido, Vigía. Las últimas notas de todos los Vigías apuntan al mismo sitio. Al Faro." },
+  { say = "Entonces allí fueron. Y allí vamos nosotros... algún día. Primero, la Fundición de Relojería, al este." },
+  { say = "¡Volved a visitarnos! Para entonces tendré todo el año 312 colocado. Seguramente. Quizá." },
+]
+
+[[npc]]
+name = "Paje Lio"
+idle = [
+  { say = "La Archivista Moth dice que a un paje se le debe ver pero no oír. Yo digo que se le debe ver Y oír. Seguimos debatiéndolo." },
+]
+done = [
+  { say = "Estantes en orden, lámparas encendidas. ¡Igual hoy hasta puedo LEER algo en vez de cargarlo!" },
+  { say = "¿Sabías que un Vec puede contener un Vec? Una vez puse un estante entero en un estante. A Moth no le hizo gracia." },
+]
+
+[[npc]]
+name = "Cartel"
+idle = [
+  { say = "EL ARCHIVO. Cada bitácora en su sitio. Se ruega no dar de comer a los ratones de biblioteca. -- La Archivista" },
+]
+
+[[npc]]
+name = "Archivista Moth"
+idle = [
+  { say = "Una biblioteca sin índice no es más que un montón muy grande. Yo no guardo montones." },
+]
+done = [
+  { say = "El Índice está completo. Lo he leído tres veces. Puede que lo lea una cuarta." },
+  { say = "Si alguna vez necesitas encontrar algo, Vigía -- lo que sea --, ya sabes dónde está el Archivo." },
+]
+
+[[npc]]
+name = "Atril"
+idle = [
+  { say = "Una bitácora abierta, sujeta con una piedra. «Año 498. Niebla. Viento 12. Marea alta. El Faro ha vuelto a llamar esta noche. Respondemos al alba.»" },
+  { say = "Firmado por los Vigías. Por todos. ...Es la última página del libro." },
+]
+
+[[npc]]
+name = "Barca de Marrow"

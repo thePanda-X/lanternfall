@@ -1,0 +1,125 @@
+title = "Lendo o Medidor de Maré"
+
+intro = [
+  { say = "Você veio pelo mar? Então talvez possa ajudar. Nosso medidor de maré enlouqueceu com a Estática." },
+  { say = "Ele manda as leituras como texto, cheias de espaços perdidos e às vezes puro lixo. O programa do porto engasga com elas." },
+  { say = "Entra texto, sai número. Isso é trabalho para análise (parsing)... e sombreamento." },
+]
+outro = [
+  { say = "Profundidade 12m: segura! Está funcionando! Ah, eu podia dar um beijo nesse caranguejo." },
+  { say = "Por favor, não. Minha carapaça é muito sensível." },
+  { say = "O Velho Pike está no píer leste. As redes dele estão um caos -- ele ia adorar uma ajuda." },
+]
+
+lesson = '''
+# Sombreamento (shadowing)
+Você pode declarar uma nova variável com o **mesmo nome** de uma antiga. A nova esconde (sombreia) a antiga, e pode até ter outro tipo:
+
+```rust
+let input = "  42 ";        // &str
+let input = input.trim();   // &str, sem os espaços
+let input: u32 = input.parse().unwrap();  // agora um u32
+```
+
+Isso não é mutação: cada `let` cria uma variável totalmente nova. É o jeito idiomático de dizer "mesmo valor, próxima etapa do processamento", e você não precisa de nomes como `input_str` e `input_num`.
+
+# Converter texto pode falhar
+`"42".parse::<u32>()` retorna um `Result<u32, ParseIntError>`: ou `Ok(42)` ou `Err(...)`. O Rust obriga você a lidar com a falha. Não existe `NaN` nem exceção passando batido. Por enquanto, a saída fácil:
+
+```rust
+let n: u32 = text.parse().unwrap_or(0);  // 0 se falhar
+```
+
+(Vamos aprender tratamento de erros de verdade no Ferro-Velho.) A sintaxe `::<u32>`, chamada de "turbofish", diz ao `parse` qual tipo você quer, a menos que o Rust já consiga inferir por uma anotação.
+
+# Montando strings
+`format!` funciona como `println!`, mas retorna uma `String` em vez de imprimir:
+
+```rust
+let msg = format!("Profundidade {}m", 12);   // String
+```
+'''
+
+task = '''
+- `parse_depth(raw)`: remova os espaços em branco, converta o número e retorne `0` se a leitura for lixo.
+- `tide_report(raw)`: retorne uma `String` como `"Profundidade 12m: segura"`. O estado é `segura` se a profundidade for no máximo 30, senão `funda`.
+'''
+
+examples = '''
+```
+parse_depth("7")        // 7
+parse_depth("  42 ")    // 42 (espaços removidos)
+parse_depth("\t19\n")   // 19 (tabs/quebras de linha também)
+parse_depth("alga")     // 0  (lixo)
+parse_depth("")         // 0  (vazio)
+parse_depth("-5")       // 0  (nada de negativos)
+
+tide_report(" 12 ")     // "Profundidade 12m: segura"
+tide_report("30")       // "Profundidade 30m: segura"
+tide_report("31")       // "Profundidade 31m: funda"
+tide_report("alga")     // "Profundidade 0m: segura"
+```
+'''
+
+starter = '''
+// As leituras chegam como "  42 " -- ou às vezes lixo completo.
+fn parse_depth(raw: &str) -> u32 {
+    // Remova os espaços e converta. Leituras-lixo viram 0.
+    todo!()
+}
+
+// ex.: "Profundidade 12m: segura" ou "Profundidade 45m: funda"
+fn tide_report(raw: &str) -> String {
+    todo!()
+}
+'''
+
+tests = '''
+    #[test]
+    fn parses_a_clean_reading() {
+        assert_eq!(parse_depth("7"), 7);
+    }
+
+    #[test]
+    fn trims_whitespace() {
+        assert_eq!(parse_depth("  42 "), 42);
+        assert_eq!(parse_depth("\t19\n"), 19);
+    }
+
+    #[test]
+    fn garbage_becomes_zero() {
+        assert_eq!(parse_depth("alga"), 0);
+        assert_eq!(parse_depth(""), 0);
+        assert_eq!(parse_depth("-5"), 0, "profundidades não podem ser negativas");
+    }
+
+    #[test]
+    fn reports_safe_water() {
+        assert_eq!(tide_report(" 12 "), "Profundidade 12m: segura");
+        assert_eq!(tide_report("30"), "Profundidade 30m: segura");
+    }
+
+    #[test]
+    fn reports_deep_water() {
+        assert_eq!(tide_report("45"), "Profundidade 45m: funda");
+    }
+'''
+
+hints = [
+  '''`raw.trim()` retorna um `&str` sem os espaços em branco do começo e do fim.''',
+  '''`raw.trim().parse().unwrap_or(0)` -- como a função retorna `u32`, o Rust infere para qual tipo converter.''',
+  '''Para o relatório: `let depth = parse_depth(raw);`, escolha o estado com uma expressão `if` e depois `format!("Profundidade {depth}m: {status}")`.''',
+]
+
+solution = '''
+fn parse_depth(raw: &str) -> u32 {
+    let raw = raw.trim();
+    raw.parse().unwrap_or(0)
+}
+
+fn tide_report(raw: &str) -> String {
+    let depth = parse_depth(raw);
+    let status = if depth <= 30 { "segura" } else { "funda" };
+    format!("Profundidade {depth}m: {status}")
+}
+'''

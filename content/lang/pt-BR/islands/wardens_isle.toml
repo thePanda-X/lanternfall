@@ -1,0 +1,59 @@
+name = "Ilha do Guardião"
+chapter = "Capítulo 2: Posse e Empréstimo"
+
+intro = [
+  { say = "Ilha do Guardião. Todo item aqui é registrado, todo dono é cadastrado. O Guardião dos Empréstimos faz questão." },
+  { say = "É aqui que o Rust fica *interessante*. As ideias daqui são o que torna o Rust diferente de qualquer linguagem que você conhece." },
+  { say = "ALTO! Recém-chegados devem passar pela alfândega. Por aqui." },
+]
+
+complete = [
+  { say = "A baliza da Ilha do Guardião está acesa. O tribunal está satisfeito." },
+  { say = "A maioria amaldiçoa minhas leis ao chegar. Os sábios aprendem que as leis os protegem." },
+  { say = "Três balizas! Mais adiante ficam a Guilda dos Cartógrafos, o Ferro-Velho... e um dia, o próprio Farol." },
+]
+
+[[npc]]
+name = "Placa"
+idle = [
+  { say = "ILHA DO GUARDIÃO. Todo item tem exatamente um dono. Quem pega emprestado devolve. -- Por ordem do Guardião" },
+]
+
+[[npc]]
+name = "Meirinho Rook"
+idle = [
+  { say = "Um dono por item. Não é complicado. É a LEI." },
+]
+done = [
+  { say = "Seus papéis estão em ordem. O Escrivão Quill, no salão de registros a oeste, precisa de uma mão." },
+]
+
+[[npc]]
+name = "Escrivão Quill"
+idle = [
+  { say = "Registros, registros, registros. Cuidado para não levar nenhum. Pegar emprestado pode. Levar, não." },
+]
+done = [
+  { say = "Tudo carimbado e arquivado. A cartógrafa Vela, no salão leste, tem um problema de endereço." },
+]
+
+[[npc]]
+name = "Cartógrafa Vela"
+idle = [
+  { say = "Todo endereço aponta para algum lugar. Um slice de string é a mesma coisa: aponta para dentro do original." },
+]
+done = [
+  { say = "Baixei a ponte do tribunal. O Guardião está esperando por você. Boa sorte." },
+]
+
+[[npc]]
+name = "O Guardião dos Empréstimos"
+idle = [
+  { say = "Ordem. Posse. Tempos de vida. Estes são os pilares desta ilha." },
+]
+done = [
+  { say = "Você foi a julgamento e o compilador não encontrou culpa. Poucos podem dizer isso na primeira visita." },
+]
+
+[[npc]]
+name = "Barco do Marrow"

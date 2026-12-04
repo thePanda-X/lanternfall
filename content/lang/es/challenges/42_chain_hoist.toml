@@ -1,0 +1,191 @@
+title = "El polipasto"
+
+intro = [
+  { say = "ORDEN RECIBIDA. ORDEN NO ENTENDIDA. DETENIÉNDOME. ORDEN RECIBIDA. ORDEN NO ENTENDIDA. DETENIÉNDOME." },
+  { say = "Pobrecilla. La Estática la atiborró de órdenes basura y ahora se para en seco con cada una. Las órdenes de Pell son así: `LIFT 120`." },
+  { say = "LIFT. UNO. DOS. CERO. ...POR FAVOR, COMPRUEBE LA ORDEN ANTES DE QUE YO DEJE CAER ALGO SOBRE ALGUIEN." },
+  { say = "Cada orden puede fallar de tres maneras, y cada comprobación necesita un `match`. A menos que... usemos el signo de interrogación." },
+]
+outro = [
+  { say = "ORDEN ENTENDIDA. ELEVANDO. *ñiiiec* ...ELEVANDO. NIVEL DE SATISFACCIÓN: ALTO." },
+  { say = "BAJANDO LA PASARELA HACIA LA ROCA DE LA BALIZA. QUE TENGA UN BUEN DÍA, VIGÍA." },
+  { say = "¿Lo has visto? El `?` ha convertido una escalera de `match` en tres líneas bien ordenadas. Pell querrá verlo." },
+]
+
+lesson = '''
+# Pasar los errores hacia arriba
+La mayoría de funciones no pueden arreglar un error por sí mismas. Solo quieren pasárselo a quien las llamó. Con `match` eso se alarga:
+
+```rust
+let n = match text.parse::<u32>() {
+    Ok(n) => n,
+    Err(e) => return Err(e),
+};
+```
+
+# El operador ?
+`?` hace exactamente eso, en un solo carácter:
+
+```rust
+fn double(text: &str)
+    -> Result<u32, ParseIntError> {
+    // Err: lo devuelve ya. Ok: lo desenvuelve.
+    let n: u32 = text.parse()?;
+    Ok(n * 2)
+}
+```
+
+Es la versión de Rust de una excepción que sube por la pila, solo que **visible**: cada `?` marca un punto donde la función puede volver antes de tiempo. Nada se propaga en silencio.
+
+`?` solo funciona dentro de una función que devuelve un `Result` (o un `Option`), porque necesita algún sitio adonde mandar el error. Usarlo en una función que devuelve `u32` es un error de compilación.
+
+`?` también funciona con `Option` dentro de una función que devuelve `Option`: un `None` hace que se devuelva `None` antes de tiempo.
+
+# Mezclar Option y Result
+`?` no convierte por su cuenta un `None` en un `Err`: ¿cuál sería el error? Lo dices tú:
+
+```rust
+let rest = order
+    .strip_prefix("LIFT ")
+    .ok_or("no es una orden LIFT".to_string())?;
+```
+
+- `ok_or(err)`: `Some(v)` pasa a ser `Ok(v)` y `None` pasa a ser `Err(err)`.
+- `map_err(|e| ...)`: cambia el **error** de dentro de un `Result` y deja `Ok` como está. Aquí convertimos un `ParseIntError` en nuestro propio mensaje `String`:
+
+```rust
+let kg: u32 = text
+    .parse()
+    .map_err(|e| format!("peso incorrecto: {e}"))?;
+```
+
+`strip_prefix("LIFT ")` da `Some(resto del texto)` si el texto empieza por `"LIFT "`, y `None` si no.
+
+# Retornos anticipados
+Siempre puedes devolver un error tú mismo: `return Err(format!("demasiado pesado: {kg}"));`
+'''
+
+task = '''
+Las órdenes son así: `"LIFT 120"` (LIFT significa "elevar"; la grúa solo entiende las órdenes en inglés). El límite de la grúa es de 500 kg.
+
+`order_weight(order)` devuelve el peso, o un error `String`, comprobando en este orden:
+- no empieza por `"LIFT "`: `"no es una orden LIFT"`
+- el peso no es un número: `"peso incorrecto: "` + el mensaje del error de `parse` (p. ej. `"peso incorrecto: invalid digit found in string"`)
+- más de 500 kg: `"demasiado pesado: "` + el peso (p. ej. `"demasiado pesado: 600"`)
+
+`total_load(orders)` suma los pesos de todas las órdenes. Si **alguna** orden falla, devuelve el error de esa orden (el primero).
+
+Usa `?`, `ok_or` y `map_err` en vez de un `match` en cada paso.
+'''
+
+examples = '''
+```
+order_weight("LIFT 120")  // Ok(120)
+order_weight("LIFT 500")  // Ok(500)
+                          // (500 vale)
+order_weight("LIFT 600")
+  // Err("demasiado pesado: 600")
+order_weight("DROP 120")
+  // Err("no es una orden LIFT")
+order_weight("lift 120")
+  // Err("no es una orden LIFT")
+  // (las mayúsculas cuentan)
+order_weight("")
+  // Err("no es una orden LIFT")
+order_weight("LIFT 1x0")  // en una línea:
+  // Err("peso incorrecto: invalid digit
+  //      found in string")
+order_weight("LIFT ")     // en una línea:
+  // Err("peso incorrecto: cannot parse
+  //      integer from empty string")
+
+total_load(&["LIFT 100", "LIFT 20",
+             "LIFT 3"])   // Ok(123)
+total_load(&[])           // Ok(0)
+total_load(&["LIFT 100", "LIFT 900",
+             "PING", "LIFT 5"])
+  // Err("demasiado pesado: 900")
+  // (el primer error)
+total_load(&["LIFT 100", "PING",
+             "LIFT 900"])
+  // Err("no es una orden LIFT")
+```
+'''
+
+starter = '''
+// "LIFT 120" -> 120
+fn order_weight(order: &str) -> u32 {
+    let rest = order.strip_prefix("LIFT ")?;
+    let kg = rest.trim().parse()?;
+    kg
+}
+
+// La suma de todos los pesos, o el error de la primera orden que falle.
+fn total_load(orders: &[&str]) -> Result<u32, String> {
+    todo!()
+}
+'''
+
+tests = '''
+    #[test]
+    fn reads_a_lift_order() {
+        assert_eq!(order_weight("LIFT 120"), Ok(120));
+        assert_eq!(order_weight("LIFT 500"), Ok(500), "500 kg justos están permitidos");
+    }
+
+    #[test]
+    fn rejects_other_orders() {
+        assert_eq!(order_weight("DROP 120"), Err("no es una orden LIFT".to_string()));
+        assert_eq!(order_weight(""), Err("no es una orden LIFT".to_string()));
+    }
+
+    #[test]
+    fn rejects_bad_weights() {
+        assert_eq!(order_weight("LIFT 1x0"), Err("peso incorrecto: invalid digit found in string".to_string()));
+        assert_eq!(order_weight("LIFT "), Err("peso incorrecto: cannot parse integer from empty string".to_string()));
+    }
+
+    #[test]
+    fn rejects_heavy_loads() {
+        assert_eq!(order_weight("LIFT 600"), Err("demasiado pesado: 600".to_string()));
+    }
+
+    #[test]
+    fn totals_good_orders() {
+        assert_eq!(total_load(&["LIFT 100", "LIFT 20", "LIFT 3"]), Ok(123));
+        assert_eq!(total_load(&[]), Ok(0));
+    }
+
+    #[test]
+    fn stops_at_the_first_bad_order() {
+        assert_eq!(total_load(&["LIFT 100", "LIFT 900", "PING", "LIFT 5"]), Err("demasiado pesado: 900".to_string()));
+        assert_eq!(total_load(&["LIFT 100", "PING", "LIFT 900"]), Err("no es una orden LIFT".to_string()));
+    }
+'''
+
+hints = [
+  '''Primero la firma: `?` necesita una función que devuelva un `Result`. Déjala así: `fn order_weight(order: &str) -> Result<u32, String>`, y envuelve el valor final: `Ok(kg)`.''',
+  '''`strip_prefix` da un `Option`, así que conviértelo antes en un `Result`: `.ok_or("no es una orden LIFT".to_string())?`. Para el número: `let kg: u32 = rest.trim().parse().map_err(|e| format!("peso incorrecto: {e}"))?;` Después, `if kg > 500 { return Err(format!("demasiado pesado: {kg}")); }`.''',
+  '''`total_load`: `let mut total = 0; for order in orders { total += order_weight(order)?; } Ok(total)`''',
+]
+
+solution = '''
+fn order_weight(order: &str) -> Result<u32, String> {
+    let rest = order
+    .strip_prefix("LIFT ")
+    .ok_or("no es una orden LIFT".to_string())?;
+    let kg: u32 = rest.trim().parse().map_err(|e| format!("peso incorrecto: {e}"))?;
+    if kg > 500 {
+        return Err(format!("demasiado pesado: {kg}"));
+    }
+    Ok(kg)
+}
+
+fn total_load(orders: &[&str]) -> Result<u32, String> {
+    let mut total = 0;
+    for order in orders {
+        total += order_weight(order)?;
+    }
+    Ok(total)
+}
+'''

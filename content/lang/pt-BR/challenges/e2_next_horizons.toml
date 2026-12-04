@@ -1,0 +1,455 @@
+title = "O Diário do Vigia"
+
+intro = [
+  { say = "Todo Vigia escreve uma última página antes de a baliza ser acesa: o Diário do Vigia. Por onde andou. Como estava o mar. O que aprendeu." },
+  { say = "Aqui está o seu diário de bordo, Vigia: uma mensagem de cada ilha que você reacendeu, no Protocolo Lanterna. A Estática cravou as garras em algumas linhas, claro." },
+  { say = "Olhe só este programa, Vigia. Os enums vêm da Guilda, os erros do Ferro-Velho, o parser da Torre de Sinais... Cada pedaço dele é algo que você construiu." },
+  { say = "Só faltam três partes pequenas. Vamos escrever a última página juntos." },
+]
+outro = [
+  { say = "Onze balizas. Um porto calmo. E três linhas de Estática, ignoradas, como deve ser." },
+  { say = "Quando me tranquei no Farol, eu não sabia se alguém viria. Você veio, e aprendeu durante todo o caminho até aqui." },
+  { say = "A lição na sua mesa fala do que existe além da borda dos nossos mapas. Leia quando quiser. Agora, vamos acender esta baliza." },
+]
+
+lesson = '''
+# A jornada inteira num só programa
+Olhe o código inicial. Você vai reconhecer tudo nele:
+
+- `Tide` e `Message`: enums carregando dados (Guilda dos Cartógrafos).
+- `ParseError` e `?`: erros como valores (o Ferro-Velho).
+- `.lines()`, iteradores, `filter_map`, `min_by_key`: coleções (o Arquivo).
+- `impl Display`, `impl FromStr`: traits (a Fundição Mecânica, a Torre de Sinais).
+- `Option<(&str, u32)>` pegando emprestado de um slice: posse e tempos de vida (Ilha do Guardião).
+
+As suas três peças que faltam são pequenas. O resto desta lição fala de para onde ir em seguida.
+
+# Próximo horizonte: Cargo e crates.io
+Tudo aqui foi compilado com o `rustc` puro. Projetos de verdade usam o **Cargo**, a ferramenta de build e gerenciador de pacotes do Rust (pense em `npm` ou `pip`, mais o sistema de build, tudo num só):
+
+```
+cargo new keeper_log    # cria Cargo.toml e src/main.rs
+cargo run               # compila e roda
+cargo test              # roda os seus #[test]s, como a forja fazia
+cargo add serde         # adiciona uma biblioteca (um "crate")
+cargo clippy            # um linter amigável com milhares de dicas
+cargo fmt               # formata o seu código
+```
+
+As bibliotecas moram no **crates.io**, e a documentação delas no **docs.rs**.
+
+# Próximo horizonte: `serde`
+O `serde` transforma os seus tipos em JSON, TOML, YAML e mais (e de volta) com um derive:
+
+```rust
+use serde::{Deserialize, Serialize};
+
+#[derive(Serialize, Deserialize)]
+enum Tide { High, Low }
+
+let json = serde_json::to_string(&Tide::High)?; // "\"High\""
+```
+
+O jogo que você está jogando carrega as ilhas e os desafios com `serde`!
+
+# Próximo horizonte: `async` e `tokio`
+Threads são ótimas para algumas centenas de conexões. Para dezenas de milhares, a maioria ociosa, o Rust tem `async`/`.await`. Um runtime como o **tokio** faz malabarismo com muitas tarefas leves em poucas threads:
+
+```rust
+#[tokio::main]
+async fn main() -> std::io::Result<()> {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:7878").await?;
+    loop {
+        let (socket, _) = listener.accept().await?;
+        tokio::spawn(async move { /* atende uma baliza */ });
+    }
+}
+```
+
+É o Farol de novo, mas cada conexão é uma tarefa barata em vez de uma thread. As mesmas regras de posse, o mesmo `Send` e `'static`.
+
+# O que ler em seguida
+- **The Rust Programming Language** ("o Livro"): gratuito, e o melhor próximo passo.
+- **Rust by Example** e **Rustlings**: exercícios pequenos, como os daqui.
+- A **documentação da std** (`doc.rust-lang.org/std`): agora você consegue lê-la!
+- O **tutorial do Tokio** e o **Async Book**, quando você quiser partir para o async.
+'''
+
+task = '''
+Preencha as três peças que faltam para que o programa imprima:
+
+```
+== O Diário do Vigia ==
+WreckShore: vento 9, maré LOW
+Tidewater: vento 12, maré HIGH
+WardensIsle: vento 7, maré LOW
+Cartographers: vento 5, maré HIGH
+Wreckyard: vento 14, maré LOW
+Archive: vento 3, maré LOW
+Foundry: vento 8, maré HIGH
+SignalTower: vento 21, maré HIGH
+Hive: vento 17, maré LOW
+Lighthouse: vento 40, maré HIGH
+DawnHarbor: vento 0, maré HIGH
+balizas acesas: 11
+mensagens: 15
+estática ignorada: 3
+mais calma: DawnHarbor (vento 0)
+Fim... por enquanto.
+```
+
+- `impl Display for Tide`: `HIGH` ou `LOW`, como no protocolo.
+- `read_log(log)`: pule as linhas em branco e faça o parse de todas as outras como `Message`. Retorne as mensagens que passaram no parser e quantas linhas não passaram (o ruído da Estática).
+- `calmest(messages)`: o nome da ilha e o vento do `Report` com o menor vento, ou `None` se não houver relatórios.
+
+O `main` e o diário de bordo já estão escritos.
+'''
+
+examples = '''
+A saída precisa bater linha por linha, na ordem do diário.
+
+```
+format!("{}", Tide::High)  // "HIGH"
+format!("{}", Tide::Low)   // "LOW"
+
+read_log("PING\n\nkzzt\nACK 2\n")
+  // ([Ping, Ack(2)], 1)
+  // (a linha em branco é pulada, não é ruído)
+read_log("PING\n   \nACK two\n")
+  // ([Ping], 1)  (linha só de espaços pulada)
+read_log("")               // ([], 0)
+
+// msgs: relatórios com vento 9, PING, vento 3
+// (Hive), vento 3 (Cove):
+calmest(&msgs)  // Some(("Hive", 3))
+                // (o primeiro no empate)
+calmest(&[Message::Ping])  // None
+calmest(&[])               // None
+```
+
+No diário, as 3 linhas de ruído são `ZZZT kssshhh krrk`, `wind=lots` e `tide=SIDEWAYS`. Linhas em branco não contam.
+'''
+
+starter = '''
+use std::fmt;
+use std::str::FromStr;
+
+// ---- Da Guilda dos Cartógrafos ----
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Tide {
+    High,
+    Low,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+enum Message {
+    Report { island: String, wind: u32, tide: Tide },
+    Ping,
+    Ack(u32),
+    Quit,
+}
+
+// ---- Do Ferro-Velho ----
+#[derive(Debug, PartialEq)]
+enum ParseError {
+    Empty,
+    UnknownCommand(String),
+    MissingField(&'static str),
+    BadNumber(String),
+    BadTide(String),
+    UnknownField(String),
+}
+
+// ---- Da Torre de Sinais ----
+impl FromStr for Tide {
+    type Err = ParseError;
+    fn from_str(s: &str) -> Result<Tide, ParseError> {
+        match s {
+            "HIGH" => Ok(Tide::High),
+            "LOW" => Ok(Tide::Low),
+            other => Err(ParseError::BadTide(other.to_string())),
+        }
+    }
+}
+
+impl FromStr for Message {
+    type Err = ParseError;
+    fn from_str(line: &str) -> Result<Message, ParseError> {
+        let mut words = line.split_whitespace();
+        let command = words.next().ok_or(ParseError::Empty)?;
+        match command {
+            "PING" => Ok(Message::Ping),
+            "QUIT" => Ok(Message::Quit),
+            "ACK" => {
+                let n = words.next().ok_or(ParseError::MissingField("n"))?;
+                n.parse().map(Message::Ack).map_err(|_| ParseError::BadNumber(n.to_string()))
+            }
+            "REPORT" => {
+                let (mut island, mut wind, mut tide) = (None, None, None);
+                for field in words {
+                    match field.split_once('=') {
+                        Some(("island", v)) => island = Some(v.to_string()),
+                        Some(("wind", v)) => {
+                            wind = Some(v.parse().map_err(|_| ParseError::BadNumber(v.to_string()))?)
+                        }
+                        Some(("tide", v)) => tide = Some(v.parse()?),
+                        _ => return Err(ParseError::UnknownField(field.to_string())),
+                    }
+                }
+                Ok(Message::Report {
+                    island: island.ok_or(ParseError::MissingField("island"))?,
+                    wind: wind.ok_or(ParseError::MissingField("wind"))?,
+                    tide: tide.ok_or(ParseError::MissingField("tide"))?,
+                })
+            }
+            other => Err(ParseError::UnknownCommand(other.to_string())),
+        }
+    }
+}
+
+// ---- A sua parte ----
+
+// Tide::High -> "HIGH", Tide::Low -> "LOW"
+impl fmt::Display for Tide {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        todo!()
+    }
+}
+
+// Pule as linhas em branco. Retorna (mensagens que passaram no parser, número de linhas que não passaram).
+fn read_log(log: &str) -> (Vec<Message>, usize) {
+    todo!()
+}
+
+// O (island, wind) do Report mais calmo, ou None se não houver relatórios.
+fn calmest(messages: &[Message]) -> Option<(&str, u32)> {
+    todo!()
+}
+
+// ---- O diário de bordo ----
+const LOGBOOK: &str = "
+REPORT island=WreckShore wind=9 tide=LOW
+PING
+REPORT island=Tidewater wind=12 tide=HIGH
+ACK 1
+REPORT tide=LOW island=WardensIsle wind=7
+REPORT island=Cartographers wind=5 tide=HIGH
+ZZZT kssshhh krrk
+REPORT island=Wreckyard wind=14 tide=LOW
+REPORT wind=3 tide=LOW island=Archive
+REPORT island=Foundry wind=8 tide=HIGH
+ACK 2
+REPORT island=SignalTower wind=21 tide=HIGH
+
+REPORT island=Hive wind=lots tide=HIGH
+REPORT island=Hive wind=17 tide=LOW
+REPORT island=Lighthouse wind=40 tide=SIDEWAYS
+REPORT island=Lighthouse wind=40 tide=HIGH
+REPORT island=DawnHarbor wind=0 tide=HIGH
+QUIT
+";
+
+fn main() {
+    let (messages, noise) = read_log(LOGBOOK);
+
+    println!("== O Diário do Vigia ==");
+    let mut beacons = 0;
+    for message in &messages {
+        if let Message::Report { island, wind, tide } = message {
+            println!("{island}: vento {wind}, maré {tide}");
+            beacons += 1;
+        }
+    }
+    println!("balizas acesas: {beacons}");
+    println!("mensagens: {}", messages.len());
+    println!("estática ignorada: {noise}");
+    match calmest(&messages) {
+        Some((island, wind)) => println!("mais calma: {island} (vento {wind})"),
+        None => println!("mais calma: nenhuma"),
+    }
+    println!("Fim... por enquanto.");
+}
+'''
+
+expected_stdout = '''
+== O Diário do Vigia ==
+WreckShore: vento 9, maré LOW
+Tidewater: vento 12, maré HIGH
+WardensIsle: vento 7, maré LOW
+Cartographers: vento 5, maré HIGH
+Wreckyard: vento 14, maré LOW
+Archive: vento 3, maré LOW
+Foundry: vento 8, maré HIGH
+SignalTower: vento 21, maré HIGH
+Hive: vento 17, maré LOW
+Lighthouse: vento 40, maré HIGH
+DawnHarbor: vento 0, maré HIGH
+balizas acesas: 11
+mensagens: 15
+estática ignorada: 3
+mais calma: DawnHarbor (vento 0)
+Fim... por enquanto.
+'''
+
+hints = [
+  '''`Display`: `match self { Tide::High => write!(f, "HIGH"), Tide::Low => write!(f, "LOW") }`. (`{:?}` imprimiria `High`, que não é o formato do protocolo.)''',
+  '''`read_log`: comece com `let mut messages = Vec::new(); let mut noise = 0;`, depois `for line in log.lines()`. Faça `continue` quando `line.trim().is_empty()`, e `match line.parse::<Message>()`: empurre no `Ok`, conte no `Err`. Retorne `(messages, noise)`.''',
+  '''`calmest`: `messages.iter().filter_map(|m| match m { Message::Report { island, wind, .. } => Some((island.as_str(), *wind)), _ => None }).min_by_key(|&(_, wind)| wind)`''',
+]
+
+forbid = [
+  { pattern = "mais calma: DawnHarbor", why = "A Ilse quer o diário calculado a partir das mensagens, não copiado à mão!" },
+  { pattern = "estática ignorada: 3", why = "A Ilse quer o diário calculado a partir das mensagens, não copiado à mão!" },
+]
+
+solution = '''
+use std::fmt;
+use std::str::FromStr;
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Tide {
+    High,
+    Low,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+enum Message {
+    Report { island: String, wind: u32, tide: Tide },
+    Ping,
+    Ack(u32),
+    Quit,
+}
+
+#[derive(Debug, PartialEq)]
+enum ParseError {
+    Empty,
+    UnknownCommand(String),
+    MissingField(&'static str),
+    BadNumber(String),
+    BadTide(String),
+    UnknownField(String),
+}
+
+impl FromStr for Tide {
+    type Err = ParseError;
+    fn from_str(s: &str) -> Result<Tide, ParseError> {
+        match s {
+            "HIGH" => Ok(Tide::High),
+            "LOW" => Ok(Tide::Low),
+            other => Err(ParseError::BadTide(other.to_string())),
+        }
+    }
+}
+
+impl FromStr for Message {
+    type Err = ParseError;
+    fn from_str(line: &str) -> Result<Message, ParseError> {
+        let mut words = line.split_whitespace();
+        let command = words.next().ok_or(ParseError::Empty)?;
+        match command {
+            "PING" => Ok(Message::Ping),
+            "QUIT" => Ok(Message::Quit),
+            "ACK" => {
+                let n = words.next().ok_or(ParseError::MissingField("n"))?;
+                n.parse().map(Message::Ack).map_err(|_| ParseError::BadNumber(n.to_string()))
+            }
+            "REPORT" => {
+                let (mut island, mut wind, mut tide) = (None, None, None);
+                for field in words {
+                    match field.split_once('=') {
+                        Some(("island", v)) => island = Some(v.to_string()),
+                        Some(("wind", v)) => {
+                            wind = Some(v.parse().map_err(|_| ParseError::BadNumber(v.to_string()))?)
+                        }
+                        Some(("tide", v)) => tide = Some(v.parse()?),
+                        _ => return Err(ParseError::UnknownField(field.to_string())),
+                    }
+                }
+                Ok(Message::Report {
+                    island: island.ok_or(ParseError::MissingField("island"))?,
+                    wind: wind.ok_or(ParseError::MissingField("wind"))?,
+                    tide: tide.ok_or(ParseError::MissingField("tide"))?,
+                })
+            }
+            other => Err(ParseError::UnknownCommand(other.to_string())),
+        }
+    }
+}
+
+impl fmt::Display for Tide {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            Tide::High => write!(f, "HIGH"),
+            Tide::Low => write!(f, "LOW"),
+        }
+    }
+}
+
+fn read_log(log: &str) -> (Vec<Message>, usize) {
+    let mut messages = Vec::new();
+    let mut noise = 0;
+    for line in log.lines() {
+        if line.trim().is_empty() {
+            continue;
+        }
+        match line.parse::<Message>() {
+            Ok(message) => messages.push(message),
+            Err(_) => noise += 1,
+        }
+    }
+    (messages, noise)
+}
+
+fn calmest(messages: &[Message]) -> Option<(&str, u32)> {
+    messages
+        .iter()
+        .filter_map(|m| match m {
+            Message::Report { island, wind, .. } => Some((island.as_str(), *wind)),
+            _ => None,
+        })
+        .min_by_key(|&(_, wind)| wind)
+}
+
+const LOGBOOK: &str = "
+REPORT island=WreckShore wind=9 tide=LOW
+PING
+REPORT island=Tidewater wind=12 tide=HIGH
+ACK 1
+REPORT tide=LOW island=WardensIsle wind=7
+REPORT island=Cartographers wind=5 tide=HIGH
+ZZZT kssshhh krrk
+REPORT island=Wreckyard wind=14 tide=LOW
+REPORT wind=3 tide=LOW island=Archive
+REPORT island=Foundry wind=8 tide=HIGH
+ACK 2
+REPORT island=SignalTower wind=21 tide=HIGH
+
+REPORT island=Hive wind=lots tide=HIGH
+REPORT island=Hive wind=17 tide=LOW
+REPORT island=Lighthouse wind=40 tide=SIDEWAYS
+REPORT island=Lighthouse wind=40 tide=HIGH
+REPORT island=DawnHarbor wind=0 tide=HIGH
+QUIT
+";
+
+fn main() {
+    let (messages, noise) = read_log(LOGBOOK);
+
+    println!("== O Diário do Vigia ==");
+    let mut beacons = 0;
+    for message in &messages {
+        if let Message::Report { island, wind, tide } = message {
+            println!("{island}: vento {wind}, maré {tide}");
+            beacons += 1;
+        }
+    }
+    println!("balizas acesas: {beacons}");
+    println!("mensagens: {}", messages.len());
+    println!("estática ignorada: {noise}");
+    match calmest(&messages) {
+        Some((island, wind)) => println!("mais calma: {island} (vento {wind})"),
+        None => println!("mais calma: nenhuma"),
+    }
+    println!("Fim... por enquanto.");
+}
+'''

@@ -1,0 +1,123 @@
+name = "Fundição Mecânica"
+chapter = "Capítulo 6: Traits, Genéricos e Módulos"
+
+intro = [
+  { say = "Sentiu esse cheiro? Ferro quente e óleo de máquina. A Fundição Mecânica! Minhas garras foram fundidas aqui, muito tempo atrás." },
+  { say = "Cada engrenagem, mola e lente da Rede de Lanternas saiu destas bancadas. Qualquer peça servia em qualquer máquina. Essa era a ideia." },
+  { say = "Escute... as máquinas ainda giram, mas nada do que fazem se encaixa. A Estática mexeu nos moldes." },
+  { say = "Ei, você! Com o caranguejo! Entende alguma coisa de língua de máquina? Aqui em cima, perto da forja!" },
+]
+
+complete = [
+  { say = "A baliza da Fundição Mecânica está acesa! Sete balizas queimando! A rede está começando a soar como ela mesma de novo." },
+  { say = "E a Linha de Montagem voltou a fabricar lanternas. Peças intercambiáveis, como deve ser." },
+  { say = "Vigia! Pegue isto, uma lanterna novinha saída da linha. A lâmpada da Torre de Sinais está apagada há séculos." },
+  { say = "Ao norte daqui fica a Torre de Sinais. Ela retransmitia todas as mensagens da rede. Hora de ensinar as balizas a conversar de novo." },
+]
+
+[[npc]]
+name = "Placa"
+idle = [
+  { say = "FUNDIÇÃO MECÂNICA. Qualquer peça, qualquer bancada, qualquer máquina. -- A Guilda da Fundição" },
+  { say = "(Alguém riscou embaixo: 'ultimamente, não'.)" },
+]
+
+[[npc]]
+name = "Ferreiro Brann"
+idle = [
+  { say = "Um ferreiro não liga para O QUE uma peça é. Só para o que ela FAZ. Ela gira? Aguenta peso? Então entra." },
+]
+done = [
+  { say = "Forja quente, tenaz afiada, linha rodando. A melhor semana desta fundição em anos." },
+]
+
+[[npc]]
+name = "Aprendiz Ivy"
+idle = [
+  { say = "CogCrate, SpringCrate, LensCrate, BoltCrate... copiei isso tantas vezes que sonho com isso." },
+]
+done = [
+  { say = "Crate<T>! Uma caixa para tudo. O Brann disse que eu não posso mais escrever 'Crate' em cada caixa." },
+]
+
+[[npc]]
+name = "Inspetora Gauge"
+idle = [
+  { say = "Peça que não pode ser comparada não pode ser ordenada. Peça que não pode ser impressa não pode ser etiquetada. Peça sem etiqueta... aqui não entra." },
+]
+done = [
+  { say = "Tudo dentro do padrão. Pode ir. Eu medi você duas vezes, sabia? Você é consistente. Gosto disso." },
+]
+
+[[npc]]
+name = "Foguista Dorrit"
+idle = [
+  { say = "As máquinas não pararam durante toda a Estática. Clanc, clanc, clanc. Fazendo peças que ninguém podia usar." },
+  { say = "No fim, uma máquina não precisa saber o que uma peça É. Só que ela encaixa. O Brann diz isso há trinta anos." },
+]
+done = [
+  { say = "Ouviu esse ritmo? É a linha. A primeira lanterna de verdade em meses. Dá orgulho num foguista." },
+]
+
+[[npc]]
+name = "Linha de Montagem"
+idle = [
+  { say = "*CA-CHUNC* ... ERRO: ESPERAVA Cog, ENCONTROU Spring. *fzzt*" },
+  { say = "Coitadinha. Um tipo de peça por rodada. Uma lanterna precisa de todos os tipos." },
+]
+done = [
+  { say = "*vrrr-ca-chunc* LANTERNA 1 DE 1. TODAS AS PEÇAS ACEITAS. TENHA UM BOM DIA." },
+  { say = "Ela nunca dizia essa última parte. Acho que está feliz." },
+]
+
+[[npc]]
+name = "Prensa de Estampar"
+idle = [
+  { say = "*clanc-clanc-clanc*" },
+]
+
+[[npc]]
+name = "Cortadora de Engrenagens"
+idle = [
+  { say = "*clanc-clanc-clanc*" },
+]
+
+[[npc]]
+name = "Enroladora de Molas"
+idle = [
+  { say = "*clanc-clanc-clanc*" },
+]
+
+[[npc]]
+name = "Polidora de Lentes"
+idle = [
+  { say = "*clanc-clanc-clanc*" },
+]
+
+[[npc]]
+name = "Forjadora de Parafusos"
+idle = [
+  { say = "*clanc-clanc-clanc*" },
+]
+
+[[npc]]
+name = "Puncionadora de Arruelas"
+idle = [
+  { say = "*clanc-clanc-clanc*" },
+]
+
+[[npc]]
+name = "Esteira Transportadora"
+idle = [
+  { say = "*tric* ... *tric*" },
+  { say = "Uma esteira alimenta a próxima. Tudo aqui é feito de peças menores que concordam em como se encaixar." },
+]
+
+[[npc]]
+name = "Esteira Transportadora"
+idle = [
+  { say = "*tric* ... *tric*" },
+]
+
+[[npc]]
+name = "Barco do Marrow"

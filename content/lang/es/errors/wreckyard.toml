@@ -1,0 +1,4 @@
+# Consejos de Ferrous para errores frecuentes del Capítulo 4 (Option, Result y errores).
+
+[E0271]
+say = "Un desajuste de tipos dentro del tipo asociado de un trait, casi siempre el `Item` de un iterador. Por ejemplo, una función promete `impl Iterator<Item = u32>` pero devuelve `v.iter()`, que produce `&u32`. Añade `.copied()`, o corrige el tipo prometido para que coincida con lo que el iterador produce de verdad."

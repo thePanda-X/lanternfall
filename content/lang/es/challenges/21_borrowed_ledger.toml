@@ -1,0 +1,136 @@
+title = "El registro prestado"
+
+intro = [
+  { say = "¿Quieres LEER los registros? Bien. Pero el libro de registro se queda conmigo. Puedes tomarlo prestado. No puedes llevártelo." },
+  { say = "Mi programa de contar palabras no para de tragarse el libro entero. ¡Después de contar una vez, desaparece! Espantoso." },
+  { say = "La función toma la propiedad del libro de registro. Necesitamos que, en vez de eso, lo *tome prestado*." },
+]
+outro = [
+  { say = "Contado, y devuelto intacto. Así es como debe funcionar un préstamo." },
+  { say = "Ahora bien, la máquina de sellar..." },
+]
+
+lesson = '''
+# Referencias: tomar prestado sin quedárselo
+`&value` crea una **referencia**. Permite que una función mire un valor sin tomar su propiedad. Cuando la función termina, el préstamo acaba y quien la llamó sigue siendo el propietario del valor.
+
+```rust
+fn length(s: &String) -> usize {
+    s.len()
+}
+
+let name = String::from("Quill");
+let n = length(&name);   // lo prestamos
+println!("{name}");      // sigue siendo nuestro
+```
+
+# `String` frente a `&str`
+- `String`: una cadena **con propietario** que puede crecer, guardada en el montón (heap).
+- `&str`: una **vista prestada** de datos de texto. Puede apuntar dentro de un `String` o a un literal como `"hola"` que va incrustado en el programa.
+
+Para los parámetros, mejor `&str`: acepta las dos cosas. Un `&String` se convierte automáticamente en `&str` (esto se llama **deref coercion**), pero un `"literal"` nunca puede convertirse en `&String`.
+
+```rust
+fn shout(s: &str) { }
+shout(&my_string);   // funciona
+shout("literal");    // funciona
+```
+
+# Métodos útiles de `&str`
+`.split_whitespace()` recorre las palabras, `.lines()` recorre las líneas, `.len()` da la longitud en bytes y `.count()` cuenta los elementos que produce un iterador.
+'''
+
+task = '''
+- Cambia `count_words` para que **tome prestado** su texto en vez de tomar la propiedad. Tiene que funcionar tanto con `&String` como con literales de cadena.
+- Implementa `longest_entry(ledger)`: la longitud de la línea más larga del registro (0 si está vacío).
+
+La función `main` muestra cómo las usa el escribano. ¡También tiene que compilar!
+'''
+
+examples = '''
+```
+let ledger =
+    String::from("cuerda brea linternas");
+count_words(&ledger)    // 3
+// ...y `ledger` sigue siendo válido después.
+count_words("uno dos")  // 2 (un literal)
+count_words("  a   b ") // 2 (espacios de más)
+count_words("")         // 0 (vacío)
+
+longest_entry("cuerda\nlinternas\nbrea")
+                        // 9 ("linternas")
+longest_entry("red")    // 3 (una línea)
+longest_entry("")       // 0 (vacío)
+```
+'''
+
+starter = '''
+fn count_words(text: String) -> usize {
+    text.split_whitespace().count()
+}
+
+// Longitud de la línea más larga (usa .lines() y .len()).
+fn longest_entry(ledger: &str) -> usize {
+    todo!()
+}
+
+fn main() {
+    let ledger = String::from("cuerda brea linternas");
+    let words = count_words(ledger);
+    println!("{words} palabras en: {ledger}");
+}
+'''
+
+tests = '''
+    #[test]
+    fn ledger_is_still_ours() {
+        let ledger = String::from("cuerda brea linternas");
+        assert_eq!(count_words(&ledger), 3);
+        assert_eq!(ledger, "cuerda brea linternas", "el registro no debe cambiar");
+    }
+
+    #[test]
+    fn works_on_literals() {
+        assert_eq!(count_words("uno dos"), 2);
+        assert_eq!(count_words(""), 0);
+    }
+
+    #[test]
+    fn finds_the_longest_line() {
+        let ledger = String::from("cuerda\nlinternas\nbrea");
+        assert_eq!(longest_entry(&ledger), 9);
+    }
+
+    #[test]
+    fn empty_ledger() {
+        assert_eq!(longest_entry(""), 0);
+    }
+'''
+
+hints = [
+  '''Primero, el error de movimiento en `main`: pasa `&ledger` en vez de `ledger`, para prestarlo en lugar de moverlo.''',
+  '''Luego la firma: `fn count_words(text: &str) -> usize`. ¡El cuerpo no tiene que cambiar nada!''',
+  '''`longest_entry`: `let mut longest = 0; for line in ledger.lines() { if line.len() > longest { longest = line.len(); } } longest`''',
+]
+
+solution = '''
+fn count_words(text: &str) -> usize {
+    text.split_whitespace().count()
+}
+
+fn longest_entry(ledger: &str) -> usize {
+    let mut longest = 0;
+    for line in ledger.lines() {
+        if line.len() > longest {
+            longest = line.len();
+        }
+    }
+    longest
+}
+
+fn main() {
+    let ledger = String::from("cuerda brea linternas");
+    let words = count_words(&ledger);
+    println!("{words} palabras en: {ledger}");
+}
+'''

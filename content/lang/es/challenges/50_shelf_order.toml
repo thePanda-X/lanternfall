@@ -1,0 +1,237 @@
+title = "Orden en los estantes"
+
+intro = [
+  { say = "¡Hola! Soy Lio, el paje. Llevo cosas. Sobre todo libros. Hoy, sobre todo libros del suelo." },
+  { say = "Anoche la Estática pasó por las estanterías. Cada tomo tiene su número, pero ahora los estantes son un lío: repetidos, desordenados, y la máquina de colocar se cuelga si le pides un hueco que no existe." },
+  { say = "¿Una lista que crece y encoge? En Rust, eso es un `Vec`. Como una lista de Python o un ArrayList de Java -- salvo que, siendo Rust, es *propietario* de todo lo que metes dentro." },
+]
+outro = [
+  { say = "Tres, cinco, siete, nueve. ¡En orden! ¡Sin repetidos! La Archivista Moth va a pensar que lo he hecho yo solo." },
+  { say = "...Le diré que me has ayudado. Bajo la pasarela del foso -- ella está en el patio principal, delante del Gran Salón." },
+]
+
+lesson = '''
+# `Vec<T>`: la lista que crece
+```rust
+let mut shelf: Vec<u32> = Vec::new();
+shelf.push(12);          // necesita `mut`
+let other = vec![3, 1, 2];  // macro vec!
+let n = other.len();     // 3
+```
+
+Un `Vec` guarda sus elementos en el heap y es su **propietario**. Mete un `String` en un `Vec<String>` y el String se mueve dentro; cuando el Vec se libera, se libera todo lo que contiene.
+
+# Indexar frente a `get`
+```rust
+let v = vec![10, 20, 30];
+let a = v[1];       // 20
+let b = v[7];       // PÁNICO: fuera de rango
+let c = v.get(7);   // None -- sin cuelgue
+let d = v.get(1);   // Some(&20)
+```
+
+`v[i]` es para cuando un índice incorrecto es un bug. `v.get(i)` es para cuando es una posibilidad normal: devuelve un `Option<&T>`, una referencia **dentro** del Vec. Para valores `Copy` pequeños como `u32`, `.copied()` convierte `Option<&u32>` en `Option<u32>`.
+
+# Ordenar y compañía
+```rust
+v.sort();        // en el sitio, de menor
+                 // a mayor
+v.dedup();       // quita repetidos que
+                 // estén juntos
+v.contains(&20)  // true (recibe una referencia)
+```
+
+`dedup` solo quita los repetidos que están uno al lado del otro, así que ordena primero.
+
+# Slices: `&[T]`
+Un slice es una vista prestada de parte de una lista, igual que `&str` es una vista de parte de una cadena:
+
+```rust
+let middle: &[u32] = &v[1..3];  // 1 y 2
+```
+
+Prefiere `&[u32]` a `&Vec<u32>` en los parámetros que solo leen (un `&Vec` se convierte solo). Usa `&mut Vec<u32>` cuando la función tenga que añadir o quitar elementos.
+'''
+
+task = '''
+Arregla la máquina de colocar de Lio:
+
+- `shelve(shelf, volume)`: pon `volume` al final del estante, salvo que ya esté en él.
+- `tidy(shelf)`: ordena el estante, de menor a mayor, y quita los repetidos.
+- `volume_at(shelf, pos)`: el tomo en la posición `pos`, o `None` si el estante no es tan largo. Ahora mismo se cuelga.
+- `middle(shelf)`: todos los tomos menos el primero y el último, como slice. Vacío si hay menos de 3 tomos.
+'''
+
+examples = '''
+```
+// shelf = [7, 3]
+shelve(&mut shelf, 9)  // shelf: [7, 3, 9]
+shelve(&mut shelf, 3)  // shelf: [7, 3, 9]
+                       // (el 3 ya está)
+// shelf = []
+shelve(&mut shelf, 1)  // shelf: [1]
+
+// shelf = [5, 3, 5, 1, 3, 9, 1]
+tidy(&mut shelf)  // shelf: [1, 3, 5, 9]
+// shelf = []
+tidy(&mut shelf)  // shelf: []
+
+volume_at(&[1, 3, 5], 0)  // Some(1)
+volume_at(&[1, 3, 5], 2)  // Some(5)
+volume_at(&[1, 3, 5], 3)  // None (pasado el final)
+volume_at(&[], 0)         // None (vacío)
+
+middle(&[1, 3, 5, 7])  // [3, 5]
+middle(&[1, 3, 5])     // [3]
+middle(&[1, 3])        // [] (menos de 3)
+middle(&[4])           // []
+middle(&[])            // []
+```
+'''
+
+starter = '''
+// Pon `volume` al final del estante -- salvo que ya esté.
+fn shelve(shelf: &mut Vec<u32>, volume: u32) {
+    todo!()
+}
+
+// Ordena el estante (de menor a mayor) y quita los tomos repetidos.
+fn tidy(shelf: &mut Vec<u32>) {
+    todo!()
+}
+
+// El tomo en la posición `pos`, o None si el estante no es tan largo.
+// ¡Esta es la línea que no para de colgar la máquina!
+fn volume_at(shelf: &[u32], pos: usize) -> Option<u32> {
+    Some(shelf[pos])
+}
+
+// Todo menos el primer y el último tomo.
+// Vacío si hay menos de 3 tomos.
+fn middle(shelf: &[u32]) -> &[u32] {
+    todo!()
+}
+
+fn main() {
+    let mut shelf = vec![7, 3, 9];
+    shelve(&mut shelf, 3);
+    shelve(&mut shelf, 5);
+    tidy(&mut shelf);
+    println!("estante: {:?}", shelf);
+    println!("posición 10: {:?}", volume_at(&shelf, 10));
+    println!("centro: {:?}", middle(&shelf));
+}
+'''
+
+tests = '''
+    #[test]
+    fn shelves_new_volumes_at_the_end() {
+        let mut shelf = vec![7, 3];
+        shelve(&mut shelf, 9);
+        assert_eq!(shelf, vec![7, 3, 9]);
+    }
+
+    #[test]
+    fn does_not_shelve_twice() {
+        let mut shelf = vec![7, 3, 9];
+        shelve(&mut shelf, 3);
+        assert_eq!(shelf, vec![7, 3, 9], "el tomo 3 ya estaba en el estante");
+    }
+
+    #[test]
+    fn shelves_onto_an_empty_shelf() {
+        let mut shelf = Vec::new();
+        shelve(&mut shelf, 1);
+        assert_eq!(shelf, vec![1]);
+    }
+
+    #[test]
+    fn tidies_the_shelf() {
+        let mut shelf = vec![5, 3, 5, 1, 3, 9, 1];
+        tidy(&mut shelf);
+        assert_eq!(shelf, vec![1, 3, 5, 9], "ordenado y sin repetidos");
+    }
+
+    #[test]
+    fn tidies_an_empty_shelf() {
+        let mut shelf: Vec<u32> = vec![];
+        tidy(&mut shelf);
+        assert!(shelf.is_empty());
+    }
+
+    #[test]
+    fn finds_volumes_by_position() {
+        let shelf = [1, 3, 5];
+        assert_eq!(volume_at(&shelf, 0), Some(1));
+        assert_eq!(volume_at(&shelf, 2), Some(5));
+    }
+
+    #[test]
+    fn no_crash_past_the_end() {
+        let shelf = [1, 3, 5];
+        assert_eq!(volume_at(&shelf, 3), None, "la posición 3 no existe");
+        assert_eq!(volume_at(&[], 0), None, "un estante vacío no tiene posición 0");
+    }
+
+    #[test]
+    fn takes_the_middle() {
+        assert_eq!(middle(&[1, 3, 5, 7]), &[3, 5]);
+        assert_eq!(middle(&[1, 3, 5]), &[3]);
+    }
+
+    #[test]
+    fn short_shelves_have_no_middle() {
+        assert!(middle(&[1, 3]).is_empty(), "dos tomos: nada en medio");
+        assert!(middle(&[4]).is_empty(), "un tomo");
+        assert!(middle(&[]).is_empty(), "ningún tomo");
+    }
+
+    #[test]
+    fn middle_borrows_from_the_shelf() {
+        let shelf = vec![2, 4, 6, 8];
+        let m = middle(&shelf);
+        assert_eq!(m.len(), 2);
+        assert_eq!(shelf.len(), 4, "el estante en sí no se toca");
+    }
+'''
+
+hints = [
+  '''`shelve`: `if !shelf.contains(&volume) { shelf.push(volume); }`. `contains` pide una referencia, de ahí el `&`.''',
+  '''`tidy`: `shelf.sort();` y luego `shelf.dedup();` -- en ese orden, porque `dedup` solo quita vecinos. `volume_at`: `shelf.get(pos)` devuelve `Option<&u32>`; añade `.copied()`.''',
+  '''`middle`: `if shelf.len() < 3 { &[] } else { &shelf[1..shelf.len() - 1] }`. El final del rango es exclusivo, así que `len() - 1` deja fuera el último tomo.''',
+]
+
+solution = '''
+fn shelve(shelf: &mut Vec<u32>, volume: u32) {
+    if !shelf.contains(&volume) {
+        shelf.push(volume);
+    }
+}
+
+fn tidy(shelf: &mut Vec<u32>) {
+    shelf.sort();
+    shelf.dedup();
+}
+
+fn volume_at(shelf: &[u32], pos: usize) -> Option<u32> {
+    shelf.get(pos).copied()
+}
+
+fn middle(shelf: &[u32]) -> &[u32] {
+    if shelf.len() < 3 {
+        &[]
+    } else {
+        &shelf[1..shelf.len() - 1]
+    }
+}
+
+fn main() {
+    let mut shelf = vec![7, 3, 9];
+    shelve(&mut shelf, 3);
+    shelve(&mut shelf, 5);
+    tidy(&mut shelf);
+    println!("estante: {:?}", shelf);
+    println!("posición 10: {:?}", volume_at(&shelf, 10));
+    println!("centro: {:?}", middle(&shelf));
+}
+'''

@@ -1,0 +1,113 @@
+# Melhorias do editor: recursos do editor do jogo que a história desbloqueia.
+
+[[upgrade]]
+name = "Pares de Parênteses"
+summary = "Digitar ( [ { ou \" adiciona o par de fechamento, e o parêntese que combina com o do cursor se acende."
+lines = [
+  { say = "Olha só! Uma engrenagem sobressalente caiu do Engrenagem. Pequenininha, mas com um corte perfeito." },
+  { say = "Deixa eu encaixar na sua bancada... *clique*. Pronto. Agora todo parêntese que você abre ganha um par, e os pares combinando brilham." },
+  { say = "Você pode ligar e desligar as melhorias quando quiser: F2 no editor, ou no menu de pausa." },
+]
+
+[[upgrade]]
+name = "Lupa de Erros"
+summary = "As mensagens do compilador aparecem no fim da linha a que pertencem -- sem precisar passar o mouse nos rabiscos."
+lines = [
+  { say = "O fogo de sinalização deixou uma lente perfeita de areia fundida nas cinzas. Vidro! Vidro de verdade!" },
+  { say = "Vou montar em cima da sua bancada. Agora, quando a forja reclamar, você lê a reclamação bem ao lado da linha em questão." },
+]
+
+[[upgrade]]
+name = "Autocompletar Palavras"
+summary = "Sugere palavras-chave, itens da std e os seus próprios nomes enquanto você digita. Tab aceita a primeira; escolha outra com as setas para cima/baixo e aperte Tab ou Enter. Ctrl+Space para pedir sugestões."
+lines = [
+  { say = "A Nell nos deu um carretel do velho fio de sinal. Ele zumbe quando você puxa, como se lembrasse de palavras." },
+  { say = "Passe pela bancada e... ele termina as palavras para você! Comece a digitar um nome e escolha da lista." },
+  { say = "Tab aceita uma sugestão. Escolha outra com as setas para cima e para baixo, depois Tab ou Enter. Ctrl+Space pede algumas." },
+]
+
+[[upgrade]]
+name = "Servidor de Linguagem Lanterna"
+summary = "O LSP: verifica seu código em silêncio, em segundo plano, enquanto você digita, e marca os problemas antes de você apertar Executar."
+lines = [
+  { say = "Vigia. Antes de partir, leve isto. É a lanterna de sinais do porto -- viu cada navio chegar por quarenta anos." },
+  { say = "Um Servidor de Linguagem Lanterna! Um L-S-P! Não vejo um desses desde antes da Estática!" },
+  { say = "Ele observa seu código enquanto você digita e pergunta à forja, baixinho, se está tudo bem. Os problemas são marcados antes mesmo de você apertar Executar." },
+  { say = "Procure o estado do LLS no canto inferior direito do editor." },
+]
+
+[[upgrade]]
+name = "Documentação Flutuante"
+summary = "Pare o mouse sobre uma palavra-chave, tipo, método ou macro para ler o que ele faz."
+lines = [
+  { say = "A Vela nos emprestou -- **emprestou**, veja bem, não deu -- o índice dela dos velhos manuais de Rust." },
+  { say = "Passe o mouse sobre uma palavra-chave ou um nome da biblioteca padrão no editor e o índice diz o que é." },
+]
+
+[[upgrade]]
+name = "Correções Rápidas"
+summary = "Quando o compilador sugere uma correção exata, uma lâmpada aparece na margem. Ctrl+. nessa linha aplica a correção."
+lines = [
+  { say = "Mais uma coisa, Vigia. O livro de remédios do tribunal. Quando a lei é violada, ele muitas vezes sabe o conserto exato." },
+  { say = "Com isto, quando a forja sugere uma correção precisa, uma lâmpada aparece ao lado da linha. Aperte Ctrl+. para aplicar." },
+  { say = "Use com sabedoria. Entenda a correção antes de aceitar -- o Guardião vai estar de olho." },
+]
+
+[[upgrade]]
+name = "Bússola do Navegador"
+summary = "Ir para a Definição: F12 ou Ctrl+clique em um nome para pular até onde ele é definido. Alt+Left volta."
+lines = [
+  { say = "Você fez por merecer, Vigia. Uma bússola de navegador -- ela sempre aponta para onde uma coisa realmente começa." },
+  { say = "Ah, que esperto! Aponte para qualquer nome no seu código -- F12, ou Ctrl+clique -- e ela leva você até a definição." },
+  { say = "E Alt+Left traz você de volta para onde estava. Chega de rolar a tela caçando aquela struct." },
+]
+
+[[upgrade]]
+name = "Tambor de Polimento"
+summary = "Formatar ao Salvar: seu código é arrumado pelo rustfmt (o formatador padrão do Rust) toda vez que você Executa ou aperta Ctrl+S."
+lines = [
+  { say = "Achei isto no naufrágio mais fundo. Um tambor de polimento! Coloca qualquer coisa, gira a manivela, sai brilhando." },
+  { say = "É um formatador! Como o `rustfmt` de verdade que todo programador Rust usa. Seu código é arrumado cada vez que você Executa ou aperta Ctrl+S." },
+  { say = "Indentação, espaçamento, quebras de linha -- tudo no estilo padrão do Rust. Uma discussão a menos!" },
+]
+
+[[upgrade]]
+name = "Fichário"
+summary = "Estrutura de Símbolos: Ctrl+O lista cada fn, struct, enum, trait e impl do seu arquivo. Digite para filtrar, Enter para pular."
+lines = [
+  { say = "Uma gaveta sobrando do fichário. Cada ficha aponta para exatamente uma estante. Leve -- o Arquivo tem de sobra." },
+  { say = "Uma estrutura de símbolos! Aperte Ctrl+O e você vê cada função, struct e enum do seu arquivo. Digite umas letras, aperte Enter, e pronto, chegou." },
+]
+
+[[upgrade]]
+name = "Cunho"
+summary = "Renomear Símbolo: coloque o cursor em um nome e aperte Ctrl+Shift+R para renomeá-lo no arquivo todo (não dentro de strings ou comentários)."
+lines = [
+  { say = "Este cunho marca o nome de uma peça em todas as unidades de uma vez. Troque o cunho, e todas as peças mudam junto." },
+  { say = "Isso é renomear! Cursor em um nome, Ctrl+Shift+R, digite o novo nome, Enter. Todos os usos mudam -- mas strings e comentários ficam como estão." },
+]
+
+[[upgrade]]
+name = "Testador de Sinais"
+summary = "Executor de Testes: aperte Ctrl+T (ou o botão Meus testes) para rodar suas próprias funções #[test] e ver quais passam."
+lines = [
+  { say = "Todo operador aqui carrega um destes: um testador de sinais. Você confere o próprio trabalho antes de mandar para fora." },
+  { say = "Seus próprios testes! Escreva funções `#[test]` em um `#[cfg(test)] mod tests` e aperte Ctrl+T para rodar só elas." },
+  { say = "As verificações ocultas ainda decidem o desafio, mas agora você pode testar suas ideias antes. Rustáceos de verdade fazem isso o dia todo." },
+]
+
+[[upgrade]]
+name = "Sussurro da Colmeia"
+summary = "Dicas de Assinatura: dentro dos parênteses de uma chamada, a assinatura da função aparece acima da linha, com o parâmetro atual destacado."
+lines = [
+  { say = "Leve um dos meus sussurradores. Ele fica perto do seu ouvido e conta o que cada função espera, enquanto você digita." },
+  { say = "Quando o cursor está dentro dos parênteses de uma chamada, a assinatura da função aparece -- e o argumento que você está digitando se acende." },
+]
+
+[[upgrade]]
+name = "Lente do Farol"
+summary = "Tema do Farol: seu editor brilha nas cores quentes do grande Farol. Ligue ou desligue nas configurações."
+lines = [
+  { say = "Um último presente, Vigia. Um pedaço da grande lente. A bancada de todo Vigia de verdade brilha com a luz dela." },
+  { say = "Seu editor agora brilha nas cores do Farol! Você pode mudar isso nas configurações quando quiser." },
+]

@@ -1,0 +1,196 @@
+title = "Os alfinetes de mapa do Tam"
+
+intro = [
+  { say = "Você é Vigia? Ah, que bom. Ah, não. Não olhe as cartas. Por favor, não olhe as cartas." },
+  { say = "Eu anoto cada alfinete como dois números. Desde que a Estática chegou, metade está ao contrário! (5, 2) é cinco a leste ou cinco ao norte? NINGUÉM SABE." },
+  { say = "Dois números soltos numa tupla, e nada dizendo quem é quem. Você precisa de uma struct: dados com campos nomeados." },
+]
+outro = [
+  { say = "`x` é leste, `y` é norte, e está ESCRITO, bem ali no código. Nunca mais uso uma tupla solta para um alfinete." },
+  { say = "A Agrimensora Juno está lá no morro da rosa dos ventos. Vou baixar a ponte leste para você chegar até ela." },
+]
+
+lesson = '''
+# Structs: dados com nomes
+Se você conhece classes, uma struct é a metade "campos" de uma classe, sem herança:
+
+```rust
+struct Coord {
+    x: i32,
+    y: i32,
+}
+
+let home = Coord { x: 3, y: -2 };
+println!("{}", home.x);
+```
+
+Todo campo precisa receber um valor; não há construtores nem valores padrão `null`. Structs são imutáveis como todo o resto: para mudar `home.x` você precisa de `let mut home`.
+
+# Atalho de inicialização de campos
+Quando uma variável tem o mesmo nome do campo, escreva uma vez só:
+
+```rust
+fn pin(x: i32, y: i32) -> Coord {
+    // o mesmo que Coord { x: x, y: y }
+    Coord { x, y }
+}
+```
+
+# Métodos moram no `impl`
+Métodos são escritos num bloco `impl` separado, não dentro da struct. O primeiro parâmetro diz como o método usa o valor:
+
+```rust
+impl Coord {
+    // &self: pega emprestado, só leitura
+    fn is_origin(&self) -> bool {
+        self.x == 0 && self.y == 0
+    }
+    // &mut self: pode alterar
+    fn flip(&mut self) {
+        self.y = -self.y;
+    }
+}
+
+let mut c = Coord { x: 1, y: 4 };
+c.flip();   // o Rust põe o &mut para você
+```
+
+`self` é explícito (como o `self` do Python), e os `&`/`&mut` são os mesmos empréstimos que o Guardião te ensinou. Chamar um método `&mut self` exige uma variável `let mut`.
+
+# Tuplas vs structs
+`(i32, i32)` serve para um par rápido, mas o tipo não diz **qual** número é qual. Uma struct dá um nome a cada valor, e o compilador confere. (Também existem as **tuple structs**, `struct Meters(u32);`, para embrulhar um valor num tipo próprio.)
+'''
+
+task = '''
+A struct `Coord` já está definida. Termine as funções e os métodos:
+
+- `pin(x, y)`: monte uma `Coord`. Use o atalho de inicialização de campos.
+- `from_tam(pin)`: as cartas antigas do Tam guardam alfinetes como tuplas `(y, x)` -- **norte primeiro**. Transforme uma delas numa `Coord`.
+- `distance_to(&self, other)`: o número de passos na grade entre duas coordenadas, andando só leste/oeste e norte/sul (`|dx| + |dy|`).
+- `shift(&mut self, dx, dy)`: mova a coordenada `dx` para leste e `dy` para norte.
+'''
+
+examples = '''
+```
+pin(3, -2)        // Coord { x: 3, y: -2 }
+from_tam((5, 2))  // Coord { x: 2, y: 5 }
+                  // (o Tam põe o norte primeiro)
+
+let a = pin(0, 0);
+let b = pin(3, 4);
+let c = pin(-2, 5);
+let d = pin(1, 1);
+a.distance_to(&b) // 7
+b.distance_to(&a) // 7 (igual nos dois sentidos)
+c.distance_to(&d) // 7 (negativos também funcionam)
+c.distance_to(&c) // 0 (até ela mesma)
+
+let mut p = pin(1, 1);
+p.shift(2, -3);   // p agora é (3, -2)
+p.shift(-3, 0);   // p agora é (0, -2)
+                  // (shift não retorna nada)
+```
+'''
+
+starter = '''
+// Um ponto na grade das cartas da guilda. `x` cresce para leste, `y` para norte.
+struct Coord {
+    x: i32,
+    y: i32,
+}
+
+impl Coord {
+    // Passos na grade entre duas coordenadas, sem diagonais: |dx| + |dy|.
+    fn distance_to(&self, other: &Coord) -> i32 {
+        todo!()
+    }
+
+    // Move dx para leste e dy para norte.
+    fn shift(&mut self, dx: i32, dy: i32) {
+        todo!()
+    }
+}
+
+fn pin(x: i32, y: i32) -> Coord {
+    todo!()
+}
+
+// Os alfinetes antigos do Tam são tuplas (y, x): norte primeiro!
+fn from_tam(pin: (i32, i32)) -> Coord {
+    todo!()
+}
+'''
+
+tests = '''
+    #[test]
+    fn pins_a_coord() {
+        let c = pin(3, -2);
+        assert_eq!(c.x, 3, "x de pin(3, -2)");
+        assert_eq!(c.y, -2, "y de pin(3, -2)");
+    }
+
+    #[test]
+    fn reads_tams_backwards_pins() {
+        let c = from_tam((5, 2));
+        assert_eq!(c.x, 2, "o (5, 2) do Tam significa 2 para leste");
+        assert_eq!(c.y, 5, "o (5, 2) do Tam significa 5 para norte");
+    }
+
+    #[test]
+    fn distance_on_the_grid() {
+        let home = Coord { x: 0, y: 0 };
+        let reef = Coord { x: 3, y: 4 };
+        assert_eq!(home.distance_to(&reef), 7, "de (0, 0) até (3, 4)");
+        assert_eq!(reef.distance_to(&home), 7, "a distância vale nos dois sentidos");
+    }
+
+    #[test]
+    fn distance_with_negative_coords() {
+        let a = Coord { x: -2, y: 5 };
+        let b = Coord { x: 1, y: 1 };
+        assert_eq!(a.distance_to(&b), 7, "de (-2, 5) até (1, 1)");
+        assert_eq!(a.distance_to(&a), 0, "uma coordenada está a 0 passos de si mesma");
+    }
+
+    #[test]
+    fn shifts_in_place() {
+        let mut c = Coord { x: 1, y: 1 };
+        c.shift(2, -3);
+        assert_eq!((c.x, c.y), (3, -2), "depois de shift(2, -3)");
+        c.shift(-3, 0);
+        assert_eq!((c.x, c.y), (0, -2), "depois de mais um shift(-3, 0)");
+    }
+'''
+
+hints = [
+  '''`pin` é uma linha só: `Coord { x, y }`. Em `from_tam`, desestruture a tupla primeiro: `let (y, x) = pin;` e depois monte a `Coord` do mesmo jeito.''',
+  '''Dentro de um método, chegue aos campos por `self` e `other`: `self.x - other.x`. Inteiros têm um método `.abs()` para o valor absoluto.''',
+  '''`shift` altera a coordenada no lugar e não retorna nada: `self.x += dx;` e o mesmo para `y`.''',
+]
+
+solution = '''
+struct Coord {
+    x: i32,
+    y: i32,
+}
+
+impl Coord {
+    fn distance_to(&self, other: &Coord) -> i32 {
+        (self.x - other.x).abs() + (self.y - other.y).abs()
+    }
+
+    fn shift(&mut self, dx: i32, dy: i32) {
+        self.x += dx;
+        self.y += dy;
+    }
+}
+
+fn pin(x: i32, y: i32) -> Coord {
+    Coord { x, y }
+}
+
+fn from_tam(pin: (i32, i32)) -> Coord {
+    let (y, x) = pin;
+    Coord { x, y }
+}
+'''

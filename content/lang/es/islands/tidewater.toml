@@ -1,0 +1,51 @@
+name = "Pleamar"
+chapter = "Capítulo 1: Datos y flujo de control"
+
+intro = [
+  { say = "¡Pleamar! El pueblo pesquero más grande del archipiélago. Antes era ruidoso, alegre, apestoso..." },
+  { say = "Ahora está tan callado... Nadie ha salido a navegar desde que la Estática trastocó las máquinas del puerto." },
+  { say = "¡Una barca! ¡Ha llegado una barca de verdad! ¡Aquí, rápido!" },
+]
+
+complete = [
+  { say = "¡La baliza de Pleamar está encendida! ¡Dos islas vuelven a hablarse!" },
+  { say = "Mi flota vuelve a navegar. Lleva tu barca hacia el sur cuando quieras, Vigía." },
+  { say = "Al sur está la Isla del Guardián. Allí manda el Guardián del Préstamo... con mano firme. Pórtate lo mejor que sepas." },
+]
+
+[[npc]]
+name = "Jefa de puerto Nell"
+idle = [
+  { say = "Sube la marea, baja la marea. ¡Al menos ahora sé lo honda que está!" },
+]
+done = [
+  { say = "El mareógrafo no era tan preciso desde hace años. Pike está en el muelle este, si buscas más trabajo." },
+]
+
+[[npc]]
+name = "Viejo Pike"
+idle = [
+  { say = "Las redes no se remiendan solas. Bueno... estas igual sí, con el programa adecuado." },
+]
+done = [
+  { say = "Te he bajado la pasarela del norte. El Capitán Brine está en el muelle norte, refunfuñando, como siempre." },
+]
+
+[[npc]]
+name = "Capitán Brine"
+idle = [
+  { say = "El mar nunca está lo bastante en calma, Vigía. Nunca." },
+]
+done = [
+  { say = "Mi contador funciona y mi flota navega. Te lo agradezco." },
+]
+
+[[npc]]
+name = "Kit"
+idle = [
+  { say = "¿Ese cangrejo es tuyo? ¿Muerde? ¿Puedo acariciarlo?" },
+  { say = "Yo no muerdo. Hago *clanc*. Con delicadeza." },
+]
+
+[[npc]]
+name = "Barca de Marrow"

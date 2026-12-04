@@ -1,0 +1,25 @@
+# Documentación flotante del Capítulo 3 (Gremio de Cartógrafos): structs y enums.
+
+["Self"]
+doc = "Dentro de un bloque `impl`, `Self` es el tipo que se está implementando: `fn new() -> Self { Self { x: 0, y: 0 } }`. `self` en minúscula es el valor sobre el que se ha llamado un método."
+
+["derive"]
+doc = "`#[derive(Debug, Clone, PartialEq)]` encima de un struct o un enum le pide al compilador que escriba por ti esas implementaciones de traits. Solo funciona si todos los campos admiten también ese trait."
+
+["Debug"]
+doc = "Trait para la salida pensada para programadores: `{:?}` imprime un valor y `{:#?}` lo imprime bonito, en varias líneas. Normalmente se deriva: `#[derive(Debug)]`."
+
+["Clone"]
+doc = "Trait para copias explícitas: `let b = a.clone();` crea una copia completa e independiente (incluidos los datos del montón, como los `String` de dentro). Normalmente se deriva."
+
+["Copy"]
+doc = "Trait marcador para tipos que se copian en silencio al asignarlos en lugar de moverse, como los enteros, `bool` o `char`. Un tipo solo puede ser `Copy` si todos sus campos lo son, así que nada que contenga un `String` o un `Vec`. Requiere también `Clone`."
+
+["PartialEq"]
+doc = "El trait que hay detrás de `==` y `!=`. Derivado, compara campo a campo (en los enums: misma variante y mismos datos). `Eq` es una versión más estricta para tipos en los que todo valor es igual a sí mismo (no los decimales: NaN != NaN)."
+
+["matches!"]
+doc = "Comprueba un valor contra un patrón y devuelve un `bool`: `matches!(dir, Direction::East | Direction::West)`. Las guardas también funcionan: `matches!(w, Weather::Rain(mm) if *mm > 10)` (con `w: &Weather`)."
+
+["static"]
+doc = "`'static` es el tiempo de vida (lifetime) de los datos que viven durante todo el programa, como los literales de cadena: `let s: &'static str = \"HIGH\";`. (`static NAME: T = ...;` también declara una variable global.)"

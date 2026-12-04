@@ -1,0 +1,200 @@
+title = "Las tenazas del tiempo de vida"
+
+intro = [
+  { say = "¡Otra vez por aquí! Bien. Mira esto: mis tenazas de órdenes de trabajo. Sacan una palabra directamente de la hoja del pedido, sin copiarla." },
+  { say = "Entra «engranaje x3» y las tenazas sujetan «engranaje» y el número 3. Solo que la forja no las quiere construir. ¡No para de preguntarme CUÁNTO TIEMPO sujetan las tenazas!" },
+  { say = "Las tenazas sujetan un *préstamo* de la hoja. Rust quiere saber que la hoja dura al menos tanto como las tenazas. Eso es un tiempo de vida (lifetime)." },
+]
+outro = [
+  { say = "Agarran, sueltan y nunca sujetan una hoja que ya ha ardido en el fuego. Buenas tenazas." },
+  { say = "La Cadena de Montaje está al otro lado del puente norte, en la gran sala. Ya lo he bajado. Es el corazón de este sitio, y lleva atascada desde que llegó la Estática." },
+  { say = "Los tiempos de vida no son más que la tercera ley del Guardián con nombre propio. Las referencias no pueden vivir más que su propietario." },
+]
+
+lesson = '''
+# Tiempos de vida: cuánto dura un préstamo
+Toda referencia solo es válida durante un tramo del programa: desde que se crea hasta que su propietario desaparece. Ese tramo es su **tiempo de vida** (lifetime). Los lenguajes con recolector de basura nunca preguntan por esto, porque el GC mantiene las cosas vivas. C y C++ tampoco preguntan, y acabas con punteros colgantes. Rust lo comprueba al compilar.
+
+Normalmente el compilador deduce los tiempos de vida por su cuenta (es la **elisión**, que ya viste en la Isla del Guardián). Solo pide ayuda cuando no sabe de qué entrada viene una referencia devuelta:
+
+```rust
+fn longer(a: &str, b: &str) -> &str   // error: ¿de a o de b?
+```
+
+Respondes con un **parámetro de tiempo de vida**, un nombre que empieza por `'`:
+
+```rust
+fn longer<'a>(a: &'a str, b: &'a str) -> &'a str {
+    if b.len() > a.len() { b } else { a }
+}
+```
+
+Léelo así: "para algún tiempo de vida `'a` durante el que viven las dos entradas, el resultado también vive eso". Las anotaciones de tiempo de vida no cambian cuánto vive nada. **Describen** una relación, para que el compilador pueda comprobar cada llamada.
+
+# Structs que guardan referencias
+Un struct que guarda un `&str` tiene que decir cuánto dura ese préstamo:
+
+```rust
+struct Order<'a> {
+    part: &'a str,   // tomado prestado del texto de otro
+    qty: u32,
+}
+```
+
+Un `Order<'a>` no puede vivir más que el texto al que apunta su `part`. Donde, si no, copiarías a un `String`, esto no cuesta nada.
+
+Los métodos nombran el tiempo de vida en el impl: `impl<'a> Order<'a> { ... }`. Dentro decides a qué queda atada una referencia devuelta:
+
+- `fn part(&self) -> &str` la ata al **pedido** (es lo que elige la elisión).
+- `fn part(&self) -> &'a str` la ata al **texto original**, así que sigue siendo válida incluso cuando el pedido ya no existe.
+
+# `'static`
+`'static` significa "válido durante todo el programa". Los literales de cadena son `&'static str`, porque van grabados en el binario. Cuando el compilador sugiere añadir `'static`, casi siempre es el arreglo equivocado: piensa mejor en quién es el propietario de los datos.
+'''
+
+task = '''
+- Añade las anotaciones de tiempo de vida para que `longer` y `WorkOrder` compilen. `longer` devuelve el más largo de dos códigos, o el primero si empatan.
+- `parse_order(line)`: una hoja de pedido tiene la forma `"<pieza> x<cantidad>"`, por ejemplo `"engranaje x3"`. Devuelve `Some(WorkOrder)` cuyo `part` **toma prestado** de la línea, o `None` si la hoja está mal formada (sin espacio, sin `x` o con un número incorrecto).
+- `WorkOrder::part()` debe devolver un slice que siga siendo válido **cuando el propio pedido ya no exista**, mientras la línea siga existiendo.
+'''
+
+examples = '''
+```
+longer("eje", "muelle")  // "muelle"
+longer("lente", "eje")   // "lente"
+longer("abc", "xyz")     // "abc" (empate: el primero)
+
+parse_order("engranaje x3")
+  // Some(WorkOrder { part: "engranaje", qty: 3 })
+parse_order("cojinete x12")
+  // Some(WorkOrder { part: "cojinete",
+  //                  qty: 12 })
+parse_order("engranaje")     // None (sin espacio)
+parse_order("engranaje 3")   // None (sin x)
+parse_order("engranaje xx")  // None (número incorrecto)
+parse_order("engranaje x-3") // None (número incorrecto)
+parse_order("")              // None (vacía)
+
+let slip = String::from("lente x2");
+let o = parse_order(&slip).unwrap();
+o.part  // "lente", un slice de `slip`
+        // (la misma memoria, no una copia)
+
+let slip = String::from("muelle x5");
+let part;
+{
+    let order = parse_order(&slip).unwrap();
+    part = order.part();
+} // order ya no existe, slip sí
+part  // "muelle" (sigue siendo válido)
+```
+'''
+
+starter = '''
+// El más largo de dos códigos de pieza (el primero si empatan).
+fn longer(a: &str, b: &str) -> &str {
+    if b.len() > a.len() { b } else { a }
+}
+
+// Las tenazas: sujetan un slice de una hoja de pedido.
+struct WorkOrder {
+    part: &str,
+    qty: u32,
+}
+
+impl WorkOrder {
+    // Debe seguir siendo válido cuando el WorkOrder ya no exista, mientras exista la hoja.
+    fn part(&self) -> &str {
+        self.part
+    }
+}
+
+// "engranaje x3" -> WorkOrder { part: "engranaje", qty: 3 }. Mal formada -> None.
+fn parse_order(line: &str) -> Option<WorkOrder> {
+    todo!()
+}
+'''
+
+tests = '''
+    #[test]
+    fn picks_the_longer_code() {
+        assert_eq!(longer("eje", "muelle"), "muelle");
+        assert_eq!(longer("lente", "eje"), "lente");
+        assert_eq!(longer("abc", "xyz"), "abc", "si empatan, gana el primero");
+    }
+
+    #[test]
+    fn longer_works_with_short_lived_strings() {
+        let outer = String::from("tornillo");
+        let result;
+        {
+            let inner = String::from("eje");
+            result = longer(&outer, &inner).len();
+        }
+        assert_eq!(result, 8);
+    }
+
+    #[test]
+    fn reads_an_order() {
+        let o = parse_order("engranaje x3").unwrap();
+        assert_eq!(o.part, "engranaje");
+        assert_eq!(o.qty, 3);
+        let o = parse_order("cojinete x12").unwrap();
+        assert_eq!((o.part, o.qty), ("cojinete", 12));
+    }
+
+    #[test]
+    fn rejects_bad_slips() {
+        assert!(parse_order("engranaje").is_none(), "sin cantidad");
+        assert!(parse_order("engranaje 3").is_none(), "sin x");
+        assert!(parse_order("engranaje xx").is_none(), "no es un número");
+        assert!(parse_order("").is_none(), "hoja vacía");
+    }
+
+    #[test]
+    fn tongs_borrow_instead_of_copying() {
+        let slip = String::from("lente x2");
+        let o = parse_order(&slip).unwrap();
+        assert_eq!(o.part.as_ptr(), slip.as_ptr(), "part debería ser un slice de la hoja, no una copia");
+    }
+
+    #[test]
+    fn part_outlives_the_order() {
+        let slip = String::from("muelle x5");
+        let part;
+        {
+            let order = parse_order(&slip).unwrap();
+            part = order.part();
+        } // aquí el pedido ya no existe, pero la hoja sí
+        assert_eq!(part, "muelle");
+    }
+'''
+
+hints = [
+  '''Sigue las líneas `help:` del compilador: `fn longer<'a>(a: &'a str, b: &'a str) -> &'a str`, `struct WorkOrder<'a> { part: &'a str, ... }`, `impl<'a> WorkOrder<'a>` y `-> Option<WorkOrder<'_>>` (o `<'a>` en todas partes) para `parse_order`.''',
+  '''En `part()`, devuelve `&'a str` en vez de `&str`. Así el resultado queda atado a la hoja, no al `WorkOrder`. Para analizar la línea: `let (part, rest) = line.split_once(' ')?;` y luego `let qty = rest.strip_prefix('x')?.parse().ok()?;`.''',
+  '''`fn parse_order(line: &str) -> Option<WorkOrder<'_>> { let (part, rest) = line.split_once(' ')?; let qty = rest.strip_prefix('x')?.parse().ok()?; Some(WorkOrder { part, qty }) }`''',
+]
+
+solution = '''
+fn longer<'a>(a: &'a str, b: &'a str) -> &'a str {
+    if b.len() > a.len() { b } else { a }
+}
+
+struct WorkOrder<'a> {
+    part: &'a str,
+    qty: u32,
+}
+
+impl<'a> WorkOrder<'a> {
+    fn part(&self) -> &'a str {
+        self.part
+    }
+}
+
+fn parse_order(line: &str) -> Option<WorkOrder<'_>> {
+    let (part, rest) = line.split_once(' ')?;
+    let qty = rest.strip_prefix('x')?.parse().ok()?;
+    Some(WorkOrder { part, qty })
+}
+'''

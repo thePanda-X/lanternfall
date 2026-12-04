@@ -1,0 +1,129 @@
+title = "Fatiando o Endereço"
+
+intro = [
+  { say = "Os endereços do arquipélago são assim: `Preamar:Doca 3`. A ilha, dois-pontos, depois o ancoradouro." },
+  { say = "Meu separador copia cada parte para strings novas. Milhares de cópias! O arquivo está transbordando." },
+  { say = "Não precisamos de cópias. Um slice pode apontar direto para dentro do texto original." },
+]
+outro = [
+  { say = "Nenhuma cópia. Só ponteiros para dentro do original. Elegante!" },
+  { say = "A ponte do tribunal está baixando. O Guardião vai receber você. Boa sorte, Vigia." },
+]
+
+lesson = '''
+# Slices de string
+Um `&str` pode apontar para **parte** de outra string, sem copiar nada:
+
+```rust
+let s = String::from("Preamar:Doca 3");
+let island: &str = &s[0..7];    // "Preamar"
+let rest: &str = &s[8..];       // "Doca 3"
+```
+
+Atalhos de intervalo: `[..i]` é "do início até i", `[i..]` é "de i até o fim" e `[..]` é tudo.
+
+Os índices são posições em **bytes**. Fatiar no meio de um caractere de vários bytes (como um `ã` ou um `ç`) entra em pânico. Texto ASCII é sempre seguro.
+
+# Procurando coisas: `Option`
+`s.find(':')` retorna um `Option<usize>`: ou `Some(índice)`, ou `None` se não encontrar. Vamos estudar `Option` direito mais tarde. Por enquanto, dois jeitos de abrir:
+
+```rust
+match s.find(':') {
+    Some(i) => println!("dois-pontos em {i}"),
+    None => println!("sem dois-pontos"),
+}
+
+if let Some(i) = s.find(':') {
+    // só roda quando há dois-pontos
+}
+```
+
+# Retornando um empréstimo
+`fn island_name(address: &str) -> &str` retorna um slice da sua entrada. O compilador sabe que o resultado pega emprestado de `address`, então o resultado não pode viver mais do que ele. Isso se chama **elisão de tempo de vida** (lifetime elision): com uma referência entrando e uma saindo, o Rust liga as duas automaticamente.
+'''
+
+task = '''
+- `island_name(address)`: a parte antes do `:`. Se não houver dois-pontos, o endereço inteiro.
+- `berth(address)`: a parte depois do `:`. Se não houver dois-pontos, uma string vazia `""`.
+
+Retorne slices da entrada: não aloque `String`s novas.
+'''
+
+examples = '''
+```
+island_name("Preamar:Doca 3")
+                        // "Preamar"
+berth("Preamar:Doca 3")
+                        // "Doca 3"
+
+island_name("Costa do Naufrágio")
+                        // "Costa do Naufrágio"
+berth("Costa do Naufrágio")
+                        // "" (sem dois-pontos)
+
+island_name("Gaivota:") // "Gaivota"
+berth("Gaivota:")       // "" (vazio depois)
+island_name("a:b:c")    // "a" (primeiro dois-pontos)
+berth("a:b:c")          // "b:c"
+```
+'''
+
+starter = '''
+// "Preamar:Doca 3" -> "Preamar"
+fn island_name(address: &str) -> &str {
+    todo!()
+}
+
+// "Preamar:Doca 3" -> "Doca 3"
+fn berth(address: &str) -> &str {
+    todo!()
+}
+'''
+
+tests = '''
+    #[test]
+    fn island_part() {
+        assert_eq!(island_name("Preamar:Doca 3"), "Preamar");
+    }
+
+    #[test]
+    fn berth_part() {
+        assert_eq!(berth("Preamar:Doca 3"), "Doca 3");
+    }
+
+    #[test]
+    fn address_without_a_berth() {
+        assert_eq!(island_name("Costa do Naufrágio"), "Costa do Naufrágio");
+        assert_eq!(berth("Costa do Naufrágio"), "");
+    }
+
+    #[test]
+    fn result_points_into_the_original() {
+        let address = String::from("Ilha do Guardião:Píer 1");
+        let name = island_name(&address);
+        assert_eq!(name.as_ptr(), address.as_ptr(), "island_name deve retornar um slice da entrada, não uma cópia");
+    }
+'''
+
+hints = [
+  '''Comece com `match address.find(':') { Some(i) => ..., None => ... }`.''',
+  '''Antes dos dois-pontos: `&address[..i]`. Depois dos dois-pontos: `&address[i + 1..]` (pule o próprio dois-pontos).''',
+  '''Sem dois-pontos, `island_name` retorna o próprio `address`, e `berth` retorna `""`.''',
+]
+
+solution = '''
+fn island_name(address: &str) -> &str {
+    match address.find(':') {
+        Some(i) => &address[..i],
+        None => address,
+    }
+}
+
+fn berth(address: &str) -> &str {
+    if let Some(i) = address.find(':') {
+        &address[i + 1..]
+    } else {
+        ""
+    }
+}
+'''

@@ -1,0 +1,230 @@
+title = "El barómetro"
+
+intro = [
+  { say = "¿Otro favor? El barómetro de mi cabaña decide si un equipo de medición puede salir hoy o no." },
+  { say = "La niebla está bien si se ve lo bastante lejos. La lluvia está bien si es solo un chirimiri. Las tormentas nunca están bien. El barómetro antes sabía todo eso." },
+  { say = "Niebla con una distancia, lluvia con una cantidad, tormentas con viento... Cada tipo de tiempo lleva datos distintos. ¡En Rust, un enum puede contener todo eso!" },
+]
+outro = [
+  { say = "\"Niebla, 800 m de visibilidad. Medición: sí.\" Ay, cómo echaba de menos esa vocecita." },
+  { say = "Voy a subir el puente del norte que lleva a la Sede del Gremio. La Maestra Orla ha estado preguntando por ti." },
+  { say = "Un enum cuyas variantes llevan datos... Acuérdate de este. La Red de Linternas habla exactamente con esta forma." },
+]
+
+lesson = '''
+# Las variantes pueden llevar datos
+En Rust, cada variante de un enum puede contener sus propios datos:
+
+```rust
+enum Weather {
+    Clear,                    // sin datos
+    Rain(u32),                // tipo tupla
+    Fog { visibility: u32 },  // tipo struct
+    Storm { wind: u32, lightning: bool },
+}
+
+let w = Weather::Rain(4);
+let s = Weather::Fog { visibility: 300 };
+```
+
+Un `Weather` es exactamente **una** de estas cosas, y solo puedes llegar a sus datos comprobando cuál es. Si conoces las uniones etiquetadas de TypeScript, las sealed classes de Kotlin o los tipos de datos algebraicos, es la misma idea. En Java o C lo imitarías con una jerarquía de clases o con una etiqueta de tipo más una union; aquí viene de serie, y el compilador se asegura de que nunca leas datos de niebla de una tormenta.
+
+# Desestructurar en `match`
+Los patrones desmontan los datos y les ponen nombre:
+
+```rust
+match w {
+    Weather::Clear => println!("despejado"),
+    Weather::Rain(mm) => println!("{mm} mm"),
+    Weather::Fog { visibility } =>
+        println!("{visibility} m"),
+    // .. ignora los demás campos
+    Weather::Storm { wind, .. } =>
+        println!("viento {wind}"),
+}
+```
+
+Los patrones también pueden contener valores literales: `Weather::Storm { lightning: true, .. }` solo encaja con tormentas con rayos.
+
+# Guardas en match
+Añade `if` después de un patrón para hacerlo más exigente:
+
+```rust
+// haciendo match sobre un &Weather, así que mm es un &u32
+Weather::Rain(mm) if *mm < 5 => "chirimiri",
+```
+
+El compilador no puede ver dentro de las guardas, así que para comprobar la exhaustividad un brazo con guarda no cuenta. Seguirás necesitando un brazo que recoja lo que sobra.
+
+# Hacer match sobre una referencia
+Cuando haces `match` sobre un `&Weather`, los nombres que enlazas también son referencias (`mm` es un `&u32`). Usa `*mm` para comparar o copiar el número. `println!` y `format!` no necesitan el `*`.
+
+# `if let`: cuando te importa una sola variante
+```rust
+if let Weather::Rain(mm) = w {
+    println!("coge el abrigo, {mm} mm");
+} else {
+    println!("no llueve");
+}
+```
+
+Es un `match` con un único brazo interesante y un `else` opcional. Como `if`, es una expresión.
+'''
+
+task = '''
+- `can_survey(w)` todavía no compila. Las reglas: despejado siempre vale, niebla solo con una visibilidad de **al menos 500** m, lluvia solo **por debajo de 5** mm, tormenta nunca. Arréglalo.
+- `forecast(w)`: describe el tiempo así:
+  - `despejado`
+  - `niebla, 300 m de visibilidad`
+  - `lluvia, 4 mm`
+  - `tormenta, viento 40` o, con rayos, `tormenta, viento 40, ¡rayos!`
+- `storm_wind(w)`: el viento de una tormenta, o `0` para cualquier otro tiempo. Usa `if let`.
+'''
+
+examples = '''
+```
+// Se omite Weather:: para ahorrar espacio.
+let gale = Storm { wind: 40,
+                   lightning: false };
+let bolt = Storm { wind: 75,
+                   lightning: true };
+
+can_survey(&Clear)                  // true
+can_survey(&Fog { visibility: 800 })
+                                    // true
+can_survey(&Fog { visibility: 500 })
+                     // true (500 vale)
+can_survey(&Fog { visibility: 499 })
+                                    // false
+can_survey(&Rain(4))                // true
+can_survey(&Rain(5))   // false (5+ mm)
+can_survey(&gale)      // false (nunca)
+
+forecast(&Clear)       // "despejado"
+forecast(&Fog { visibility: 300 })
+  // "niebla, 300 m de visibilidad"
+forecast(&Rain(4))     // "lluvia, 4 mm"
+forecast(&gale)        // "tormenta, viento 40"
+forecast(&bolt)
+  // "tormenta, viento 75, ¡rayos!"
+
+storm_wind(&gale)      // 40
+storm_wind(&bolt)      // 75
+storm_wind(&Clear)     // 0
+storm_wind(&Rain(30))  // 0 (no es tormenta)
+```
+'''
+
+starter = '''
+enum Weather {
+    Clear,
+    Rain(u32),                  // mm por hora
+    Fog { visibility: u32 },    // metros
+    Storm { wind: u32, lightning: bool },
+}
+
+fn can_survey(w: &Weather) -> bool {
+    match w {
+        Weather::Clear => true,
+        Weather::Fog { visibility } if *visibility >= 500 => true,
+        Weather::Rain(mm) if *mm < 5 => true,
+        Weather::Storm { .. } => false,
+    }
+}
+
+fn forecast(w: &Weather) -> String {
+    todo!()
+}
+
+// El viento de una tormenta, 0 para cualquier otra cosa.
+fn storm_wind(w: &Weather) -> u32 {
+    todo!()
+}
+'''
+
+tests = '''
+    #[test]
+    fn clear_skies_are_fine() {
+        assert!(can_survey(&Weather::Clear));
+    }
+
+    #[test]
+    fn fog_depends_on_visibility() {
+        assert!(can_survey(&Weather::Fog { visibility: 800 }), "800 m de visibilidad bastan");
+        assert!(can_survey(&Weather::Fog { visibility: 500 }), "500 m justos bastan");
+        assert!(!can_survey(&Weather::Fog { visibility: 499 }), "con 499 m hay demasiada niebla");
+    }
+
+    #[test]
+    fn only_drizzle_is_fine() {
+        assert!(can_survey(&Weather::Rain(4)), "4 mm son un chirimiri");
+        assert!(!can_survey(&Weather::Rain(5)), "5 mm es demasiado mojado");
+    }
+
+    #[test]
+    fn storms_never() {
+        assert!(!can_survey(&Weather::Storm { wind: 3, lightning: false }));
+    }
+
+    #[test]
+    fn forecasts() {
+        assert_eq!(forecast(&Weather::Clear), "despejado");
+        assert_eq!(forecast(&Weather::Fog { visibility: 300 }), "niebla, 300 m de visibilidad");
+        assert_eq!(forecast(&Weather::Rain(4)), "lluvia, 4 mm");
+    }
+
+    #[test]
+    fn storm_forecasts() {
+        assert_eq!(forecast(&Weather::Storm { wind: 40, lightning: false }), "tormenta, viento 40");
+        assert_eq!(forecast(&Weather::Storm { wind: 75, lightning: true }), "tormenta, viento 75, ¡rayos!");
+    }
+
+    #[test]
+    fn wind_of_storms_only() {
+        assert_eq!(storm_wind(&Weather::Storm { wind: 40, lightning: true }), 40);
+        assert_eq!(storm_wind(&Weather::Clear), 0);
+        assert_eq!(storm_wind(&Weather::Rain(30)), 0);
+    }
+'''
+
+hints = [
+  '''Las guardas no cuentan para la exhaustividad: al compilador le preocupan la niebla espesa y la lluvia fuerte. Añade un último brazo `_ => false,` a `can_survey`.''',
+  '''Para `forecast`, un único `match` con un brazo por caso, y cada uno produce un `String`: `Weather::Fog { visibility } => format!("niebla, {visibility} m de visibilidad"),`. Usa `"despejado".to_string()` para el brazo del cielo despejado.''',
+  '''Pon primero la tormenta con rayos: `Weather::Storm { wind, lightning: true } => format!("tormenta, viento {wind}, ¡rayos!"),` y luego `Weather::Storm { wind, .. } => ...`. Para `storm_wind`: `if let Weather::Storm { wind, .. } = w { *wind } else { 0 }`.''',
+]
+
+solution = '''
+enum Weather {
+    Clear,
+    Rain(u32),
+    Fog { visibility: u32 },
+    Storm { wind: u32, lightning: bool },
+}
+
+fn can_survey(w: &Weather) -> bool {
+    match w {
+        Weather::Clear => true,
+        Weather::Fog { visibility } if *visibility >= 500 => true,
+        Weather::Rain(mm) if *mm < 5 => true,
+        _ => false,
+    }
+}
+
+fn forecast(w: &Weather) -> String {
+    match w {
+        Weather::Clear => "despejado".to_string(),
+        Weather::Fog { visibility } => format!("niebla, {visibility} m de visibilidad"),
+        Weather::Rain(mm) => format!("lluvia, {mm} mm"),
+        Weather::Storm { wind, lightning: true } => format!("tormenta, viento {wind}, ¡rayos!"),
+        Weather::Storm { wind, .. } => format!("tormenta, viento {wind}"),
+    }
+}
+
+fn storm_wind(w: &Weather) -> u32 {
+    if let Weather::Storm { wind, .. } = w {
+        *wind
+    } else {
+        0
+    }
+}
+'''

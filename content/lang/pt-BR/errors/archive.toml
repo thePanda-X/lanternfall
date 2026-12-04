@@ -1,0 +1,10 @@
+# Conselhos do Ferrous para erros comuns com coleções, iteradores e closures.
+
+[E0283]
+say = "O compilador precisa de uma anotação de tipo para escolher a implementação certa, muitas vezes em `sum()`, `collect()` ou `into()`. Dê um tipo à variável (`let total: u32 = ...`) ou use o turbofish: `.sum::<u32>()`."
+
+[E0368]
+say = "Esse operador não funciona em uma referência. `or_insert(0)` e `get_mut` devolvem um `&mut` para o valor dentro do mapa, então desreferencie primeiro: `*map.entry(k).or_insert(0) += 1;`."
+
+[E0594]
+say = "Você está atribuindo através de algo que não é mutável, muitas vezes uma referência `&` que veio de `.iter()` ou `.get()`. Para alterar itens no lugar, use `.iter_mut()` ou `get_mut`, e confira se a própria coleção é `let mut`."

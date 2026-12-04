@@ -1,0 +1,140 @@
+title = "O Fogo de Sinalização"
+
+intro = [
+  { say = "O programa de temporização da baliza decide com que frequência ela pisca e quanto tempo o óleo dura." },
+  { say = "Acerte a temporização e a baliza da Costa do Naufrágio vai brilhar de novo. Este aqui precisa de laços." },
+]
+outro = [
+  { say = "A temporização está perfeita. Afaste-se um pouco... e..." },
+]
+
+lesson = '''
+# Intervalos e `for`
+O Rust não tem o `for (i = 0; i < n; i++)` no estilo C. Você percorre iteradores, e os intervalos (ranges) são os mais simples:
+
+```rust
+for i in 0..5 { }     // 0, 1, 2, 3, 4    (fim excluído)
+for i in 1..=5 { }    // 1, 2, 3, 4, 5    (fim incluído)
+for i in (1..=3).rev() { }  // 3, 2, 1
+```
+
+# `while`, `loop`, `break`, `continue`
+```rust
+let mut n = 0;
+while n < 10 {
+    n += 3;
+}
+loop {           // repete para sempre até um `break`
+    if done() { break; }
+}
+```
+
+# Acumulando
+```rust
+let mut total = 0;
+for x in 1..=4 {
+    total += x;
+}
+```
+
+Cuidado: em builds de debug, estouro de inteiro (overflow) **entra em pânico**. Isso inclui subtrair abaixo de zero em tipos sem sinal como `u32`. Se você escrever `fuel - hour` quando `hour > fuel`, o programa quebra em vez de dar a volta em silêncio. Verifique antes de subtrair.
+'''
+
+task = '''
+Termine as duas funções:
+
+- `total_flashes(hours)`: para cada hora de 1 até `hours` (inclusive), a baliza pisca `hour` vezes se a hora for par, e uma vez se for ímpar. Retorne o total. Exemplo: 4 horas = 1 + 2 + 1 + 4 = 8.
+- `first_dark_hour(fuel)`: na hora 1 a baliza queima 1 unidade de óleo, na hora 2 queima 2 unidades, e assim por diante. Retorne a primeira hora que não tem óleo suficiente. Exemplo: com 10 de combustível, as horas 1-4 gastam 1+2+3+4 = 10, então a hora 5 é a primeira hora escura.
+'''
+
+examples = '''
+```
+total_flashes(0)    // 0  (nenhuma hora)
+total_flashes(1)    // 1
+total_flashes(2)    // 3  (1 + 2)
+total_flashes(4)    // 8  (1 + 2 + 1 + 4)
+total_flashes(12)   // 48
+
+first_dark_hour(0)  // 1 (escuro na hora)
+first_dark_hour(1)  // 2
+first_dark_hour(3)  // 3 (1 + 2 gasta tudo)
+first_dark_hour(6)  // 4 (1 + 2 + 3)
+first_dark_hour(10) // 5 (1 + 2 + 3 + 4)
+```
+'''
+
+starter = '''
+fn total_flashes(hours: u32) -> u32 {
+    let mut total = 0;
+    // Percorra cada hora de 1 até `hours` (inclusive).
+
+    total
+}
+
+fn first_dark_hour(fuel: u32) -> u32 {
+    todo!()
+}
+'''
+
+tests = '''
+    #[test]
+    fn no_hours_no_flashes() {
+        assert_eq!(total_flashes(0), 0);
+    }
+
+    #[test]
+    fn first_hour_flashes_once() {
+        assert_eq!(total_flashes(1), 1);
+    }
+
+    #[test]
+    fn four_hours() {
+        assert_eq!(total_flashes(4), 8, "1 + 2 + 1 + 4");
+    }
+
+    #[test]
+    fn a_whole_night() {
+        assert_eq!(total_flashes(12), 48);
+    }
+
+    #[test]
+    fn ten_fuel_lasts_four_hours() {
+        assert_eq!(first_dark_hour(10), 5);
+    }
+
+    #[test]
+    fn no_fuel_is_dark_immediately() {
+        assert_eq!(first_dark_hour(0), 1);
+    }
+
+    #[test]
+    fn three_fuel() {
+        assert_eq!(first_dark_hour(3), 3, "a hora 1 gasta 1, a hora 2 gasta 2, não sobra nada para a hora 3");
+    }
+'''
+
+hints = [
+  '''Para `total_flashes`: `for hour in 1..=hours { ... }` e, dentro, `total += if hour % 2 == 0 { hour } else { 1 };`''',
+  '''Para `first_dark_hour`: use `let mut fuel = fuel;` (o sombreamento cria uma cópia mutável) e `let mut hour = 1;`. Repita enquanto houver combustível suficiente para a hora atual.''',
+  '''`while fuel >= hour { fuel -= hour; hour += 1; }` e depois retorne `hour`.''',
+]
+
+solution = '''
+fn total_flashes(hours: u32) -> u32 {
+    let mut total = 0;
+    for hour in 1..=hours {
+        total += if hour % 2 == 0 { hour } else { 1 };
+    }
+    total
+}
+
+fn first_dark_hour(fuel: u32) -> u32 {
+    let mut fuel = fuel;
+    let mut hour = 1;
+    while fuel >= hour {
+        fuel -= hour;
+        hour += 1;
+    }
+    hour
+}
+'''

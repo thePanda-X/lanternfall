@@ -1,0 +1,170 @@
+title = "Despierta a las obreras"
+
+intro = [
+  { say = "BZZT. Obrera Nueve cuenta néctar. Una fila de celdas cada vez. Una. Fila. Cada. Vez." },
+  { say = "Antes de la Estática, cada obrera cogía una fila y todas las filas se contaban a la vez. Ahora las demás obreras solo... están ahí quietas." },
+  { say = "Hacer trabajo al mismo tiempo: ¡hilos! Seguro que ya los conoces de otro lenguaje. El toque de Rust es que el compilador revisa tus hilos por ti." },
+]
+outro = [
+  { say = "Filas contadas: todas. Obreras: despiertas. Obreras que se han estropeado: ignoradas con educación. ¡BZZT!" },
+  { say = "Obrera Nueve baja el puente hacia la corte de la Reina. La Reina Cogsworth querrá conocer a quien nos ha despertado." },
+  { say = "¿Te has fijado en lo que ha hecho el compilador? Se ha negado a dejar que un hilo tomara prestado algo que podría desaparecerle bajo los pies. Toda una familia de bugs, eliminada antes de ejecutar el programa." },
+]
+
+lesson = '''
+# Hilos
+```rust
+use std::thread;
+
+let handle = thread::spawn(|| {
+    40 + 2      // se ejecuta en un hilo nuevo del sistema
+});
+// espera a que termine: 42
+let answer = handle.join().unwrap();
+```
+
+`thread::spawn` recibe una **closure** y la arranca en un hilo real del sistema operativo, igual que `new Thread(...)` en Java o `threading.Thread` en Python (pero sin cerrojo global del intérprete: los hilos de Rust se ejecutan de verdad en paralelo).
+
+Devuelve un `JoinHandle<T>`, donde `T` es lo que devuelva la closure. `join()` espera a que el hilo termine y te entrega ese valor. No hace falta ninguna variable "resultado" compartida.
+
+# `join` devuelve un `Result`
+Si el hilo entra en **pánico**, solo muere ese hilo. Entonces `join()` devuelve `Err(...)` en lugar de `Ok(value)`, así que una obrera estropeada no tumba el programa entero. `.join().ok()` lo convierte en un `Option<T>`.
+
+# Closures `move`
+Un hilo lanzado puede vivir más que la función que lo arrancó. Por eso el compilador no deja que su closure **tome prestadas** variables locales: para cuando el hilo las lea, podrían haber desaparecido. Es el error E0373.
+
+```rust
+let row = vec![1, 2, 3];
+// `move`: ahora el hilo es PROPIETARIO de row
+thread::spawn(move || row.len());
+```
+
+`move` transfiere al hilo la propiedad de todo lo que usa la closure. Después, la función original ya no puede usar `row`, y esa es justo la gracia: un solo propietario, así que nadie más puede tocarlo mientras el hilo trabaja.
+
+# Orden
+Los hilos se ejecutan en el orden que le apetezca al sistema operativo. Para tener los resultados en un orden predecible, lánzalos todos primero, guarda los handles en un `Vec` y luego haz `join` de los handles en orden.
+'''
+
+task = '''
+- Arregla `spawn_counter(row)`: debería arrancar un hilo obrero que ejecute `inspect` sobre la fila y devolver el `JoinHandle` del hilo.
+- Implementa `count_all(rows)`: arranca una obrera **por fila** (lánzalas todas antes de esperar a ninguna) y luego haz `join` en orden. Una obrera que entró en pánico da `None`; todas las demás dan `Some(total)`.
+
+`inspect` es la rutina propia de las obreras. Déjala como está.
+'''
+
+examples = '''
+```
+let h = spawn_counter(vec![1, 2, 3]);
+h.join()    // Ok(6)
+let h = spawn_counter(vec![4, 0, 4]);
+h.join()    // Err(..) (pánico con el 0)
+
+count_all(vec![vec![1, 2], vec![10],
+               vec![], vec![3, 3, 3]])
+  // [Some(3), Some(10), Some(0), Some(9)]
+  // (una fila vacía suma 0)
+count_all(vec![vec![1, 0], vec![5],
+               vec![0], vec![7, 1]])
+  // [None, Some(5), None, Some(8)]
+  // (las filas con un 0 estropean a su obrera)
+count_all(vec![])   // []
+```
+'''
+
+starter = '''
+use std::thread;
+use std::thread::JoinHandle;
+
+// La rutina de una obrera: sumar el néctar de una fila de celdas.
+// Las celdas revueltas por la Estática dan 0, y la obrera se atasca.
+fn inspect(row: &[u32]) -> u32 {
+    if row.contains(&0) {
+        panic!("¡kkkrrsh! celda revuelta");
+    }
+    row.iter().sum()
+}
+
+// Arranca una obrera con esta fila. Quien llama hace join más tarde.
+fn spawn_counter(row: Vec<u32>) -> JoinHandle<u32> {
+    thread::spawn(|| inspect(&row))
+}
+
+// Una obrera por fila, todas a la vez. Resultados en el orden de las filas:
+// Some(total) si la obrera terminó, None si entró en pánico.
+fn count_all(rows: Vec<Vec<u32>>) -> Vec<Option<u32>> {
+    todo!()
+}
+'''
+
+tests = '''
+    #[test]
+    fn one_worker_counts_a_row() {
+        let handle = spawn_counter(vec![1, 2, 3]);
+        assert_eq!(handle.join().unwrap(), 6);
+    }
+
+    #[test]
+    fn the_worker_runs_on_its_own_thread() {
+        let here = std::thread::current().id();
+        let handle = spawn_counter(vec![5]);
+        assert_ne!(handle.thread().id(), here, "spawn_counter debería arrancar un hilo nuevo");
+        assert_eq!(handle.join().unwrap(), 5);
+    }
+
+    #[test]
+    fn a_scrambled_row_crashes_only_its_worker() {
+        let handle = spawn_counter(vec![4, 0, 4]);
+        assert!(handle.join().is_err(), "la obrera debería haber entrado en pánico con el 0");
+    }
+
+    #[test]
+    fn counts_every_row_in_order() {
+        let rows = vec![vec![1, 2], vec![10], vec![], vec![3, 3, 3]];
+        assert_eq!(count_all(rows), vec![Some(3), Some(10), Some(0), Some(9)]);
+    }
+
+    #[test]
+    fn crashed_workers_give_none() {
+        let rows = vec![vec![1, 0], vec![5], vec![0], vec![7, 1]];
+        assert_eq!(count_all(rows), vec![None, Some(5), None, Some(8)]);
+    }
+
+    #[test]
+    fn a_big_swarm() {
+        let rows: Vec<Vec<u32>> = (1..=40).map(|n| vec![n; n as usize]).collect();
+        let expected: Vec<Option<u32>> = (1..=40).map(|n| Some(n * n)).collect();
+        assert_eq!(count_all(rows), expected);
+    }
+
+    #[test]
+    fn no_rows_no_workers() {
+        assert_eq!(count_all(vec![]), vec![]);
+    }
+'''
+
+hints = [
+  '''El primer error (E0373) dice que la closure toma prestada `row`, pero el hilo puede vivir más que `spawn_counter`. Escribe `move ||` para que el hilo se quede con la propiedad de `row`.''',
+  '''Para `count_all`, primero construye los handles: `let handles: Vec<JoinHandle<u32>> = rows.into_iter().map(spawn_counter).collect();` Solo después haz `join`.''',
+  '''Luego `handles.into_iter().map(|h| h.join().ok()).collect()`. `join()` da `Err` para un hilo que entró en pánico, y `.ok()` lo convierte en `None`.''',
+]
+
+solution = '''
+use std::thread;
+use std::thread::JoinHandle;
+
+fn inspect(row: &[u32]) -> u32 {
+    if row.contains(&0) {
+        panic!("¡kkkrrsh! celda revuelta");
+    }
+    row.iter().sum()
+}
+
+fn spawn_counter(row: Vec<u32>) -> JoinHandle<u32> {
+    thread::spawn(move || inspect(&row))
+}
+
+fn count_all(rows: Vec<Vec<u32>>) -> Vec<Option<u32>> {
+    let handles: Vec<JoinHandle<u32>> = rows.into_iter().map(spawn_counter).collect();
+    handles.into_iter().map(|h| h.join().ok()).collect()
+}
+'''

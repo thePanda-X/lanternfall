@@ -1,0 +1,174 @@
+title = "Os medidores rachados"
+
+intro = [
+  { say = "Ah, Vigia! Ótimo. Sabe quanto vale uma contagem quando um número dela está errado? Nada. Nadinha." },
+  { say = "Todo naufrágio tem um medidor de pressão. Eu anoto o que eles marcam. Mas metade está rachada: `4x2`, `??`, ou só um espaço em branco." },
+  { say = "Minha máquina de contagem lê os brancos como zero e segue em frente. Então meus totais são mentiras. Mentiras bem arrumadinhas." },
+  { say = "Ler um número de um texto pode falhar. Em Rust, o `parse` não esconde isso: ele te entrega um `Result`." },
+]
+outro = [
+  { say = "As leituras boas contadas, as rachadas contadas *como rachadas*. Uma contagem honesta. Lindo." },
+  { say = "O guindaste do pátio emperrou de novo, lá no monte de sucata leste. Vou passar a passarela leste. O guindaste só entende ordens, e vive engasgando com elas." },
+]
+
+lesson = '''
+# Erros são valores
+Em Java, Python ou C#, uma operação que falha **lança** uma exceção. Ela sobe voando pela pilha de chamadas até alguém capturá-la, e nada na assinatura da função avisa que isso pode acontecer.
+
+O Rust não tem exceções. Uma função que pode falhar **retorna** a falha, usando outro enum:
+
+```rust
+enum Result<T, E> {
+    Ok(T),    // deu certo: aqui está o valor
+    Err(E),   // falhou: aqui está o porquê
+}
+```
+
+A assinatura conta a história toda: `fn read(text: &str) -> Result<u32, ParseIntError>` retorna um `u32`, ou explica por que não conseguiu.
+
+# parse retorna um Result
+```rust
+use std::num::ParseIntError;
+
+let r: Result<u32, ParseIntError> =
+    "42".parse();     // Ok(42)
+let bad: Result<u32, ParseIntError> =
+    "4x2".parse();    // Err(...)
+```
+
+Você ainda não pode usar `r` como número. Primeiro decida o que acontece em caso de falha:
+
+```rust
+match "4x2".parse::<u32>() {
+    Ok(n) => println!("leitura: {n}"),
+    Err(e) => println!("rachado: {e}"),
+}
+```
+
+`e` é um `ParseIntError`, e imprimi-lo com `{e}` dá um motivo legível como `invalid digit found in string` (as mensagens da biblioteca padrão vêm em inglês). Erros são valores comuns: dá para imprimir, guardar, retornar e comparar.
+
+`::<u32>` (o "turbofish") diz ao `parse` que tipo produzir, quando nada mais diz.
+
+# Atalhos
+`.is_ok()`, `.is_err()` e `.unwrap_or(padrão)` funcionam como no `Option`.
+
+# Slices de arrays
+`&[&str]` é um **slice**: uma visão emprestada de um array (ou de parte dele), assim como `&str` é uma visão de uma string. Percorra com `for r in readings`.
+'''
+
+task = '''
+- `read_gauge(text)`: apare o texto e converta-o num `u32`. Mude o tipo de retorno para que ele possa relatar falhas: `Result<u32, ParseIntError>`.
+- `gauge_report(text)`: `"pressão 42"` para uma leitura boa, ou `"rachado: "` seguido da mensagem de erro para uma ruim (por exemplo `"rachado: invalid digit found in string"`).
+- `tally(readings)`: retorne `(total, cracked)`: a soma de todas as leituras boas, e quantas leituras estavam rachadas.
+'''
+
+examples = '''
+```
+read_gauge("42")    // Ok(42)
+read_gauge(" 7 ")   // Ok(7) (aparado)
+read_gauge("4x2")   // Err(..) (lixo)
+read_gauge("")      // Err(..) (não é 0!)
+read_gauge("-3")    // Err(..) (negativo)
+
+gauge_report("42")  // "pressão 42"
+gauge_report("4x2")
+// "rachado: invalid digit found in string"
+gauge_report(" ")   // numa linha só:
+  // "rachado: cannot parse integer from
+  //  empty string"
+
+tally(&["10", "4x2", " 5", "", "20"])
+                    // (35, 2)
+tally(&["1", "2", "3"])  // (6, 0)
+tally(&[])          // (0, 0)
+```
+'''
+
+starter = '''
+use std::num::ParseIntError;
+
+// " 42 " -> 42. Mas e "4x2"?
+fn read_gauge(text: &str) -> u32 {
+    text.trim().parse()
+}
+
+// "pressão 42" ou "rachado: <a mensagem de erro>"
+fn gauge_report(text: &str) -> String {
+    todo!()
+}
+
+// (soma das leituras boas, número de leituras rachadas)
+fn tally(readings: &[&str]) -> (u32, u32) {
+    todo!()
+}
+'''
+
+tests = '''
+    #[test]
+    fn reads_a_good_gauge() {
+        assert_eq!(read_gauge("42"), Ok(42));
+        assert_eq!(read_gauge(" 7 "), Ok(7), "lembre de aparar os espaços");
+    }
+
+    #[test]
+    fn a_cracked_gauge_is_an_error() {
+        assert!(read_gauge("4x2").is_err(), "4x2 não é um número");
+        assert!(read_gauge("").is_err(), "um medidor em branco não é zero");
+        assert!(read_gauge("-3").is_err(), "pressão não pode ser negativa");
+    }
+
+    #[test]
+    fn reports_good_readings() {
+        assert_eq!(gauge_report("42"), "pressão 42");
+    }
+
+    #[test]
+    fn reports_the_crack() {
+        assert_eq!(gauge_report("4x2"), "rachado: invalid digit found in string");
+        assert_eq!(gauge_report(" "), "rachado: cannot parse integer from empty string");
+    }
+
+    #[test]
+    fn honest_tally() {
+        assert_eq!(tally(&["10", "4x2", " 5", "", "20"]), (35, 2));
+    }
+
+    #[test]
+    fn nothing_cracked() {
+        assert_eq!(tally(&["1", "2", "3"]), (6, 0));
+        assert_eq!(tally(&[]), (0, 0));
+    }
+'''
+
+hints = [
+  '''O compilador diz que `parse()` dá um `Result`, mas a função promete um `u32`. Mude a assinatura: `fn read_gauge(text: &str) -> Result<u32, ParseIntError>`. O corpo pode ficar como está.''',
+  '''`gauge_report`: `match read_gauge(text) { Ok(n) => format!("pressão {n}"), Err(e) => format!("rachado: {e}") }`''',
+  '''`tally`: dois contadores `let mut`, depois `for r in readings { match read_gauge(r) { Ok(n) => total += n, Err(_) => cracked += 1 } }`, depois `(total, cracked)`.''',
+]
+
+solution = '''
+use std::num::ParseIntError;
+
+fn read_gauge(text: &str) -> Result<u32, ParseIntError> {
+    text.trim().parse()
+}
+
+fn gauge_report(text: &str) -> String {
+    match read_gauge(text) {
+        Ok(n) => format!("pressão {n}"),
+        Err(e) => format!("rachado: {e}"),
+    }
+}
+
+fn tally(readings: &[&str]) -> (u32, u32) {
+    let mut total = 0;
+    let mut cracked = 0;
+    for r in readings {
+        match read_gauge(r) {
+            Ok(n) => total += n,
+            Err(_) => cracked += 1,
+        }
+    }
+    (total, cracked)
+}
+'''

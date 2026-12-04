@@ -1,0 +1,137 @@
+title = "El sello de aprobación"
+
+intro = [
+  { say = "La máquina de sellar. Se supone que sella documentos, pero la forja dice que NO TIENE PERMISO para cambiarlos." },
+  { say = "Leer exige un tipo de permiso. Escribir exige otro. El Guardián es muy quisquilloso con eso." },
+  { say = "Los préstamos compartidos te dejan leer. Para escribir, necesitas un préstamo *mutable*: `&mut`." },
+]
+outro = [
+  { say = "¡Sellado! ¡Y revocado! ¡Y sellado otra vez! Ay, es el mejor día de mi carrera." },
+  { say = "La siguiente es la Cartógrafa Vela, en la sala este. Algo de unas direcciones..." },
+]
+
+lesson = '''
+# Referencias mutables
+Una referencia `&T` normal es **de solo lectura**. Para cambiar un valor prestado necesitas `&mut T`:
+
+```rust
+fn add_tar(cargo: &mut String) {
+    cargo.push_str(", brea");
+}
+
+let mut cargo = String::from("cuerda");  // el propietario tiene que ser `mut`
+add_tar(&mut cargo);                     // lo prestamos de forma mutable
+```
+
+# La ley del Guardián
+En cada momento, un valor puede tener **o bien**:
+- cualquier número de referencias compartidas (`&T`), **o bien**
+- exactamente una referencia mutable (`&mut T`).
+
+Nunca las dos cosas a la vez. Así es como Rust descarta las carreras de datos y los fallos de "la lista cambió mientras la recorría", al compilar y sin ningún coste en ejecución.
+
+# Pasar un `&mut` a otra función
+Si ya tienes un `x: &mut String`, puedes pasar `x` directamente a otra función que reciba `&mut String`. Se presta temporalmente (un **reborrow**, un nuevo préstamo) y luego lo recuperas.
+
+# Métodos prácticos de `String`
+`push_str(s)` añade texto al final, `ends_with(s)` comprueba cómo termina, `truncate(n)` corta la cadena a `n` bytes y `len()` es la longitud en bytes.
+'''
+
+task = '''
+- Arregla `stamp` para que tenga permiso para cambiar el documento. Añade `" [APROBADO]"` al final.
+- `stamp_both(a, b)`: sella los dos documentos.
+- `revoke(document)`: si el documento termina en `" [APROBADO]"`, quita ese único sello. Si no, déjalo como está.
+'''
+
+examples = '''
+```
+let mut doc = String::from("Permiso");
+stamp(&mut doc);
+// doc == "Permiso [APROBADO]"
+
+let mut a = String::from("Permiso A");
+let mut b = String::from("Permiso B");
+stamp_both(&mut a, &mut b);
+// a == "Permiso A [APROBADO]"
+// b == "Permiso B [APROBADO]"
+
+// revoke quita solo UN sello:
+"Permiso [APROBADO] [APROBADO]"
+  // -> "Permiso [APROBADO]"
+"Permiso [APROBADO]"  // -> "Permiso"
+"Permiso"             // -> "Permiso"
+                      //    (sin sello)
+```
+'''
+
+starter = '''
+fn stamp(document: &String) {
+    document.push_str(" [APROBADO]");
+}
+
+fn stamp_both(a: &mut String, b: &mut String) {
+    todo!()
+}
+
+// Si el documento termina en " [APROBADO]", quita ese último sello.
+fn revoke(document: &mut String) {
+    todo!()
+}
+'''
+
+tests = '''
+    #[test]
+    fn stamps_a_permit() {
+        let mut doc = String::from("Permiso de pesca");
+        stamp(&mut doc);
+        assert_eq!(doc, "Permiso de pesca [APROBADO]");
+    }
+
+    #[test]
+    fn stamps_both_documents() {
+        let mut a = String::from("Permiso A");
+        let mut b = String::from("Permiso B");
+        stamp_both(&mut a, &mut b);
+        assert_eq!(a, "Permiso A [APROBADO]");
+        assert_eq!(b, "Permiso B [APROBADO]");
+    }
+
+    #[test]
+    fn revokes_one_stamp() {
+        let mut doc = String::from("Permiso [APROBADO] [APROBADO]");
+        revoke(&mut doc);
+        assert_eq!(doc, "Permiso [APROBADO]");
+    }
+
+    #[test]
+    fn revoking_an_unstamped_document_does_nothing() {
+        let mut doc = String::from("Permiso");
+        revoke(&mut doc);
+        assert_eq!(doc, "Permiso");
+    }
+'''
+
+hints = [
+  '''`stamp` necesita `document: &mut String`.''',
+  '''`stamp_both` puede limitarse a llamar a `stamp(a);` y `stamp(b);`. Ya son `&mut String`.''',
+  '''Para `revoke`: `let mark = " [APROBADO]"; if document.ends_with(mark) { let keep = document.len() - mark.len(); document.truncate(keep); }`''',
+]
+
+solution = '''
+fn stamp(document: &mut String) {
+    document.push_str(" [APROBADO]");
+}
+
+fn stamp_both(a: &mut String, b: &mut String) {
+    stamp(a);
+    stamp(b);
+}
+
+fn revoke(document: &mut String) {
+    let mark = " [APROBADO]";
+    if document.ends_with(mark) {
+        let keep = document.len() - mark.len();
+        document.truncate(keep);
+    }
+}
+'''

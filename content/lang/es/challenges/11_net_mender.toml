@@ -1,0 +1,133 @@
+title = "Remendar las redes"
+
+intro = [
+  { say = "En cada una de mis redes caben exactamente seis peces. Ni más ni menos. La máquina clasificadora los pesa..." },
+  { say = "...o los pesaba. Ahora solo escupe tonterías. Necesito el pez más pesado, y la pesca separada entre los que me quedo y los que devuelvo." },
+  { say = "¿Un número fijo de elementos? Eso es trabajo para los arrays. ¿Y devolver dos valores a la vez? ¡Tuplas!" },
+]
+outro = [
+  { say = "Mira eso. Clasificados, pesados, y los pequeñajos de vuelta al mar, que es donde tienen que estar." },
+  { say = "Bajaré la pasarela hacia el lado norte. El Capitán Brine lleva semanas atrapado allí." },
+]
+
+lesson = '''
+# Arrays: tamaño fijo, conocido al compilar
+```rust
+let catch: [u32; 6] = [3, 9, 4, 9, 1, 2];
+let empty = [0; 6];          // seis ceros
+let first = catch[0];        // indexar
+let n = catch.len();         // 6
+```
+
+La longitud forma parte del tipo: `[u32; 6]` y `[u32; 5]` son tipos distintos. Al indexar se comprueban los límites, así que `catch[10]` entra en pánico en vez de leer memoria al azar. (Para listas que crecen está `Vec`, que conoceremos en El Archivo.)
+
+# Recorrer
+```rust
+for w in catch { }            // cada valor
+for (i, w) in catch.iter().enumerate() { }
+```
+
+`.iter()` produce **referencias** (`&u32`). Usa `*w` para obtener el valor, o desestructura en el patrón: `for (i, &w) in ...`.
+
+# Tuplas: agrupar valores de tipos distintos
+```rust
+let pair: (usize, u32) = (1, 9);
+let (index, weight) = pair;   // desestructurar
+let w = pair.1;               // acceso a un campo por posición
+```
+
+Las tuplas son la forma fácil de devolver varios valores desde una función.
+'''
+
+task = '''
+- `heaviest(catch)`: devuelve `(índice, peso)` del pez más pesado. Si hay empate, gana el primero.
+- `split_catch(catch)`: los peces de menos de 10 kg se devuelven al mar. Devuelve `(total_guardado, total_devuelto)`.
+'''
+
+examples = '''
+```
+heaviest([3, 9, 4, 9, 1, 2])
+  // (1, 9)  (empate: gana el primer 9)
+heaviest([1, 2, 3, 4, 5, 60])
+  // (5, 60)
+heaviest([0, 0, 0, 0, 0, 0])
+  // (0, 0)  (todos iguales: índice 0)
+
+split_catch([12, 3, 10, 9, 20, 1])
+  // (42, 13)  (el de 10 kg se queda)
+split_catch([1, 1, 1, 1, 1, 1])
+  // (0, 6)  (todos de vuelta al mar)
+split_catch([10, 10, 10, 10, 10, 10])
+  // (60, 0)  (todos se quedan)
+```
+'''
+
+starter = '''
+// Devuelve (índice, peso) del pez más pesado. Empates: gana el primero.
+fn heaviest(catch: [u32; 6]) -> (usize, u32) {
+    todo!()
+}
+
+// Los peces de menos de 10 kg vuelven al mar. Devuelve (total_guardado, total_devuelto).
+fn split_catch(catch: [u32; 6]) -> (u32, u32) {
+    todo!()
+}
+'''
+
+tests = '''
+    #[test]
+    fn finds_the_heaviest() {
+        assert_eq!(heaviest([3, 9, 4, 9, 1, 2]), (1, 9), "el primer pez de 9 kg gana el empate");
+    }
+
+    #[test]
+    fn heaviest_at_the_end() {
+        assert_eq!(heaviest([1, 2, 3, 4, 5, 60]), (5, 60));
+    }
+
+    #[test]
+    fn empty_net() {
+        assert_eq!(heaviest([0; 6]), (0, 0));
+    }
+
+    #[test]
+    fn splits_the_catch() {
+        assert_eq!(split_catch([12, 3, 10, 9, 20, 1]), (42, 13));
+    }
+
+    #[test]
+    fn all_throwbacks() {
+        assert_eq!(split_catch([1, 1, 1, 1, 1, 1]), (0, 6));
+    }
+'''
+
+hints = [
+  '''Para `heaviest`, empieza con `let mut best = (0, catch[0]);` y recorre con `for (i, &w) in catch.iter().enumerate()`.''',
+  '''Sustituye `best` solo cuando `w > best.1`. Usar `>` en lugar de `>=` hace que en los empates se quede el primer pez.''',
+  '''Para `split_catch`: dos totales con `let mut`, un bucle con un `if` y, al final, devuelve `(keep, back)`.''',
+]
+
+solution = '''
+fn heaviest(catch: [u32; 6]) -> (usize, u32) {
+    let mut best = (0, catch[0]);
+    for (i, &w) in catch.iter().enumerate() {
+        if w > best.1 {
+            best = (i, w);
+        }
+    }
+    best
+}
+
+fn split_catch(catch: [u32; 6]) -> (u32, u32) {
+    let mut keep = 0;
+    let mut back = 0;
+    for w in catch {
+        if w >= 10 {
+            keep += w;
+        } else {
+            back += w;
+        }
+    }
+    (keep, back)
+}
+'''

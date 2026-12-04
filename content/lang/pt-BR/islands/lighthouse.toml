@@ -1,0 +1,80 @@
+name = "O Farol"
+chapter = "Capítulo 9: O Farol (Redes)"
+
+intro = [
+  { say = "Lá está ele. O Farol. Cada baliza que reacendemos era uma voz chamando por ele... e ele nunca respondeu." },
+  { say = "KSSSHHHH... v-v1g1a. V0CÊ V3IO ATÉ AQU1... p0r N4DA. ...kssh." },
+  { say = "Ela veio atrás de nós desde a Colmeia. Olhe só, enrolada na lâmpada, abafando cada sinal do arquipélago." },
+  { say = "Todas as passarelas estão erguidas. Vamos ter que construir nosso caminho até lá, uma conexão de cada vez." },
+  { say = "Vamos começar bem aqui no cais. Fale comigo quando for a hora, Vigia." },
+]
+
+complete = [
+  { say = "Vigia... Vigia, olhe. Minhas garras." },
+  { say = "*clique* ...*clique clique* Elas ABREM! A luz arrancou toda a ferrugem delas!" },
+  { say = "Sabe o que isso significa? Eu poderia segurar uma caneta. Digitar meu próprio código. Consertar meus próprios erros de empréstimo!" },
+  { say = "...se bem que. Acho que prefiro continuar programando em dupla. Você digita, eu aponto e fico empolgado. Agora é tradição." },
+  { say = "A FROTA ESTÁ CHEGANDO! A baliza de cada navio está piscando de volta para a torre! O mar mais calmo que vejo em anos. Quase calmo o suficiente." },
+  { say = "Todas as balizas responderam. Toda thread com dono legítimo. Eu avisei, Vigia: a lei protege as suas threads também." },
+  { say = "A Rede de Lanternas está inteira de novo. Descanse agora, Vigia. Esta noite, o Farol fica de vigia." },
+]
+
+[[npc]]
+name = "Placa"
+idle = [
+  { say = "O FAROL. Coração da Rede de Lanternas. Todas as balizas se reportam aqui. Lixo será respondido com educação. -- Os Vigias" },
+]
+
+[[npc]]
+name = "O Guardião dos Empréstimos"
+idle = [
+  { say = "Ruído não tem legitimidade no meu tribunal. Toda linha tem direito a uma audiência, e toda audiência a um veredito." },
+]
+done = [
+  { say = "Eu guardarei a portaria. Nada ilegal atravessa esta ponte. Nem mesmo um byte perdido." },
+]
+
+[[npc]]
+name = "Capitão Brine"
+idle = [
+  { say = "Vinte navios ancorados e nenhum consegue chamar a torre. O mar nunca está calmo o suficiente, Vigia. Nunca." },
+]
+done = [
+  { say = "Todo navio já tem o seu código de baliza. No instante em que aquela lâmpada acender, minha frota entra. Inteirinha." },
+]
+
+[[npc]]
+name = "A Gaivota Teimosa"
+idle = [
+  { say = "A nau capitânia do Capitão Brine, a Gaivota Teimosa. A baliza dela está apagada... por enquanto." },
+]
+
+[[npc]]
+name = "Vigia Ilse"
+idle = [
+  { say = "Psiu. Os outros estão descansando na sala da lâmpada, mantendo a brasa quente. Vão acordar quando ela queimar de novo." },
+]
+done = [
+  { say = "Duas vozes ao mesmo tempo, depois quatro, depois vinte. Eu quase tinha esquecido como soa uma rede movimentada." },
+]
+
+[[npc]]
+name = "A Estática"
+idle = [
+  { say = "kssshhh... S0 RU1D0... n1nguém 0UVE... n1nguém R3SP0NDE... KSSSHHH" },
+]
+
+[[npc]]
+name = "O Arenque Paciente"
+idle = [
+  { say = "O Arenque Paciente, o primeiro da frota do Brine a chegar ao porto. A baliza dele pisca de volta para a torre: ACK, ACK, ACK." },
+]
+
+[[npc]]
+name = "A Âncora Enferrujada"
+idle = [
+  { say = "A Âncora Enferrujada! Ganhou esse nome em minha homenagem, gosto de pensar. Se bem que eu não estou mais enferrujado." },
+]
+
+[[npc]]
+name = "Barco do Marrow"

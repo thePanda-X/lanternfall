@@ -1,0 +1,167 @@
+title = "Primera luz"
+
+intro = [
+  { say = "Todos los faros empiezan igual: escuchando. Un servidor no es más que un programa que espera en un puerto a que alguien llame." },
+  { say = "El viejo poste del embarcadero aún conserva el cableado. Abre un listener, espera a una baliza y salúdala. Si la pasarela nos oye, puede que baje." },
+  { say = "Seguramente ya has programado sockets en otro lenguaje. Los de Rust tienen la misma forma. Lo interesante es lo que el compilador te obliga a gestionar." },
+]
+outro = [
+  { say = "LIGHTHOUSE READY. ¡Dos palabritas y todo el embarcadero se ha puesto a zumbar!" },
+  { say = "Escucha... la pasarela del oeste está bajando. Y hay alguien en la vieja garita. Reconocería esa silueta en cualquier parte." },
+]
+
+lesson = '''
+# Sockets al estilo de Rust
+En Python escribirías `socket()`, `bind()`, `listen()` y `accept()`. En Java usarías un `ServerSocket`. La biblioteca estándar de Rust tiene las mismas piezas, con menos ceremonia:
+
+```rust
+use std::net::TcpListener;
+
+let listener = TcpListener::bind("127.0.0.1:7878")?;  // vincula Y escucha
+let (stream, addr) = listener.accept()?;              // espera a que alguien llame
+```
+
+- `bind` vincula la dirección y empieza a escuchar en una sola llamada.
+- `127.0.0.1` significa «solo este ordenador»: nada de fuera puede conectarse. Aun así, tu sistema operativo puede preguntarte por el acceso al cortafuegos la primera vez; para este juego puedes denegarlo sin problema.
+- `accept` se bloquea hasta que se conecta un cliente. Entonces devuelve un `TcpStream` (la línea abierta con ese cliente) y el `SocketAddr` del cliente.
+- **El puerto 0** significa «sistema operativo, elige tú un puerto libre». Después, `listener.local_addr()?` te dice la dirección real. Los tests usan este truco para que puedan funcionar muchos servidores a la vez sin pelearse por un puerto.
+
+# Cualquier llamada de E/S puede fallar, y lo dice
+Rust no tiene excepciones. Cada llamada de red devuelve `io::Result<T>`, que es la forma corta de `Result<T, io::Error>`. Un puerto ya ocupado o una conexión rechazada no son más que un valor `Err`. Usa `?` para pasarlo hacia arriba, de modo que tu función también devuelva `io::Result<...>`:
+
+```rust
+fn port_of(listener: &TcpListener) -> io::Result<u16> {
+    let addr = listener.local_addr()?;   // si es Err: lo devuelve en el acto
+    Ok(addr.port())
+}
+```
+
+# Para escribir hace falta el trait `Write`
+Un `TcpStream` se comporta igual que un fichero: implementa los **traits** `Read` y `Write`. Los métodos de un trait solo funcionan cuando el trait está en el ámbito, así que necesitas `use std::io::Write;`. Sin él, `write_all` sale como «no encontrado» (E0599).
+
+```rust
+stream.write_all(b"hello\n")?;   // b"..." es una cadena de bytes: &[u8]
+```
+
+`write` podría enviar solo una parte de los datos. `write_all` sigue hasta haber enviado todos los bytes. Escribir también modifica el stream, así que hace falta `let mut stream`.
+
+# Cerrar es soltar
+No hay `close()`. Cuando un `TcpStream` sale de su ámbito, se **suelta** (drop) y la conexión se cierra, un poco como el bloque `with` de Python. El cliente ve entonces el final del fichero (EOF).
+'''
+
+task = '''
+- `open_lighthouse()`: vincula un `TcpListener` a `127.0.0.1` con el puerto `0`.
+- `lighthouse_port(listener)`: devuelve el puerto que ha elegido de verdad el sistema operativo.
+- `serve_one(listener)`: acepta **una** conexión, envía exactamente `LIGHTHOUSE READY\n` y devuelve `Ok(())`. Al volver se suelta el stream, lo que cuelga la llamada.
+
+Las comprobaciones ocultas llaman como si fueran una baliza y esperan el saludo.
+'''
+
+examples = '''
+```
+open_lighthouse()    // Ok(listener) en
+                     // 127.0.0.1:<un puerto>
+lighthouse_port(&l)  // Ok(51234), p. ej.: el
+                     // puerto real, nunca 0
+serve_one(l)         // Ok(()) tras 1 llamada
+```
+
+Llama una baliza (`<` es lo que envía el Faro):
+
+```
+(la baliza se conecta; no envía nada)
+< LIGHTHOUSE READY
+(el Faro cuelga; serve_one vuelve)
+```
+
+La baliza lee exactamente `"LIGHTHOUSE READY\n"`, salto de línea incluido, y después el final del fichero.
+'''
+
+starter = '''
+use std::io::{self, Write};
+use std::net::TcpListener;
+
+// Abre el Faro en esta máquina (127.0.0.1), en un puerto que elija el sistema operativo.
+fn open_lighthouse() -> io::Result<TcpListener> {
+    todo!()
+}
+
+// ¿Qué puerto nos ha dado el sistema operativo?
+fn lighthouse_port(listener: &TcpListener) -> io::Result<u16> {
+    todo!()
+}
+
+// Espera a que se conecte UNA baliza, salúdala con "LIGHTHOUSE READY\n" y vuelve.
+fn serve_one(listener: TcpListener) -> io::Result<()> {
+    todo!()
+}
+'''
+
+tests = '''
+    use std::io::{Read, Write};
+    use std::net::{TcpListener, TcpStream};
+    use std::sync::mpsc;
+    use std::thread;
+    use std::time::Duration;
+
+    #[test]
+    fn opens_on_this_machine() {
+        let listener = open_lighthouse().expect("open_lighthouse ha devuelto un error");
+        let addr = listener.local_addr().unwrap();
+        assert!(addr.ip().is_loopback(), "vincula a 127.0.0.1, no a {}", addr.ip());
+        assert_ne!(addr.port(), 0, "el puerto 0 significa 'que elija el sistema operativo': luego local_addr() muestra el puerto real");
+    }
+
+    #[test]
+    fn knows_its_port() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = lighthouse_port(&listener).expect("lighthouse_port ha devuelto un error");
+        assert_eq!(port, listener.local_addr().unwrap().port());
+    }
+
+    #[test]
+    fn greets_one_beacon() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        // La baliza llama primero; el sistema operativo retiene la llamada hasta que el Faro la acepta.
+        let mut beacon = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        beacon.set_read_timeout(Some(Duration::from_millis(1500))).unwrap();
+        let (tx, rx) = mpsc::channel();
+        thread::spawn(move || {
+            let _ = tx.send(serve_one(listener));
+        });
+        let mut greeting = String::new();
+        if let Err(e) = beacon.read_to_string(&mut greeting) {
+            panic!("la baliza no ha oído nada que pudiera terminar de leer ({e}). ¿serve_one escribe el saludo y luego vuelve (lo que cierra la conexión)?");
+        }
+        assert_eq!(greeting, "LIGHTHOUSE READY\n", "el saludo, con su salto de línea");
+        match rx.recv_timeout(Duration::from_millis(1500)) {
+            Ok(result) => assert!(result.is_ok(), "serve_one ha devuelto un error: {result:?}"),
+            Err(_) => panic!("serve_one ha entrado en pánico o no ha vuelto nunca"),
+        }
+    }
+'''
+
+hints = [
+  '''`open_lighthouse` cabe en una línea: `TcpListener::bind("127.0.0.1:0")` ya devuelve un `io::Result<TcpListener>`. No hace falta ni `?` ni `Ok`.''',
+  '''`lighthouse_port`: `listener.local_addr()?` te da un `SocketAddr`, y `.port()` te da su puerto. Envuelve el resultado en `Ok(...)`.''',
+  '''`serve_one`: `let (mut stream, _addr) = listener.accept()?;`, luego `stream.write_all(b"LIGHTHOUSE READY\n")?;` y por último `Ok(())`.''',
+]
+
+solution = '''
+use std::io::{self, Write};
+use std::net::TcpListener;
+
+fn open_lighthouse() -> io::Result<TcpListener> {
+    TcpListener::bind("127.0.0.1:0")
+}
+
+fn lighthouse_port(listener: &TcpListener) -> io::Result<u16> {
+    Ok(listener.local_addr()?.port())
+}
+
+fn serve_one(listener: TcpListener) -> io::Result<()> {
+    let (mut stream, _addr) = listener.accept()?;
+    stream.write_all(b"LIGHTHOUSE READY\n")?;
+    Ok(())
+}
+'''

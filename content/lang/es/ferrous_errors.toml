@@ -1,0 +1,61 @@
+# Explicaciones de Ferrous de los errores de compilación más comunes. Ver content/lang/TRANSLATING.md.
+
+[E0384]
+say = "Estás cambiando una variable que no se declaró `mut`. En Rust, todo enlace (binding) es inmutable salvo que lo pidas: `let mut x = 0;`"
+
+[E0308]
+say = "Tipos que no encajan: el compilador esperaba un tipo y le ha llegado otro. Rust nunca convierte tipos por su cuenta: usa tú `as`, `.into()` o `::from`. Y busca un `;` despistado al final de una función: `x + 1;` es una sentencia que devuelve `()`, mientras que `x + 1` (sin punto y coma) devuelve el valor."
+
+[E0382]
+say = "Ese valor se ha *movido*: su propiedad se fue a otra parte, así que el nombre antiguo ya no se puede usar. O lo tomas prestado con `&` en vez de moverlo, o haces una copia explícita con `.clone()`."
+
+[E0502]
+say = "Estás cambiando algo mientras un préstamo compartido (`&`) de ello sigue en uso. La ley del Guardián: muchos lectores O un escritor, nunca las dos cosas a la vez. Termina de usar la referencia `&` antes de mutar, o reordena el código."
+
+[E0499]
+say = "Hay dos préstamos `&mut` del mismo valor vivos a la vez. Solo se permite un escritor cada vez. Termina de usar el primero antes de crear el segundo."
+
+[E0596]
+say = "Intentas cambiar algo a través de una referencia (o variable) que no lo permite. Para mutar hace falta `&mut` en el tipo, y la variable original necesita `let mut`."
+
+[E0597]
+say = "Una referencia vive más que el valor al que apunta. Cuando el propietario sale de su ámbito (su `}` de cierre), el valor se libera y la referencia quedaría colgando. Lleva el valor a un ámbito más amplio, o guarda un valor con propietario en vez de una referencia."
+
+[E0425]
+say = "El compilador no encuentra ese nombre. Revisa cómo está escrito y asegúrate de que la variable se declara antes de usarla, en el mismo bloque o en uno exterior. Si es una función de la biblioteca estándar (como `spawn` o `channel`), tráela antes al ámbito: `use std::thread::spawn;`. La línea `help:` suele mostrar el `use` exacto."
+
+[E0599]
+say = "Ese método no existe para este tipo... ¡o sí existe, pero su trait no está en el ámbito! Métodos como `write_all`, `read_line` y `lines()` de un `TcpStream` o un `BufReader` vienen de traits: añade `use std::io::{BufRead, Write};` (el `help:` del compilador te dice el trait). Métodos como `.clone()` solo existen si el tipo los deriva (`#[derive(Clone)]`). Si no, revisa la ortografía y el tipo: quizá tienes un `&str` y el método es de `String`, o al revés."
+
+[E0277]
+say = "No se cumple un requisito de trait. Los sospechosos habituales: (1) `?` en una función que no devuelve `Result`/`Option`: cambia el tipo de retorno y envuelve el valor en `Ok(...)`. (2) `?` no ha podido convertir el error: añade `impl From<SuError> for TuError` o usa `.map_err(...)`; un `?` sobre un `Option` dentro de una función que devuelve `Result` necesita antes `.ok_or(...)`. (3) Tipos numéricos mezclados (un `u8` más un `u32`: convierte uno). (4) Imprimir con `{}` algo sin `Display` (usa `{:?}` y `#[derive(Debug)]`), o usar `==`/ordenar sin `#[derive(PartialEq)]`/`Ord`. (5) Enviar a un hilo algo que no es `Send`: usa `Arc` en vez de `Rc`, y `Mutex` en vez de `RefCell`. Si no, lee la línea `the trait X is not implemented for Y`: el tipo Y necesita X."
+
+[E0061]
+say = "Número de argumentos incorrecto: la función espera una cantidad distinta de la que le has dado. Compara tu llamada con la firma de la función."
+
+[E0106]
+say = "El compilador necesita saber de dónde sale una referencia devuelta. Si devuelves un `&str`, tiene que apuntar dentro de una de las entradas. Normalmente puedes devolver un `String` con propietario, o recibir un parámetro `&str` y devolver un slice de él."
+
+[E0381]
+say = "Se usa una variable antes de haberle dado ningún valor. Rust no tiene valores 'indefinidos' ni por defecto: dale un valor a la variable en todos los caminos antes de leerla."
+
+[E0369]
+say = "Ese operador no está definido para este tipo. Tus propios structs y enums necesitan `#[derive(PartialEq)]` para que funcione `==` (y `PartialOrd` para `<`). Dos `&str` no se pueden unir con `+`: usa `format!` o un `String` con propietario a la izquierda."
+
+[E0423]
+say = "Has usado un nombre como si fuera un valor, pero es otra cosa, como un tipo o un módulo. Revisa a qué te refieres."
+
+[E0614]
+say = "Has intentado desreferenciar (`*x`) algo que no es una referencia. Quita el `*`."
+
+[E0605]
+say = "Esa conversión con `as` no está permitida. `as` solo funciona entre tipos primitivos como enteros y decimales. Para otros tipos, usa `.parse()`, `.to_string()` o `From`/`Into`."
+
+[E0600]
+say = "Ese operador unario no funciona con este tipo. Por ejemplo, `-x` no funciona con enteros sin signo como `u32`, porque nunca pueden ser negativos."
+
+[E0765]
+say = "Hay una cadena sin cerrar: se abrió una `\"` que nunca se cerró. Revisa tus comillas."
+
+[E0433]
+say = "El compilador no encuentra esa ruta o ese tipo. Revisa cómo se escribe el módulo o el tipo, y si te falta una sentencia `use`, como `use std::collections::HashMap;` o `use std::sync::Arc;`."

@@ -1,0 +1,106 @@
+title = "Los engranajes oxidados"
+
+intro = [
+  { say = "*grrrrk*" },
+  { say = "El programa de conteo de los engranajes ni siquiera compila. La forja (así llamo yo al compilador) lo rechaza." },
+  { say = "El compilador de Rust es estricto, pero sus mensajes de error son el mejor maestro que tendrás nunca. Aparte de mí. ¡Léelos con calma!" },
+]
+outro = [
+  { say = "*brrr... clonc... BRRRRRR*" },
+  { say = "¡El puente levadizo está bajado! El Viejo Marrow vive en el lado este. Él sabrá de barcas." },
+]
+
+lesson = '''
+# Inmutable por defecto
+En Rust, las variables no pueden cambiar a menos que lo digas. Así se evita toda una familia de errores, y quien lea el código sabe qué valores van a cambiar.
+
+```rust
+let x = 5;
+x = 6;          // error: no se puede asignar dos veces
+let mut y = 5;
+y += 1;         // sin problema
+```
+
+# Los números tienen tipos exactos
+Los enteros vienen en tamaños: `i8 i16 i32 i64 i128` (con signo) y `u8 u16 u32 u64 u128` (sin signo), además de `isize`/`usize` (del tamaño de un puntero, para índices y longitudes). Los decimales son `f32` y `f64`. Los enteros sin anotar son `i32` por defecto.
+
+Rust **nunca** convierte entre tipos numéricos por su cuenta, ni siquiera de un tipo pequeño a uno más grande. Conviertes tú, de forma explícita:
+
+```rust
+let small: u8 = 200;
+let big: u32 = small as u32;   // conversión con `as`
+let big2 = u32::from(small);   // conversión sin pérdida
+```
+
+Rust también deduce los tipos según cómo se usan. Si multiplicas un `u8` por `x`, Rust decide que `x` también tiene que ser un `u8`.
+'''
+
+task = '''
+Este programa no compila. Lee los errores del compilador y arréglalos, uno a uno.
+
+Cuando funcione, debe imprimir:
+
+```
+Vueltas de engranaje: 3
+Dientes pasados: 36
+```
+
+No cambies el texto de las llamadas a `println!`.
+'''
+
+examples = '''
+```
+// De dónde sale cada número impreso:
+turns        // 0, +1 tres veces = 3
+teeth        // 12 (un u8)
+total_teeth  // 12 * 3 = 36 (un u32)
+```
+'''
+
+starter = '''
+fn main() {
+    let turns = 0;
+
+    turns += 1;
+    turns += 1;
+    turns += 1;
+
+    println!("Vueltas de engranaje: {turns}");
+
+    let teeth: u8 = 12;
+    let total_teeth: u32 = teeth * turns;
+    println!("Dientes pasados: {total_teeth}");
+}
+'''
+
+expected_stdout = '''
+Vueltas de engranaje: 3
+Dientes pasados: 36
+'''
+
+hints = [
+  '''Arregla los errores de uno en uno, empezando por el primero. En las líneas `help:` el compilador suele decirte exactamente qué cambiar.''',
+  '''`turns` cambia, así que necesita `let mut`.''',
+  '''`teeth * turns` es un `u8`, pero `total_teeth` es un `u32`. Convierte `teeth` antes de multiplicar: `teeth as u32 * turns`.''',
+]
+
+forbid = [
+  { pattern = "Vueltas de engranaje: 3", why = "¡Buen intento! Arregla el código en vez de imprimir la respuesta tal cual." },
+  { pattern = "Dientes pasados: 36", why = "¡Buen intento! Arregla el código en vez de imprimir la respuesta tal cual." },
+]
+
+solution = '''
+fn main() {
+    let mut turns = 0;
+
+    turns += 1;
+    turns += 1;
+    turns += 1;
+
+    println!("Vueltas de engranaje: {turns}");
+
+    let teeth: u8 = 12;
+    let total_teeth: u32 = teeth as u32 * turns;
+    println!("Dientes pasados: {total_teeth}");
+}
+'''

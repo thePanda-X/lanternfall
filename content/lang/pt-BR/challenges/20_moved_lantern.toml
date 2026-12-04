@@ -1,0 +1,95 @@
+title = "Alfândega: A Lanterna de Latão"
+
+intro = [
+  { say = "Inspeção alfandegária. Você aí, com a lanterna. Nesta ilha, todo item tem exatamente UM dono. Escreva um programa que declare isso." },
+  { say = "Você afirma que ainda tem sua lanterna E que deu uma ao Guardião. Prove as duas coisas, ou vai ficar sob custódia." },
+  { say = "Chegou a hora: posse (ownership), a grande ideia que torna o Rust diferente. Leia a lição com calma. Tudo que vem depois se apoia nela." },
+]
+outro = [
+  { say = "Duas lanternas, dois donos. Correto. Pode seguir." },
+  { say = "Clonar funciona, mas faz uma cópia inteira. Agora vamos aprender a *emprestar* as coisas. O Escrivão Quill, no salão de registros, vai nos mostrar." },
+]
+
+lesson = '''
+# Posse (ownership): as três regras
+1. Todo valor tem exatamente **um dono** (uma variável).
+2. Quando o dono sai de escopo, o valor é **descartado** (liberado, ou "dropped"). Sem coletor de lixo.
+3. Atribuir um valor ou passá-lo para uma função **move** o valor para o novo dono. A variável antiga não pode mais ser usada.
+
+```rust
+let a = String::from("lanterna");
+let b = a;              // a posse passa de a para b
+println!("{a}");        // error[E0382]: borrow of moved value: `a`
+```
+
+Em Python ou JavaScript, `a` e `b` apontariam para o mesmo objeto. Em C++, isso faria uma cópia em silêncio. O Rust não faz nenhum dos dois: exatamente uma variável é dona da string a cada momento, então nada pode ser liberado duas vezes.
+
+# Tipos `Copy`
+Valores pequenos de tamanho fixo, como inteiros, `bool`, `char` e `f64`, são `Copy`: atribuí-los duplica os bits, e as duas variáveis continuam utilizáveis. Uma `String` é dona de memória no heap, então ela é movida.
+
+# `.clone()`
+Se você quer mesmo duas cópias independentes, peça uma explicitamente:
+
+```rust
+let b = a.clone();      // cópia profunda; a e b são válidas
+```
+
+Clonar custa memória e tempo, e é exatamente por isso que o Rust obriga você a escrever isso.
+'''
+
+task = '''
+O compilador rejeita este programa. Corrija para que ele imprima:
+
+```
+Ainda tenho minha lanterna de latão
+O Guardião tem a lanterna de latão
+```
+
+Continue usando as variáveis `lantern` e `gift` nos `println!`.
+'''
+
+examples = '''
+```
+// De onde vem cada linha impressa:
+lantern  // "lanterna de latão" -> linha 1
+gift     // "lanterna de latão" -> linha 2
+
+// As duas variáveis ainda precisam estar
+// utilizáveis quando os println! rodarem.
+```
+'''
+
+starter = '''
+fn main() {
+    let lantern = String::from("lanterna de latão");
+    let gift = lantern;
+
+    println!("Ainda tenho minha {lantern}");
+    println!("O Guardião tem a {gift}");
+}
+'''
+
+expected_stdout = '''
+Ainda tenho minha lanterna de latão
+O Guardião tem a lanterna de latão
+'''
+
+hints = [
+  '''Leia o erro: `value borrowed here after move`. A linha `let gift = lantern;` moveu a String para fora de `lantern`.''',
+  '''Dê uma cópia ao Guardião: `let gift = lantern.clone();`''',
+]
+
+forbid = [
+  { pattern = "minha lanterna de latão", why = "Imprima a variável `lantern` em vez de digitar o texto dela. A ideia é corrigir o problema de posse!" },
+  { pattern = "a lanterna de latão", why = "Imprima a variável `gift` em vez de digitar o texto dela. A ideia é corrigir o problema de posse!" },
+]
+
+solution = '''
+fn main() {
+    let lantern = String::from("lanterna de latão");
+    let gift = lantern.clone();
+
+    println!("Ainda tenho minha {lantern}");
+    println!("O Guardião tem a {gift}");
+}
+'''

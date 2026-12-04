@@ -1,0 +1,290 @@
+title = "As Fichas de Maré do Pip"
+
+intro = [
+  { say = "Uma ponte! Uma ponte de verdade! Estou preso nesta rocha desde que o vento levou a antiga. Oi! Eu sou o Pip! Eu levo mensagens!" },
+  { say = "Quando a torre ficou quieta, eu levava as notícias da maré na mão. Olha, um saco cheio de fichas: `Tidewater:HIGH`, `Archive:LOW`..." },
+  { say = "Mas umas estão borradas, umas dizem `MID`, que nem é maré, e uma diz só `banana`. Não consigo organizar!" },
+  { say = "Vamos ensinar ao Rust como um `Tide` fica em texto. Quando ele souber, `.parse()` funciona com marés igualzinho funciona com números." },
+]
+outro = [
+  { say = "Sete altas, três baixas, e a banana ganhou uma mensagem de erro de verdade. Rá!" },
+  { say = "A Operadora Wren está esperando você na torre. Diga a ela que o Pip mandou um oi! E que eu quero meu emprego de volta!" },
+]
+
+lesson = '''
+# Transformando texto nos seus próprios tipos
+Você já usou `"42".parse::<u32>()` um monte de vezes. Como o `parse` sabe fazer um `u32`? Por meio de um trait:
+
+```rust
+pub trait FromStr: Sized {
+    type Err;
+    fn from_str(s: &str) -> Result<Self, Self::Err>;
+}
+```
+
+`str::parse::<T>()` simplesmente chama `T::from_str`. Então **qualquer** tipo que implemente `FromStr` pode passar por parse. Compare com o `Tide.valueOf("HIGH")` do Java ou o `Tide["HIGH"]` do Python: esses lançam exceção com entrada ruim. A versão do Rust retorna um `Result`, e quem escolhe o tipo do erro é você.
+
+```rust
+use std::str::FromStr;
+
+impl FromStr for Tide {
+    type Err = ParseError;  // o tipo do erro
+
+    fn from_str(s: &str) -> Result<Tide, ParseError> {
+        match s {
+            "HIGH" => Ok(Tide::High),
+            "LOW" => Ok(Tide::Low),
+            other => Err(ParseError::BadTide(other.to_string())),
+        }
+    }
+}
+```
+
+- `type Err = ...;` é um **tipo associado**: uma parte do trait que cada implementador preenche.
+- Você pode dar `match` direto num `&str` usando padrões de string literal. O braço `other =>` pega todo o resto, e o match precisa cobrir todas as strings possíveis.
+- `use std::str::FromStr;` traz o trait para o escopo, e você precisa disso para escrever `impl FromStr` ou chamar `Tide::from_str` diretamente.
+
+# Usando
+```rust
+let t: Tide = "LOW".parse()?;   // anotado
+let t = "LOW".parse::<Tide>()?;  // turbofish
+let t = Tide::from_str("LOW")?;  // diretamente
+```
+
+Com `?`, uma maré ruim sobe como o seu próprio `ParseError`, então os parsers se combinam: um parser de fichas pode usar o parser de marés, um parser de linhas pode usar o parser de fichas, e assim por diante.
+
+# Rigoroso ou tolerante?
+Os parsers da biblioteca padrão são rigorosos: `" 42".parse::<u32>()` falha por causa do espaço. Siga a mesma convenção: `Tide::from_str` aceita exatamente `HIGH` ou `LOW`, e quem lê uma linha bagunçada apara primeiro.
+'''
+
+task = '''
+- `impl FromStr for Tide`: `"HIGH"` -> `High`, `"LOW"` -> `Low`. Qualquer outra coisa (`"high"`, `" LOW"`, `""`...) -> `Err(ParseError::BadTide(text))`.
+- `impl FromStr for TideSlip`: uma ficha é assim: `Tidewater:HIGH`. Divida no **primeiro** `:` e apare as duas partes. Sem `:` -> `MissingField("tide")`. Ilha vazia -> `MissingField("island")`. A parte da maré passa pelo seu parser de `Tide`.
+- `tide_counts(slips)`: uma ficha por linha. Pule as linhas em branco e retorne `(high_count, low_count)`. A primeira ficha ruim transforma o saco inteiro num erro.
+'''
+
+examples = '''
+```
+"HIGH".parse::<Tide>()  // Ok(High)
+"LOW".parse::<Tide>()   // Ok(Low)
+Tide::from_str("LOW")   // Ok(Low)
+"high".parse::<Tide>()  // Err(BadTide("high"))
+" LOW".parse::<Tide>()  // Err(BadTide(" LOW"))
+"MID".parse::<Tide>()   // Err(BadTide("MID"))
+"".parse::<Tide>()      // Err(BadTide(""))
+
+// slip(s) quer dizer s.parse::<TideSlip>()
+slip("Hive:HIGH")
+  // Ok(TideSlip { island: "Hive",
+  //               tide: High })
+slip("  Archive :  LOW ")
+  // Ok(TideSlip { island: "Archive",
+  //               tide: Low })
+slip("Tidewater")
+  // Err(MissingField("tide")) (sem ':')
+slip("")      // Err(MissingField("tide"))
+slip(":HIGH")
+  // Err(MissingField("island"))
+slip("   : LOW")
+  // Err(MissingField("island"))
+slip("Hive:MID")   // Err(BadTide("MID"))
+slip("Hive:")      // Err(BadTide(""))
+slip("Hive:HIGH:LOW")
+  // Err(BadTide("HIGH:LOW"))
+
+tide_counts("Hive:HIGH\n\n  \nArchive:LOW")
+  // Ok((1, 1)) (linhas em branco puladas)
+tide_counts("")      // Ok((0, 0))
+tide_counts("\n\n")  // Ok((0, 0))
+tide_counts("Hive:HIGH\nbanana")
+  // Err(MissingField("tide"))
+tide_counts("Hive:HIGH\nArchive:low")
+  // Err(BadTide("low"))
+```
+'''
+
+starter = '''
+use std::str::FromStr;
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Tide {
+    High,
+    Low,
+}
+
+// Lá do Ferro-Velho.
+#[derive(Debug, Clone, PartialEq)]
+enum ParseError {
+    Empty,
+    UnknownCommand(String),
+    MissingField(&'static str),
+    BadNumber(String),
+    BadTide(String),
+    UnknownField(String),
+}
+
+#[derive(Debug, PartialEq)]
+struct TideSlip {
+    island: String,
+    tide: Tide,
+}
+
+impl FromStr for Tide {
+    // Preencha `type Err` e `fn from_str`.
+}
+
+impl FromStr for TideSlip {
+    type Err = ParseError;
+
+    // "Tidewater:HIGH" -> TideSlip { island: "Tidewater", tide: Tide::High }
+    fn from_str(s: &str) -> Result<TideSlip, ParseError> {
+        todo!()
+    }
+}
+
+// Uma ficha por linha. Retorna (high_count, low_count).
+fn tide_counts(slips: &str) -> Result<(u32, u32), ParseError> {
+    todo!()
+}
+'''
+
+tests = '''
+    fn slip(island: &str, tide: Tide) -> TideSlip {
+        TideSlip { island: island.to_string(), tide }
+    }
+
+    #[test]
+    fn parses_tides() {
+        assert_eq!("HIGH".parse::<Tide>(), Ok(Tide::High));
+        assert_eq!("LOW".parse::<Tide>(), Ok(Tide::Low));
+        assert_eq!(Tide::from_str("LOW"), Ok(Tide::Low));
+    }
+
+    #[test]
+    fn tides_are_strict() {
+        assert_eq!("high".parse::<Tide>(), Err(ParseError::BadTide("high".to_string())), "as marés são em maiúsculas");
+        assert_eq!(" LOW".parse::<Tide>(), Err(ParseError::BadTide(" LOW".to_string())), "nada de aparar dentro de Tide");
+        assert_eq!("MID".parse::<Tide>(), Err(ParseError::BadTide("MID".to_string())));
+        assert_eq!("".parse::<Tide>(), Err(ParseError::BadTide("".to_string())));
+    }
+
+    #[test]
+    fn parses_a_slip() {
+        assert_eq!("Tidewater:HIGH".parse::<TideSlip>(), Ok(slip("Tidewater", Tide::High)));
+    }
+
+    #[test]
+    fn smudged_slip() {
+        assert_eq!("  Archive :  LOW ".parse::<TideSlip>(), Ok(slip("Archive", Tide::Low)), "espaços em volta das duas partes");
+    }
+
+    #[test]
+    fn slip_without_a_tide() {
+        assert_eq!("Tidewater".parse::<TideSlip>(), Err(ParseError::MissingField("tide")));
+        assert_eq!("".parse::<TideSlip>(), Err(ParseError::MissingField("tide")));
+    }
+
+    #[test]
+    fn slip_without_an_island() {
+        assert_eq!(":HIGH".parse::<TideSlip>(), Err(ParseError::MissingField("island")));
+        assert_eq!("   : LOW".parse::<TideSlip>(), Err(ParseError::MissingField("island")));
+    }
+
+    #[test]
+    fn slip_with_a_bad_tide() {
+        assert_eq!("Hive:MID".parse::<TideSlip>(), Err(ParseError::BadTide("MID".to_string())));
+        assert_eq!("Hive:".parse::<TideSlip>(), Err(ParseError::BadTide("".to_string())));
+        assert_eq!("Hive:HIGH:LOW".parse::<TideSlip>(), Err(ParseError::BadTide("HIGH:LOW".to_string())), "só o primeiro ':' divide");
+    }
+
+    #[test]
+    fn counts_a_bag_of_slips() {
+        let bag = "Tidewater:HIGH\nArchive:LOW\n\n   \nHive:HIGH\n  Foundry : HIGH\n";
+        assert_eq!(tide_counts(bag), Ok((3, 1)));
+    }
+
+    #[test]
+    fn empty_bag() {
+        assert_eq!(tide_counts(""), Ok((0, 0)));
+        assert_eq!(tide_counts("\n\n"), Ok((0, 0)));
+    }
+
+    #[test]
+    fn bad_slip_spoils_the_bag() {
+        assert_eq!(tide_counts("Tidewater:HIGH\nbanana\nArchive:LOW"), Err(ParseError::MissingField("tide")));
+        assert_eq!(tide_counts("Tidewater:HIGH\nArchive:low"), Err(ParseError::BadTide("low".to_string())));
+    }
+'''
+
+hints = [
+  '''Dentro de `impl FromStr for Tide` você precisa de duas coisas: `type Err = ParseError;` e `fn from_str(s: &str) -> Result<Tide, ParseError> { match s { ... } }`. A lição tem o formato completo.''',
+  '''Para a ficha: `let (island, tide) = s.split_once(':').ok_or(ParseError::MissingField("tide"))?;` e depois apare os dois. Se `island` estiver vazio, retorne `Err(ParseError::MissingField("island"))`. Por fim, `let tide: Tide = tide.parse()?;`''',
+  '''`tide_counts`: dois contadores, depois `for line in slips.lines()`, pule as linhas em que `line.trim().is_empty()`, e `match line.parse::<TideSlip>()?.tide { Tide::High => highs += 1, Tide::Low => lows += 1 }`.''',
+]
+
+solution = '''
+use std::str::FromStr;
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Tide {
+    High,
+    Low,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+enum ParseError {
+    Empty,
+    UnknownCommand(String),
+    MissingField(&'static str),
+    BadNumber(String),
+    BadTide(String),
+    UnknownField(String),
+}
+
+#[derive(Debug, PartialEq)]
+struct TideSlip {
+    island: String,
+    tide: Tide,
+}
+
+impl FromStr for Tide {
+    type Err = ParseError;
+
+    fn from_str(s: &str) -> Result<Tide, ParseError> {
+        match s {
+            "HIGH" => Ok(Tide::High),
+            "LOW" => Ok(Tide::Low),
+            other => Err(ParseError::BadTide(other.to_string())),
+        }
+    }
+}
+
+impl FromStr for TideSlip {
+    type Err = ParseError;
+
+    fn from_str(s: &str) -> Result<TideSlip, ParseError> {
+        let (island, tide) = s.split_once(':').ok_or(ParseError::MissingField("tide"))?;
+        let island = island.trim();
+        if island.is_empty() {
+            return Err(ParseError::MissingField("island"));
+        }
+        let tide: Tide = tide.trim().parse()?;
+        Ok(TideSlip { island: island.to_string(), tide })
+    }
+}
+
+fn tide_counts(slips: &str) -> Result<(u32, u32), ParseError> {
+    let mut highs = 0;
+    let mut lows = 0;
+    for line in slips.lines() {
+        if line.trim().is_empty() {
+            continue;
+        }
+        match line.parse::<TideSlip>()?.tide {
+            Tide::High => highs += 1,
+            Tide::Low => lows += 1,
+        }
+    }
+    Ok((highs, lows))
+}
+'''

@@ -1,0 +1,62 @@
+# Documentação flutuante do Capítulo 9: O Farol (redes).
+
+["TcpListener"]
+doc = "Um socket de servidor TCP, de `std::net`. `TcpListener::bind(\"127.0.0.1:0\")?` faz o bind e começa a escutar. Depois, `accept()` ou `incoming()` entregam um `TcpStream` para cada cliente."
+["TcpListener::bind"]
+doc = "Associa a um endereço e começa a escutar: `TcpListener::bind(\"127.0.0.1:7878\")?`. A porta `0` deixa o sistema operacional escolher uma porta livre (veja `local_addr`). Retorna `io::Result<TcpListener>`."
+["TcpStream"]
+doc = "Uma conexão TCP aberta. Implementa `Read` e `Write`, como um arquivo. Você obtém uma com `listener.accept()` ou `TcpStream::connect(addr)`. Descartá-la (drop) fecha a conexão. Use `try_clone()` para ter um segundo handle (por exemplo, um para ler e outro para escrever)."
+["TcpStream::connect"]
+doc = "Abre uma conexão: `TcpStream::connect(\"127.0.0.1:7878\")?`. Aceita qualquer coisa que implemente `ToSocketAddrs`: um `SocketAddr`, uma string `\"host:porta\"` ou uma tupla `(ip, porta)`. Retorna `io::Result<TcpStream>`."
+["accept"]
+doc = "`listener.accept()?` espera um cliente e retorna `(TcpStream, SocketAddr)`: a conexão e o endereço do cliente."
+["incoming"]
+doc = "`listener.incoming()` é um iterador sem fim de `io::Result<TcpStream>`, que chama `accept` de novo e de novo. `for stream in listener.incoming() { let stream = stream?; ... }`. Use `.take(n)` para parar depois de `n` conexões."
+["local_addr"]
+doc = "O endereço ao qual um socket está associado: `listener.local_addr()?.port()`. Útil depois de fazer bind na porta `0`, para descobrir qual porta o sistema escolheu."
+["peer_addr"]
+doc = "O endereço da outra ponta de um `TcpStream`: `stream.peer_addr()?`."
+["SocketAddr"]
+doc = "Um endereço IP mais uma porta, por exemplo `127.0.0.1:7878`. `.ip()` e `.port()` dão suas partes. É `Copy`, então é barato passá-lo adiante."
+["port"]
+doc = "O número da porta (`u16`) de um `SocketAddr`: `listener.local_addr()?.port()`."
+["try_clone"]
+doc = "`stream.try_clone()?` pede ao sistema um segundo handle para o **mesmo** socket, para que um dono leia enquanto outro escreve (ou para que outra thread tenha o seu). Pode falhar, então retorna `io::Result<TcpStream>`."
+["set_read_timeout"]
+doc = "`stream.set_read_timeout(Some(Duration::from_secs(1)))?`: a partir daí, uma leitura que esperar mais que isso retorna um `Err` (de tipo `WouldBlock` ou `TimedOut`) em vez de bloquear para sempre. `None` significa esperar para sempre."
+["shutdown"]
+doc = "`stream.shutdown(Shutdown::Write)?` fecha uma direção (ou `Both`) sem descartar o stream. O outro lado então vê fim de arquivo."
+["Shutdown"]
+doc = "Qual metade de uma conexão TCP fechar: `Shutdown::Read`, `Shutdown::Write` ou `Shutdown::Both`."
+["BufReader"]
+doc = "Envolve um leitor e adiciona um buffer, para que você leia linha por linha: `BufReader::new(stream)`. Isso dá os métodos de `BufRead`, `lines()` e `read_line()`. Ele toma posse do que envolve (passe `stream.try_clone()?` ou `&stream` para manter o original)."
+["BufReader::new"]
+doc = "`BufReader::new(reader)` envolve qualquer `Read` (um `TcpStream`, um `File`, `&TcpStream`...) num buffer."
+["BufRead"]
+doc = "O trait dos leitores com buffer, de `std::io`. Fornece `lines()` e `read_line()`. Traga-o para o escopo com `use std::io::BufRead;`, senão esses métodos \"não são encontrados\" (E0599)."
+["read_line"]
+doc = "`reader.read_line(&mut s)?` lê uma linha e a **acrescenta** a `s`, incluindo o `\\n`. Retorna o número de bytes lidos: `0` significa fim de arquivo (o outro lado desligou). Vem de `BufRead`."
+["lines"]
+doc = "Num `&str`: itera sobre suas linhas como `&str`. Num `BufRead` (como `BufReader<TcpStream>`): itera sobre `io::Result<String>`, um por linha, sem a quebra de linha. O laço termina no fim do arquivo."
+["Read"]
+doc = "O trait das coisas de onde se leem bytes (`TcpStream`, `File`, `&[u8]`...), de `std::io`. Fornece `read`, `read_to_string`, `read_exact`. Precisa de `use std::io::Read;`."
+["Write"]
+doc = "O trait das coisas onde se escrevem bytes (`TcpStream`, `File`, `Vec<u8>`...), de `std::io`. Fornece `write_all` e `flush`, e faz `write!`/`writeln!` funcionarem. Precisa de `use std::io::Write;`."
+["write_all"]
+doc = "`stream.write_all(b\"PING\\n\")?` escreve **todos** os bytes (um `write` simples pode enviar só uma parte). Para texto, use `s.as_bytes()`. Vem do trait `Write`."
+["writeln!"]
+doc = "Como `println!`, mas escreve em qualquer coisa que implemente `Write`: `writeln!(stream, \"ACK {n}\")?;`. Adiciona um `\\n` e retorna um `io::Result<()>`."
+["flush"]
+doc = "`writer.flush()?` despacha os bytes que estiverem no buffer. Um `TcpStream` simples envia na hora, mas um `BufWriter` segura os dados até você dar flush (ou descartá-lo)."
+["io"]
+doc = "`std::io`: entrada/saída. Contém os traits `Read`, `Write` e `BufRead`, o `BufReader` e `io::Result<T>`, que é abreviação de `Result<T, io::Error>` (o tipo de retorno de quase toda chamada de E/S)."
+["ErrorKind"]
+doc = "Que tipo de `io::Error` aconteceu: `NotFound`, `ConnectionRefused`, `UnexpectedEof`, `TimedOut`, `WouldBlock`, `InvalidData`... Confira com `e.kind()`, e crie o seu com `io::Error::new(io::ErrorKind::UnexpectedEof, \"desligou\")`."
+["Error::new"]
+doc = "`io::Error::new(io::ErrorKind::UnexpectedEof, \"mensagem\")` cria um `io::Error`. Erros são valores comuns: construa um e faça `return Err(...)`."
+["Duration"]
+doc = "Um intervalo de tempo, de `std::time`: `Duration::from_secs(1)`, `Duration::from_millis(250)`. Usado em timeouts e em `thread::sleep`."
+["Duration::from_secs"]
+doc = "`Duration::from_secs(2)`: uma duração de 2 segundos."
+["Duration::from_millis"]
+doc = "`Duration::from_millis(500)`: uma duração de 500 milissegundos."

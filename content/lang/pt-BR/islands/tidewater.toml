@@ -1,0 +1,51 @@
+name = "Preamar"
+chapter = "Capítulo 1: Dados e Controle de Fluxo"
+
+intro = [
+  { say = "Preamar! A maior vila de pescadores do arquipélago. Antes era barulhenta, alegre, fedida..." },
+  { say = "Agora está tão quieta. Ninguém zarpa desde que a Estática embaralhou as máquinas do porto." },
+  { say = "Um barco! Chegou um barco de verdade! Aqui, depressa!" },
+]
+
+complete = [
+  { say = "A baliza de Preamar está acesa! Duas ilhas conversando de novo!" },
+  { say = "Minha frota voltou a navegar. Quando quiser, Vigia, leve seu barco para o sul." },
+  { say = "Ao sul fica a Ilha do Guardião. O Guardião dos Empréstimos manda lá... com rigor. Capriche nos bons modos." },
+]
+
+[[npc]]
+name = "Chefe do porto Nell"
+idle = [
+  { say = "Maré sobe, maré desce. Pelo menos agora eu sei a profundidade!" },
+]
+done = [
+  { say = "O medidor não fica tão preciso há anos. O Pike está no píer leste, se você quiser mais trabalho." },
+]
+
+[[npc]]
+name = "Velho Pike"
+idle = [
+  { say = "Rede não se remenda sozinha. Bom... essas aqui até podem, com o programa certo." },
+]
+done = [
+  { say = "Baixei a passarela do norte para você. O Capitão Brine está no píer norte, resmungando como sempre." },
+]
+
+[[npc]]
+name = "Capitão Brine"
+idle = [
+  { say = "O mar nunca está calmo o bastante, Vigia. Nunca." },
+]
+done = [
+  { say = "Meu contador funciona, minha frota navega. Você tem minha gratidão." },
+]
+
+[[npc]]
+name = "Kit"
+idle = [
+  { say = "Esse caranguejo é seu? Ele morde? Posso fazer carinho?" },
+  { say = "Eu não mordo. Eu faço *clanc*. Com delicadeza." },
+]
+
+[[npc]]
+name = "Barco do Marrow"

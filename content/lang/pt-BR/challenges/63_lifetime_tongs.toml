@@ -1,0 +1,200 @@
+title = "As Tenazes do Tempo de Vida"
+
+intro = [
+  { say = "De volta! Ótimo. Olhe só: minhas tenazes de ordens de serviço. Elas pegam uma palavra direto da ficha da ordem, sem copiar." },
+  { say = "Entra \"cog x3\", as tenazes seguram \"cog\" e o número 3. Só que a forja não quer fabricá-las. Fica me perguntando por QUANTO TEMPO as tenazes seguram!" },
+  { say = "As tenazes seguram um *empréstimo* da ficha. O Rust quer saber se a ficha dura pelo menos tanto quanto as tenazes. Isso é um tempo de vida (lifetime)." },
+]
+outro = [
+  { say = "Elas agarram, elas soltam, e nunca seguram uma ficha que já foi parar no fogo. Belas tenazes." },
+  { say = "A Linha de Montagem fica do outro lado da ponte norte, no grande salão. Já baixei a ponte. Ela é o coração deste lugar, e está emperrada desde que a Estática chegou." },
+  { say = "Lifetimes são só a terceira lei do Guardião com nomes. Referências não podem viver mais que o seu dono." },
+]
+
+lesson = '''
+# Lifetimes: por quanto tempo um empréstimo é válido
+Toda referência só é válida durante um trecho do programa: de quando ela é criada até o dono dela sumir. Esse trecho é o seu **tempo de vida** (lifetime). Linguagens com coletor de lixo nunca perguntam isso, porque o GC mantém as coisas vivas. C e C++ também não perguntam, e você ganha ponteiros pendurados. O Rust verifica isso em tempo de compilação.
+
+Normalmente o compilador deduz os lifetimes sozinho (isso é a **elisão**, que você viu na Ilha do Guardião). Ele só pede ajuda quando não consegue saber de qual entrada vem uma referência devolvida:
+
+```rust
+fn longer(a: &str, b: &str) -> &str   // erro: de a ou de b?
+```
+
+Você responde com um **parâmetro de lifetime**, um nome que começa com `'`:
+
+```rust
+fn longer<'a>(a: &'a str, b: &'a str) -> &'a str {
+    if b.len() > a.len() { b } else { a }
+}
+```
+
+Leia assim: "para algum lifetime `'a` durante o qual as duas entradas vivem, o resultado também vive esse tanto". Anotações de lifetime não mudam quanto tempo nada vive. Elas **descrevem** uma relação, para que o compilador possa verificar cada chamada.
+
+# Structs que guardam referências
+Uma struct que guarda um `&str` precisa dizer quanto tempo esse empréstimo dura:
+
+```rust
+struct Order<'a> {
+    part: &'a str,   // emprestado do texto de outra pessoa
+    qty: u32,
+}
+```
+
+Uma `Order<'a>` não pode viver mais que o texto para onde o seu `part` aponta. Onde você copiaria para uma `String`, isto não custa nada.
+
+Os métodos nomeiam o lifetime no impl: `impl<'a> Order<'a> { ... }`. Lá dentro, você escolhe a que uma referência devolvida fica ligada:
+
+- `fn part(&self) -> &str` a liga à **ordem** (é o que a elisão escolhe).
+- `fn part(&self) -> &'a str` a liga ao **texto original**, então ela continua válida mesmo depois que a ordem some.
+
+# `'static`
+`'static` significa "válido durante o programa inteiro". Literais de string são `&'static str`, porque ficam embutidos no binário. Quando o compilador sugere adicionar `'static`, geralmente é a correção errada: pense em quem é o dono dos dados.
+'''
+
+task = '''
+- Adicione as anotações de lifetime para que `longer` e `WorkOrder` compilem. `longer` devolve o mais longo de dois códigos, ou o primeiro em caso de empate.
+- `parse_order(line)`: uma ficha de ordem tem o formato `"<peça> x<qtd>"`, por exemplo `"cog x3"`. Devolva `Some(WorkOrder)` cujo `part` **pega emprestado** da linha, ou `None` se a ficha estiver malformada (sem espaço, sem `x` ou com um número inválido).
+- `WorkOrder::part()` precisa devolver um slice que continue válido **depois que a própria ordem some**, enquanto a linha ainda existir.
+'''
+
+examples = '''
+```
+longer("cog", "spring")  // "spring"
+longer("lens", "cog")    // "lens"
+longer("abc", "xyz")     // "abc" (empate: o primeiro)
+
+parse_order("cog x3")
+  // Some(WorkOrder { part: "cog", qty: 3 })
+parse_order("mainspring x12")
+  // Some(WorkOrder { part: "mainspring",
+  //                  qty: 12 })
+parse_order("cog")     // None (sem espaço)
+parse_order("cog 3")   // None (sem x)
+parse_order("cog xx")  // None (número inválido)
+parse_order("cog x-3") // None (número inválido)
+parse_order("")        // None (vazia)
+
+let slip = String::from("lens x2");
+let o = parse_order(&slip).unwrap();
+o.part  // "lens", um slice de `slip`
+        // (a mesma memória, não uma cópia)
+
+let slip = String::from("spring x5");
+let part;
+{
+    let order = parse_order(&slip).unwrap();
+    part = order.part();
+} // a ordem sumiu, a ficha não
+part  // "spring" (ainda válido)
+```
+'''
+
+starter = '''
+// O mais longo de dois códigos de peça (o primeiro, em caso de empate).
+fn longer(a: &str, b: &str) -> &str {
+    if b.len() > a.len() { b } else { a }
+}
+
+// As tenazes: elas seguram um slice de uma ficha de ordem.
+struct WorkOrder {
+    part: &str,
+    qty: u32,
+}
+
+impl WorkOrder {
+    // Precisa continuar válido depois que a WorkOrder some, enquanto a ficha existir.
+    fn part(&self) -> &str {
+        self.part
+    }
+}
+
+// "cog x3" -> WorkOrder { part: "cog", qty: 3 }. Malformada -> None.
+fn parse_order(line: &str) -> Option<WorkOrder> {
+    todo!()
+}
+'''
+
+tests = '''
+    #[test]
+    fn picks_the_longer_code() {
+        assert_eq!(longer("cog", "spring"), "spring");
+        assert_eq!(longer("lens", "cog"), "lens");
+        assert_eq!(longer("abc", "xyz"), "abc", "em caso de empate, vale o primeiro");
+    }
+
+    #[test]
+    fn longer_works_with_short_lived_strings() {
+        let outer = String::from("flywheel");
+        let result;
+        {
+            let inner = String::from("cog");
+            result = longer(&outer, &inner).len();
+        }
+        assert_eq!(result, 8);
+    }
+
+    #[test]
+    fn reads_an_order() {
+        let o = parse_order("cog x3").unwrap();
+        assert_eq!(o.part, "cog");
+        assert_eq!(o.qty, 3);
+        let o = parse_order("mainspring x12").unwrap();
+        assert_eq!((o.part, o.qty), ("mainspring", 12));
+    }
+
+    #[test]
+    fn rejects_bad_slips() {
+        assert!(parse_order("cog").is_none(), "sem quantidade");
+        assert!(parse_order("cog 3").is_none(), "sem x");
+        assert!(parse_order("cog xx").is_none(), "não é um número");
+        assert!(parse_order("").is_none(), "ficha vazia");
+    }
+
+    #[test]
+    fn tongs_borrow_instead_of_copying() {
+        let slip = String::from("lens x2");
+        let o = parse_order(&slip).unwrap();
+        assert_eq!(o.part.as_ptr(), slip.as_ptr(), "part deveria ser um slice da ficha, não uma cópia");
+    }
+
+    #[test]
+    fn part_outlives_the_order() {
+        let slip = String::from("spring x5");
+        let part;
+        {
+            let order = parse_order(&slip).unwrap();
+            part = order.part();
+        } // aqui a ordem sumiu, mas a ficha não
+        assert_eq!(part, "spring");
+    }
+'''
+
+hints = [
+  '''Siga as linhas `help:` do compilador: `fn longer<'a>(a: &'a str, b: &'a str) -> &'a str`, `struct WorkOrder<'a> { part: &'a str, ... }`, `impl<'a> WorkOrder<'a>` e `-> Option<WorkOrder<'_>>` (ou `<'a>` em todo lugar) para `parse_order`.''',
+  '''Em `part()`, devolva `&'a str` em vez de `&str`. Assim o resultado fica ligado à ficha, não à `WorkOrder`. Para analisar: `let (part, rest) = line.split_once(' ')?;` e depois `let qty = rest.strip_prefix('x')?.parse().ok()?;`.''',
+  '''`fn parse_order(line: &str) -> Option<WorkOrder<'_>> { let (part, rest) = line.split_once(' ')?; let qty = rest.strip_prefix('x')?.parse().ok()?; Some(WorkOrder { part, qty }) }`''',
+]
+
+solution = '''
+fn longer<'a>(a: &'a str, b: &'a str) -> &'a str {
+    if b.len() > a.len() { b } else { a }
+}
+
+struct WorkOrder<'a> {
+    part: &'a str,
+    qty: u32,
+}
+
+impl<'a> WorkOrder<'a> {
+    fn part(&self) -> &'a str {
+        self.part
+    }
+}
+
+fn parse_order(line: &str) -> Option<WorkOrder<'_>> {
+    let (part, rest) = line.split_once(' ')?;
+    let qty = rest.strip_prefix('x')?.parse().ok()?;
+    Some(WorkOrder { part, qty })
+}
+'''

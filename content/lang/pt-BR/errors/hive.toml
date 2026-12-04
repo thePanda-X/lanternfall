@@ -1,0 +1,7 @@
+# Conselhos do Ferrous para os erros que a Colmeia (concorrência) torna prováveis.
+
+[E0373]
+say = "Esta closure pega emprestada uma variável local, mas a closure pode viver mais que a função que a criou, e o empréstimo ficaria apontando para o nada. Coloque `move` na frente (`move || ...`) para a closure tomar posse do que usa. Isso sempre acontece com `thread::spawn`: uma thread pode sobreviver à sua função, então precisa ser dona dos seus dados. Para deixar as threads pegarem emprestado, use `thread::scope`."
+
+[E0521]
+say = "Dados emprestados escapam da função. Normalmente é um `thread::spawn` recebendo uma closure que usa um parâmetro referência (como um slice `&[u32]`): a thread poderia continuar rodando depois que a função retorna e os dados já se foram. Use `thread::scope(|s| { s.spawn(...); })`, cujas threads são todas aguardadas antes de ele retornar, ou dê à thread dados próprios (`.to_vec()`, `.clone()`, um `Arc`)."

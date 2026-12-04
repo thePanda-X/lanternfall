@@ -1,0 +1,26 @@
+# Documentación flotante del Epílogo (Puerto del Alba): Drop, Option::take, closures como valores.
+
+["Drop"]
+doc = "Trait para código de limpieza que se ejecuta automáticamente cuando un valor sale de su ámbito: `impl Drop for Pool { fn drop(&mut self) { ... } }`. Los campos se sueltan justo después de que se ejecute tu `drop`. No puedes llamar tú a `x.drop()`; usa `drop(x)` para acabar antes con un valor."
+["drop"]
+doc = "`drop(value)` toma la propiedad de un valor y lo suelta en el acto, ejecutando su limpieza `Drop` (p. ej. desbloquear un `MutexGuard` o cerrar el `Sender` de un canal). No es más que `fn drop<T>(_x: T) {}`; el movimiento hace todo el trabajo."
+["take"]
+doc = "`option.take()` saca el valor de un `Option` y deja `None` en su lugar. Solo necesita `&mut`, así que es la forma de mover un campo fuera de `&mut self`: `if let Some(h) = self.handle.take() { h.join().unwrap(); }`. (En los iteradores, `.take(n)` produce como mucho `n` elementos.)"
+["as_ref"]
+doc = "`opt.as_ref()` convierte `&Option<T>` en `Option<&T>`, para mirar dentro sin quitarle el valor: `self.sender.as_ref().unwrap().send(job)`."
+["Fn"]
+doc = "Trait para closures que solo **leen** lo que han capturado. Se pueden llamar cuantas veces quieras, incluso a través de una referencia compartida. Guarda varias distintas juntas como `Box<dyn Fn(&str) -> String>`."
+["FnMut"]
+doc = "Trait para closures que **modifican** lo que han capturado, p. ej. un contador. Para llamarlas hace falta `&mut`. Toda `Fn` es también `FnMut`."
+["FnOnce"]
+doc = "Trait para closures que pueden **consumir** lo que han capturado, así que solo se pueden llamar una vez. Toda closure es como mínimo `FnOnce`. Los trabajos de un pool de hilos son `Box<dyn FnOnce() + Send + 'static>`."
+["dyn"]
+doc = "Marca un **objeto trait**: `dyn Trait` es «algún tipo que implementa `Trait`, elegido en tiempo de ejecución». Siempre va detrás de un puntero, como `Box<dyn Fn()>` o `&dyn Display`. Las llamadas pasan por una vtable."
+["Box::new"]
+doc = "Pone un valor en el montón (heap): `Box::new(5)`. Se usa a menudo para guardar valores de tipos distintos detrás de un mismo objeto trait: `let f: Box<dyn Fn()> = Box::new(|| println!(\"hola\"));`."
+["split_once"]
+doc = "Parte una cadena en la primera coincidencia de un patrón: `\"ECHO hola a todos\".split_once(' ')` es `Some((\"ECHO\", \"hola a todos\"))`. Devuelve `None` si no encuentra el patrón."
+["min_by_key"]
+doc = "Encuentra el elemento con la clave más pequeña: `reports.iter().min_by_key(|r| r.wind)`. Devuelve un `Option`, que es `None` si el iterador está vacío. En caso de empate gana el **primero** (`max_by_key` elige el último)."
+["filter_map"]
+doc = "Transforma y filtra en un solo paso: la closure devuelve un `Option`, los `None` se descartan y cada `Some(x)` produce `x`. `lines.iter().filter_map(|l| l.parse::<u32>().ok())`."

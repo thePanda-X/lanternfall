@@ -1,0 +1,4 @@
+# Conselhos do Ferrous para erros comuns no Capítulo 4 (Option, Result e erros).
+
+[E0271]
+say = "Um tipo não bate dentro do tipo associado de um trait, quase sempre o `Item` de um iterador. Por exemplo, uma função promete `impl Iterator<Item = u32>` mas retorna `v.iter()`, que produz `&u32`. Acrescente `.copied()`, ou corrija o tipo prometido para bater com o que o iterador realmente produz."

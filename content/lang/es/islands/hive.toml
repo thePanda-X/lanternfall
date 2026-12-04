@@ -1,0 +1,82 @@
+name = "La Colmena"
+chapter = "Capítulo 8: Concurrencia"
+
+intro = [
+  { say = "La Colmena. Cientos de obreras autómatas hacían funcionar desde aquí toda la Red de Linternas, todas a la vez, en paralelo." },
+  { say = "Escucha... eso no es un zumbido. Es un tartamudeo. Se chocan unas con otras, pierden mensajes, se quedan congeladas a medio paso." },
+  { say = "kkkrrsshhh... un... VIGÍA... sss... qué... acogedor..." },
+  { say = "¿Lo has oído? Eso no era ruido en la línea. ERA la Estática. Está aquí. En persona." },
+  { say = "BZZT. Informa Obrera Nueve. Resto de la colmena: sin informar. Petición: ayuda. Petición: ayuda." },
+]
+
+complete = [
+  { say = "¡KRRRSSSHHH! ...demasiadas... demasiado RÁPIDO... cada línea respondida... sss..." },
+  { say = "...el FARO... kkzzt... ven, Vigía... TODAS LAS SEÑALES... serán MÍAS..." },
+  { say = "Huye hacia el norte. La baliza de la Colmena arde, y mis obreras vuelven a zumbar afinadas." },
+  { say = "Muchas manos, un solo propósito, y ni una colisión. Gracias, Vigía." },
+  { say = "Hacia el Faro... Entonces es allí donde termina todo. La Estática, la red... y puede que también los Vigías." },
+  { say = "Todo lo que has aprendido se junta allí: mensajes, errores, parseo, hilos. Vamos a buscar la barca." },
+]
+
+[[npc]]
+name = "Cartel"
+idle = [
+  { say = "LA COLMENA. Muchas obreras, un solo propósito. Cuidado con los tubos. No tocar la miel sin la tapa. -- Reina Cogsworth" },
+]
+
+[[npc]]
+name = "Obrera Nueve"
+idle = [
+  { say = "BZZT. Obrera Nueve: operativa. Obrera Nueve: sola. Resto de obreras: esperando órdenes." },
+]
+done = [
+  { say = "Todas las obreras lanzadas, todas las obreras unidas con join. Ninguna obrera se queda atrás. ¡BZZT! El puente a la corte de la Reina está bajado." },
+  { say = "Obrera Nueve tiene una palabra favorita nueva. Es 'move'. Ahora Obrera Nueve se mueve por todas partes." },
+]
+
+[[npc]]
+name = "Obrera Cuatro"
+idle = [
+  { say = "BZZ-kkt. Obrera Cuatro: entregar mensaje. Obrera Cuatro: entregar mensaje. Obrera Cuatro: mensaje olvidado. kssh." },
+  { say = "La pobre sigue revuelta. Cuando toda la colmena vuelva a funcionar afinada, volverá a ser ella misma." },
+]
+
+[[npc]]
+name = "Reina Cogsworth"
+idle = [
+  { say = "Una colmena no es una sola máquina. Son mil máquinas pequeñas que nunca deben tropezar unas con otras." },
+]
+done = [
+  { say = "Ahora me llegan todos los informes, de todas las obreras, y nada se pierde en los tubos." },
+  { say = "Hazel cuida el colmenar al otro lado del puente este. Su tarro de miel ha sido... objeto de disputa." },
+]
+
+[[npc]]
+name = "Apicultora Hazel"
+idle = [
+  { say = "Abejas de verdad y abejas de relojería, codo con codo. Las de verdad comparten mejor, siento decirlo." },
+]
+done = [
+  { say = "Un tarro, una tapa, muchas obreras, y ni una gota derramada. He bajado el puente oeste hacia el Telar de Panal." },
+]
+
+[[npc]]
+name = "El Telar de Panal"
+idle = [
+  { say = "CLAC. CLAC. Tejiendo panal. Tejiendo panal. Muchas lanzaderas. Un panal. CLAC." },
+]
+done = [
+  { say = "¡CLAC-CLAC-CLAC! ¡Todas las lanzaderas en un mismo ámbito! El puente norte está abierto... CLAC... allí espera algo frío." },
+]
+
+[[npc]]
+name = "La Estática"
+idle = [
+  { say = "kkkrrsshh... una baliza... no es más que... otra SEÑAL... sss... mía..." },
+]
+done = [
+  { say = "...kssh... (Aquí solo queda un leve parpadeo. El resto de la Estática se aleja hacia el norte, hacia el Faro.)" },
+]
+
+[[npc]]
+name = "Barca de Marrow"

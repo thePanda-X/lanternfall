@@ -1,0 +1,396 @@
+title = "Ida y vuelta"
+
+intro = [
+  { say = "¿Pip ha vuelto al trabajo? Ay, menos mal. Ese crío llevó un mensaje a la Colmena y volvió en una sola tarde." },
+  { say = "Bien. Leer señales ya funciona. Pero una torre de relevo también tiene que *enviarlas*, y lo que envío tiene que leerse exactamente como yo quería." },
+  { say = "Yo escribí el lector de los campos del informe. ¿Puedes escribir el escritor? Si un informe sale y vuelve distinto, la red entera se vuelve majara." },
+  { say = "¡Un viaje de ida y vuelta! Parsea lo que imprimes, imprime lo que parseas, y que nada cambie por el camino. Es la regla de oro de los protocolos." },
+]
+outro = [
+  { say = "Ida y vuelta, y ni un solo campo perdido. ¡Y mira cómo deja las líneas desordenadas en su forma correcta!" },
+  { say = "¿Oyes ese zumbido? Los relés de abajo de la torre se están despertando. He sacado el puente hasta la roca de la baliza." },
+  { say = "Un paso más. El Protocolo Linterna entero, todos los comandos. Y entonces esta torre volverá a hablar con el mundo." },
+]
+
+lesson = '''
+# Display: la otra dirección
+`FromStr` convierte texto en un valor. `Display` convierte un valor otra vez en texto. Ya has implementado `Display` antes. Aquí tienes un recordatorio:
+
+```rust
+use std::fmt;
+
+impl fmt::Display for Tide {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            Tide::High => write!(f, "HIGH"),
+            Tide::Low => write!(f, "LOW"),
+        }
+    }
+}
+```
+
+Implementa `Display` y te llevas `.to_string()` gratis (la biblioteca estándar tiene `impl<T: Display> ToString for T`). Y las implementaciones de `Display` se combinan: dentro del `fmt` de `Report`, escribir `{}` con `self.tide` llama al `fmt` de `Tide`.
+
+Consejo: `write!` ignora el ancho y la alineación, así que `format!("{:>6}", tide)` no rellenará. Si quieres eso, escribe `f.pad("HIGH")` en lugar de `write!(f, "HIGH")`.
+
+# La regla de ida y vuelta
+En un protocolo, `Display` y `FromStr` deberían ser **inversos**:
+
+```rust
+let line = report.to_string();
+assert_eq!(line.parse::<Report>(), Ok(report));
+```
+
+Es uno de los tests más útiles que puedes escribir para cualquier formato. En lugar de comprobar unas pocas cadenas escogidas a mano, recorre muchos valores y comprueba la propiedad con cada uno. (Hay crates como `proptest` que incluso generan los valores por ti.)
+
+# Forma canónica
+El lector es tolerante con los espacios y con el orden de los campos. El escritor siempre produce **una** forma canónica: `island=... wind=... tide=...`, con espacios simples y números sin ceros a la izquierda. Así que parsear y luego mostrar limpia una línea desordenada:
+
+```
+"  tide=LOW   wind=007 island=Archive"
+se convierte en
+"island=Archive wind=7 tide=LOW"
+```
+
+# Notas sobre el diseño de protocolos
+- **Los separadores limitan tus valores.** Las líneas se separan con saltos de línea y los campos con espacios, así que ningún valor puede contener ninguno de los dos. Por eso `island` no lleva espacios: `island=Warden's Isle` se partiría en dos palabras. Otros protocolos usan comillas (`"Warden's Isle"`), secuencias de escape (`Warden's%20Isle`) o prefijos de longitud. El nuestro simplemente se niega a enviar un valor así.
+- **Sé estricto con lo que envías.** Comprueba que un valor se puede representar antes de enviarlo, en lugar de mandar algo que el otro lado va a leer mal.
+- **Decide las mayúsculas y los espacios una sola vez.** `HIGH` o `high`, `\n` o `\r\n`: elige, apúntalo y pruébalo con tests.
+- **Los campos desconocidos son errores** en nuestro protocolo. Otros protocolos los ignoran, para que los emisores más nuevos puedan añadir campos sin romper a los lectores antiguos. Las dos opciones valen, siempre que sea una decisión.
+'''
+
+task = '''
+El lector de Wren (`impl FromStr for Report`) ya está hecho. Escribe la otra dirección:
+
+- `impl Display for Tide`: `HIGH` o `LOW`.
+- `impl Display for Report`: la forma canónica, `island=Tidewater wind=12 tide=HIGH`, siempre en ese orden y con espacios simples.
+- `can_send(report)`: `true` solo si el informe sobrevive al viaje: la isla no está vacía y no contiene espacios en blanco ni `=`.
+- `clean_signal(line)`: parsea la línea como un `Report` y vuelve a imprimirla en forma canónica. Los errores de parseo se devuelven tal cual.
+
+Tu test de ida y vuelta de abajo también debería pasar.
+'''
+
+examples = '''
+```
+Tide::High.to_string()    // "HIGH"
+format!("{}", Tide::Low)  // "LOW"
+
+let r = Report { island: "Hive".into(),
+                 wind: 3, tide: Tide::Low };
+r.to_string()
+  // "island=Hive wind=3 tide=LOW"
+format!("REPORT {r}")
+  // "REPORT island=Hive wind=3 tide=LOW"
+
+// can_send(&r), según la isla de r:
+"Tidewater"      // true
+"Warden's"       // true
+"Signal_Tower"   // true
+"Warden's Isle"  // false (espacio)
+"Tide\twater"    // false (tabulador)
+"Ship\nwreck"    // false (salto de línea)
+""               // false (vacía)
+"a=b"            // false (contiene =)
+
+clean_signal("tide=LOW wind=007 island=Hive")
+  // Ok("island=Hive wind=7 tide=LOW")
+clean_signal("island=A\twind=3\ttide=LOW\r")
+  // Ok("island=A wind=3 tide=LOW")
+clean_signal("island=A wind=3 tide=LOW")
+  // Ok("island=A wind=3 tide=LOW")
+  // (ya estaba limpia: no cambia)
+
+// Los errores de parseo pasan tal cual:
+clean_signal("island=A wind=3")
+  // Err(MissingField("tide"))
+clean_signal("island=A wind=x tide=LOW")
+  // Err(BadNumber("x"))
+clean_signal("island=A wind=3 tide=MID")
+  // Err(BadTide("MID"))
+clean_signal("island=A wind=3 tide=LOW x=1")
+  // Err(UnknownField("x"))
+clean_signal("")
+  // Err(MissingField("island"))
+```
+'''
+
+starter = '''
+use std::fmt;
+use std::str::FromStr;
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Tide {
+    High,
+    Low,
+}
+
+// Del Desguace.
+#[derive(Debug, Clone, PartialEq)]
+enum ParseError {
+    Empty,
+    UnknownCommand(String),
+    MissingField(&'static str),
+    BadNumber(String),
+    BadTide(String),
+    UnknownField(String),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+struct Report {
+    island: String,
+    wind: u32,
+    tide: Tide,
+}
+
+// De las notas de mareas de Pip.
+impl FromStr for Tide {
+    type Err = ParseError;
+
+    fn from_str(s: &str) -> Result<Tide, ParseError> {
+        match s {
+            "HIGH" => Ok(Tide::High),
+            "LOW" => Ok(Tide::Low),
+            other => Err(ParseError::BadTide(other.to_string())),
+        }
+    }
+}
+
+// El lector de Wren: "island=Tidewater wind=12 tide=HIGH", en cualquier orden.
+impl FromStr for Report {
+    type Err = ParseError;
+
+    fn from_str(s: &str) -> Result<Report, ParseError> {
+        let mut island = None;
+        let mut wind = None;
+        let mut tide = None;
+        for word in s.split_whitespace() {
+            let (key, value) = word.split_once('=').ok_or(ParseError::UnknownField(word.to_string()))?;
+            match key {
+                "island" if island.is_none() => island = Some(value.to_string()),
+                "wind" if wind.is_none() => {
+                    let n: u32 = value.parse().map_err(|_| ParseError::BadNumber(value.to_string()))?;
+                    wind = Some(n);
+                }
+                "tide" if tide.is_none() => tide = Some(value.parse()?),
+                _ => return Err(ParseError::UnknownField(key.to_string())),
+            }
+        }
+        Ok(Report {
+            island: island.ok_or(ParseError::MissingField("island"))?,
+            wind: wind.ok_or(ParseError::MissingField("wind"))?,
+            tide: tide.ok_or(ParseError::MissingField("tide"))?,
+        })
+    }
+}
+
+impl fmt::Display for Tide {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        todo!()
+    }
+}
+
+impl fmt::Display for Report {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        todo!()
+    }
+}
+
+fn can_send(report: &Report) -> bool {
+    todo!()
+}
+
+fn clean_signal(line: &str) -> Result<String, ParseError> {
+    todo!()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reports_survive_the_round_trip() {
+        let report = Report { island: "Tidewater".to_string(), wind: 12, tide: Tide::High };
+        let line = report.to_string();
+        assert_eq!(line.parse::<Report>(), Ok(report));
+    }
+}
+'''
+
+tests = '''
+    fn report(island: &str, wind: u32, tide: Tide) -> Report {
+        Report { island: island.to_string(), wind, tide }
+    }
+
+    #[test]
+    fn displays_tides() {
+        assert_eq!(Tide::High.to_string(), "HIGH");
+        assert_eq!(format!("{}", Tide::Low), "LOW");
+    }
+
+    #[test]
+    fn displays_a_report() {
+        assert_eq!(report("Tidewater", 12, Tide::High).to_string(), "island=Tidewater wind=12 tide=HIGH");
+        assert_eq!(report("Hive", 0, Tide::Low).to_string(), "island=Hive wind=0 tide=LOW");
+    }
+
+    #[test]
+    fn display_works_inside_format() {
+        let r = report("Archive", 3, Tide::Low);
+        assert_eq!(format!("REPORT {r}"), "REPORT island=Archive wind=3 tide=LOW");
+    }
+
+    #[test]
+    fn every_sendable_report_round_trips() {
+        let islands = ["Tidewater", "Archive", "Wreckyard", "Wardens-Isle", "x", "Signal_Tower", "Warden's"];
+        let winds = [0, 1, 12, 999, u32::MAX];
+        for island in islands {
+            for wind in winds {
+                for tide in [Tide::High, Tide::Low] {
+                    let r = report(island, wind, tide);
+                    assert!(can_send(&r), "{island} debería poder enviarse");
+                    let line = r.to_string();
+                    assert_eq!(line.parse::<Report>(), Ok(r), "ida y vuelta de: {line}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn some_reports_cannot_be_sent() {
+        assert!(!can_send(&report("Warden's Isle", 1, Tide::High)), "un espacio partiría el campo");
+        assert!(!can_send(&report("Tide\twater", 1, Tide::High)), "un tabulador también es un espacio en blanco");
+        assert!(!can_send(&report("Ship\nwreck", 1, Tide::High)), "un salto de línea partiría el mensaje");
+        assert!(!can_send(&report("", 1, Tide::Low)), "una isla vacía");
+        assert!(!can_send(&report("a=b", 1, Tide::Low)), "un = en el valor");
+    }
+
+    #[test]
+    fn cleans_messy_signals() {
+        assert_eq!(clean_signal("  tide=LOW   wind=007 island=Archive "), Ok("island=Archive wind=7 tide=LOW".to_string()));
+        assert_eq!(clean_signal("island=Hive\twind=3\ttide=HIGH\r"), Ok("island=Hive wind=3 tide=HIGH".to_string()));
+    }
+
+    #[test]
+    fn clean_signals_stay_clean() {
+        let line = "island=Tidewater wind=12 tide=HIGH";
+        assert_eq!(clean_signal(line), Ok(line.to_string()));
+    }
+
+    #[test]
+    fn bad_signals_pass_their_errors_through() {
+        assert_eq!(clean_signal("island=Hive wind=3"), Err(ParseError::MissingField("tide")));
+        assert_eq!(clean_signal("island=Hive wind=lots tide=LOW"), Err(ParseError::BadNumber("lots".to_string())));
+        assert_eq!(clean_signal("island=Hive wind=3 tide=MID"), Err(ParseError::BadTide("MID".to_string())));
+        assert_eq!(clean_signal("island=Hive wind=3 tide=LOW color=red"), Err(ParseError::UnknownField("color".to_string())));
+        assert_eq!(clean_signal(""), Err(ParseError::MissingField("island")));
+    }
+'''
+
+hints = [
+  '''`Tide`: `match self { Tide::High => write!(f, "HIGH"), Tide::Low => write!(f, "LOW") }`. Para `Report`, basta con un `write!`: `write!(f, "island={} wind={} tide={}", self.island, self.wind, self.tide)`.''',
+  '''`can_send`: `!report.island.is_empty()` y ninguno de los `chars()` de la isla puede ser un espacio en blanco (`c.is_whitespace()`) ni `'='`. Los iteradores tienen `.any(...)` justo para esto.''',
+  '''`clean_signal` son dos pasos: `let report: Report = line.parse()?;` y luego `Ok(report.to_string())`.''',
+]
+
+solution = '''
+use std::fmt;
+use std::str::FromStr;
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Tide {
+    High,
+    Low,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+enum ParseError {
+    Empty,
+    UnknownCommand(String),
+    MissingField(&'static str),
+    BadNumber(String),
+    BadTide(String),
+    UnknownField(String),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+struct Report {
+    island: String,
+    wind: u32,
+    tide: Tide,
+}
+
+impl FromStr for Tide {
+    type Err = ParseError;
+
+    fn from_str(s: &str) -> Result<Tide, ParseError> {
+        match s {
+            "HIGH" => Ok(Tide::High),
+            "LOW" => Ok(Tide::Low),
+            other => Err(ParseError::BadTide(other.to_string())),
+        }
+    }
+}
+
+impl FromStr for Report {
+    type Err = ParseError;
+
+    fn from_str(s: &str) -> Result<Report, ParseError> {
+        let mut island = None;
+        let mut wind = None;
+        let mut tide = None;
+        for word in s.split_whitespace() {
+            let (key, value) = word.split_once('=').ok_or(ParseError::UnknownField(word.to_string()))?;
+            match key {
+                "island" if island.is_none() => island = Some(value.to_string()),
+                "wind" if wind.is_none() => {
+                    let n: u32 = value.parse().map_err(|_| ParseError::BadNumber(value.to_string()))?;
+                    wind = Some(n);
+                }
+                "tide" if tide.is_none() => tide = Some(value.parse()?),
+                _ => return Err(ParseError::UnknownField(key.to_string())),
+            }
+        }
+        Ok(Report {
+            island: island.ok_or(ParseError::MissingField("island"))?,
+            wind: wind.ok_or(ParseError::MissingField("wind"))?,
+            tide: tide.ok_or(ParseError::MissingField("tide"))?,
+        })
+    }
+}
+
+impl fmt::Display for Tide {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            Tide::High => write!(f, "HIGH"),
+            Tide::Low => write!(f, "LOW"),
+        }
+    }
+}
+
+impl fmt::Display for Report {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        write!(f, "island={} wind={} tide={}", self.island, self.wind, self.tide)
+    }
+}
+
+fn can_send(report: &Report) -> bool {
+    !report.island.is_empty() && !report.island.chars().any(|c| c.is_whitespace() || c == '=')
+}
+
+fn clean_signal(line: &str) -> Result<String, ParseError> {
+    let report: Report = line.parse()?;
+    Ok(report.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reports_survive_the_round_trip() {
+        let report = Report { island: "Tidewater".to_string(), wind: 12, tide: Tide::High };
+        let line = report.to_string();
+        assert_eq!(line.parse::<Report>(), Ok(report));
+    }
+}
+'''

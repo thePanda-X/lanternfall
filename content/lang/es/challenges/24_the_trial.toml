@@ -1,0 +1,134 @@
+title = "El juicio"
+
+intro = [
+  { say = "Vaya. Así que tú has vuelto a encender dos balizas. Tú, que tomas prestado, prestas y troceas." },
+  { say = "Antes de encender la baliza de esta isla, te someterás a juicio. Este programa está acusado de TRES delitos contra la propiedad." },
+  { say = "Corrígelos todos y el tribunal fallará a tu favor." },
+  { say = "Respira hondo. Ya conoces todas las leyes. Lee cada error y piensa en quién es propietario de qué, y durante cuánto tiempo." },
+]
+outro = [
+  { say = "El compilador no encuentra falta alguna. Yo tampoco." },
+  { say = "Ahora lo entiendes: mis leyes no están para detenerte a ti. Detienen a los *bugs* (punteros colgantes, carreras de datos, dobles liberaciones) antes de que nazcan." },
+]
+
+lesson = '''
+# Las tres leyes del Guardián
+**1. Muchos lectores O un escritor.** Mientras una referencia compartida `&` vaya a usarse todavía, el valor no se puede cambiar.
+
+**2. Un solo escritor a la vez.** No puede haber dos referencias `&mut` vivas al mismo valor.
+
+**3. Las referencias no pueden vivir más que su propietario.** Cuando el ámbito del propietario termina en su `}`, el valor se libera, y cualquier referencia a él quedaría colgando.
+
+# Un préstamo dura hasta su último uso
+Un préstamo no dura hasta el final del bloque. Termina después de la última línea que lo **usa** (esto se llama **non-lexical lifetimes**, tiempos de vida no léxicos). Por eso, reordenar el código suele arreglar los errores de préstamo:
+
+```rust
+let mut s = String::from("a");
+let r = &s;
+println!("{r}");     // último uso de r: aquí acaba el préstamo
+s.push('b');         // ahora sin problema
+```
+
+# Arreglar "does not live long enough"
+Si un valor muere demasiado pronto, tienes dos opciones: llevar su declaración a un ámbito exterior, o guardar el valor **con propietario** (moverlo fuera) en vez de una referencia a él.
+'''
+
+task = '''
+Arregla los tres cargos para que el programa imprima:
+
+```
+la primera entrada era: cuerda
+manifiesto: cuerda, brea
+bitácora: alba ocaso
+recuerdo: concha espiral
+```
+
+Conserva las variables (`first`, `a`, `b`, `keepsake` y compañía): arregla **cómo** poseen o toman prestado, en vez de borrarlas.
+'''
+
+examples = '''
+```
+// De dónde sale cada línea impresa:
+first    // "cuerda": el manifiesto tal como
+         //  era ANTES de añadir ", brea"
+manifest // "cuerda, brea": tras el push
+log      // "alba " desde a, luego "ocaso"
+         //  desde b, en ese orden
+keepsake // "concha espiral", aún ahí
+         //  tras la } del bloque interior
+// Exactamente 4 líneas, nada más.
+```
+'''
+
+starter = '''
+fn main() {
+    // Cargo 1: leer mientras se escribe.
+    let mut manifest = String::from("cuerda");
+    let first = &manifest;
+    manifest.push_str(", brea");
+    println!("la primera entrada era: {first}");
+    println!("manifiesto: {manifest}");
+
+    // Cargo 2: dos escritores a la vez.
+    let mut log = String::new();
+    let a = &mut log;
+    let b = &mut log;
+    a.push_str("alba ");
+    b.push_str("ocaso");
+    println!("bitácora: {log}");
+
+    // Cargo 3: una referencia que vive más que su propietario.
+    let keepsake: &String;
+    {
+        let shell = String::from("concha espiral");
+        keepsake = &shell;
+    }
+    println!("recuerdo: {keepsake}");
+}
+'''
+
+expected_stdout = '''
+la primera entrada era: cuerda
+manifiesto: cuerda, brea
+bitácora: alba ocaso
+recuerdo: concha espiral
+'''
+
+hints = [
+  '''Cargo 1: `first` sigue en uso cuando se ejecuta `push_str`. O imprimes `first` antes del push, o haces que `first` sea una copia con propietario usando `.clone()`.''',
+  '''Cargo 2: termina de usar `a` antes de crear `b`. Sube `a.push_str("alba ");` justo después de `let a`.''',
+  '''Cargo 3: `shell` se libera en la `}` interior. Haz que `keepsake` sea propietario del String: `let keepsake: String;` y `keepsake = shell;` (un movimiento, no un préstamo).''',
+]
+
+forbid = [
+  { pattern = "era: cuerda\"", why = "¡El tribunal exige que arregles los préstamos, no que escribas la respuesta a mano!" },
+  { pattern = "bitácora: alba", why = "¡El tribunal exige que arregles los préstamos, no que escribas la respuesta a mano!" },
+  { pattern = "recuerdo: concha", why = "¡El tribunal exige que arregles los préstamos, no que escribas la respuesta a mano!" },
+]
+
+solution = '''
+fn main() {
+    // Cargo 1
+    let mut manifest = String::from("cuerda");
+    let first = manifest.clone();
+    manifest.push_str(", brea");
+    println!("la primera entrada era: {first}");
+    println!("manifiesto: {manifest}");
+
+    // Cargo 2
+    let mut log = String::new();
+    let a = &mut log;
+    a.push_str("alba ");
+    let b = &mut log;
+    b.push_str("ocaso");
+    println!("bitácora: {log}");
+
+    // Cargo 3
+    let keepsake: String;
+    {
+        let shell = String::from("concha espiral");
+        keepsake = shell;
+    }
+    println!("recuerdo: {keepsake}");
+}
+'''

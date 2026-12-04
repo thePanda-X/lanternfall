@@ -1,0 +1,137 @@
+title = "O Carimbo de Aprovação"
+
+intro = [
+  { say = "A máquina de carimbar. Ela deveria carimbar documentos, mas a forja diz que ela não tem PERMISSÃO para alterá-los." },
+  { say = "Ler exige um tipo de permissão. Escrever exige outro. O Guardião é muito exigente com isso." },
+  { say = "Empréstimos compartilhados deixam você ler. Para escrever, você precisa de um empréstimo *mutável*: `&mut`." },
+]
+outro = [
+  { say = "Carimbado! E revogado! E carimbado de novo! Ah, é o melhor dia da minha carreira." },
+  { say = "Agora é a vez da Cartógrafa Vela, no salão leste. Algo sobre endereços..." },
+]
+
+lesson = '''
+# Referências mutáveis
+Uma referência simples `&T` é **somente leitura**. Para alterar um valor emprestado, você precisa de `&mut T`:
+
+```rust
+fn add_tar(cargo: &mut String) {
+    cargo.push_str(", piche");
+}
+
+let mut cargo = String::from("corda");  // o dono precisa ser `mut`
+add_tar(&mut cargo);                    // empresta de forma mutável
+```
+
+# A lei do Guardião
+A qualquer momento, um valor pode ter **ou**:
+- qualquer número de referências compartilhadas (`&T`), **ou**
+- exatamente uma referência mutável (`&mut T`).
+
+Nunca as duas ao mesmo tempo. É assim que o Rust elimina condições de corrida (data races) e bugs do tipo "a lista mudou enquanto eu percorria", em tempo de compilação e sem custo nenhum em tempo de execução.
+
+# Repassando `&mut`
+Se você já tem um `x: &mut String`, pode passar `x` direto para outra função que recebe `&mut String`. Ele é reemprestado temporariamente (um **reborrow**), e você o recebe de volta depois.
+
+# Métodos práticos de `String`
+`push_str(s)` acrescenta texto, `ends_with(s)` verifica o final, `truncate(n)` corta a string em `n` bytes e `len()` é o comprimento em bytes.
+'''
+
+task = '''
+- Corrija `stamp` para que ela possa alterar o documento. Ela acrescenta `" [APROVADO]"`.
+- `stamp_both(a, b)`: carimbe os dois documentos.
+- `revoke(document)`: se o documento terminar com `" [APROVADO]"`, remova esse único carimbo. Senão, deixe como está.
+'''
+
+examples = '''
+```
+let mut doc = String::from("Licença");
+stamp(&mut doc);
+// doc == "Licença [APROVADO]"
+
+let mut a = String::from("Licença A");
+let mut b = String::from("Licença B");
+stamp_both(&mut a, &mut b);
+// a == "Licença A [APROVADO]"
+// b == "Licença B [APROVADO]"
+
+// revoke remove só UM carimbo:
+"Licença [APROVADO] [APROVADO]"
+  // -> "Licença [APROVADO]"
+"Licença [APROVADO]"  // -> "Licença"
+"Licença"             // -> "Licença"
+                      //    (sem carimbo)
+```
+'''
+
+starter = '''
+fn stamp(document: &String) {
+    document.push_str(" [APROVADO]");
+}
+
+fn stamp_both(a: &mut String, b: &mut String) {
+    todo!()
+}
+
+// Se o documento terminar com " [APROVADO]", remova esse último carimbo.
+fn revoke(document: &mut String) {
+    todo!()
+}
+'''
+
+tests = '''
+    #[test]
+    fn stamps_a_permit() {
+        let mut doc = String::from("Licença de pesca");
+        stamp(&mut doc);
+        assert_eq!(doc, "Licença de pesca [APROVADO]");
+    }
+
+    #[test]
+    fn stamps_both_documents() {
+        let mut a = String::from("Licença A");
+        let mut b = String::from("Licença B");
+        stamp_both(&mut a, &mut b);
+        assert_eq!(a, "Licença A [APROVADO]");
+        assert_eq!(b, "Licença B [APROVADO]");
+    }
+
+    #[test]
+    fn revokes_one_stamp() {
+        let mut doc = String::from("Licença [APROVADO] [APROVADO]");
+        revoke(&mut doc);
+        assert_eq!(doc, "Licença [APROVADO]");
+    }
+
+    #[test]
+    fn revoking_an_unstamped_document_does_nothing() {
+        let mut doc = String::from("Licença");
+        revoke(&mut doc);
+        assert_eq!(doc, "Licença");
+    }
+'''
+
+hints = [
+  '''`stamp` precisa de `document: &mut String`.''',
+  '''`stamp_both` pode simplesmente chamar `stamp(a);` e `stamp(b);`. Eles já são `&mut String`.''',
+  '''Para `revoke`: `let mark = " [APROVADO]"; if document.ends_with(mark) { let keep = document.len() - mark.len(); document.truncate(keep); }`''',
+]
+
+solution = '''
+fn stamp(document: &mut String) {
+    document.push_str(" [APROVADO]");
+}
+
+fn stamp_both(a: &mut String, b: &mut String) {
+    stamp(a);
+    stamp(b);
+}
+
+fn revoke(document: &mut String) {
+    let mark = " [APROVADO]";
+    if document.ends_with(mark) {
+        let keep = document.len() - mark.len();
+        document.truncate(keep);
+    }
+}
+'''

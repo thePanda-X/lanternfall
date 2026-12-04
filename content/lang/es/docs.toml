@@ -1,0 +1,177 @@
+# Documentación flotante. Ver content/lang/TRANSLATING.md.
+
+# ---------------------------------------------------------------- palabras clave
+["let"]
+doc = "Declara una variable: `let x = 5;`. Las variables son inmutables salvo que escribas `let mut`. Un `let x = ...` posterior con el mismo nombre **hace sombra** al anterior."
+["mut"]
+doc = "Hace mutable un enlace (binding): `let mut count = 0; count += 1;`. También se usa en las referencias mutables: `&mut value`."
+["fn"]
+doc = "Declara una función. Los tipos de los parámetros son obligatorios; el tipo de retorno va tras `->`: `fn add(a: i32, b: i32) -> i32 { a + b }`. La última expresión (sin punto y coma) es el valor de retorno."
+["if"]
+doc = "Condicional. La condición debe ser un `bool` (los números no valen como verdadero/falso). `if` es una expresión: `let size = if n > 10 { \"grande\" } else { \"pequeño\" };`"
+["else"]
+doc = "La rama que se toma cuando la condición de un `if` es falsa. Se encadena con `else if`."
+["loop"]
+doc = "Se repite para siempre hasta un `break`. `break value` hace que todo el bucle se evalúe como `value`: `let n = loop { break 42; };`"
+["while"]
+doc = "Se repite mientras una condición sea cierta: `while n > 0 { n -= 1; }`."
+["for"]
+doc = "Recorre cualquier cosa iterable: `for i in 0..5 { }`, `for item in &list { }`, `for (i, x) in list.iter().enumerate() { }`."
+["in"]
+doc = "En un bucle `for`, separa la variable del bucle de lo que recorres: `for x in items`."
+["match"]
+doc = "Compara un valor con patrones, de arriba abajo. Tiene que ser exhaustivo (usa `_` para todo lo demás). Es una expresión, así que cada brazo produce un valor."
+["return"]
+doc = "Sale de la función antes de tiempo con un valor: `return x;`. Al final de una función, normalmente basta con escribir la expresión final sin `return`."
+["break"]
+doc = "Sale del bucle más interno. Dentro de `loop`, `break value` devuelve un valor desde el bucle."
+["continue"]
+doc = "Se salta el resto de esta vuelta del bucle y empieza la siguiente."
+["struct"]
+doc = "Define un tipo con campos con nombre: `struct Point { x: i32, y: i32 }`."
+["enum"]
+doc = "Define un tipo que es una de varias variantes: `enum Tide { High, Low }`. Las variantes pueden llevar datos."
+["impl"]
+doc = "Añade métodos a un tipo: `impl Point { fn len(&self) -> f64 { ... } }`."
+["use"]
+doc = "Trae una ruta al ámbito para que puedas usar un nombre más corto: `use std::collections::HashMap;`."
+["as"]
+doc = "Convierte entre tipos numéricos: `let f = n as f64;`. Rust nunca convierte números de forma implícita. Cuidado: `as` puede perder datos. Si `n: i32` vale 300, `n as u8` da la vuelta y queda en 44."
+["const"]
+doc = "Una constante de tiempo de compilación. El tipo es obligatorio y el nombre va en MAYÚSCULAS_CON_GUIONES: `const MAX_SHIPS: u32 = 12;`."
+["true"]
+doc = "El valor `bool` verdadero."
+["false"]
+doc = "El valor `bool` falso."
+["self"]
+doc = "Dentro de un método, el valor sobre el que se llamó. `&self` lo toma prestado, `&mut self` lo toma prestado de forma mutable y `self` toma su propiedad."
+
+# ---------------------------------------------------------------- tipos
+["i32"]
+doc = "Entero con signo de 32 bits, el tipo entero por defecto. Rango de unos -2100 millones a 2100 millones."
+["i64"]
+doc = "Entero con signo de 64 bits. Úsalo cuando `i32` pueda desbordarse."
+["u8"]
+doc = "Entero sin signo de 8 bits, de 0 a 255. Los bytes son `u8`."
+["u32"]
+doc = "Entero sin signo de 32 bits, de 0 a unos 4200 millones. No puede ser negativo."
+["u64"]
+doc = "Entero sin signo de 64 bits."
+["usize"]
+doc = "Entero sin signo del tamaño de un puntero. Se usa para longitudes e índices: `list.len()` devuelve `usize`, y `list[i]` necesita `i: usize`."
+["f64"]
+doc = "Número de coma flotante de 64 bits, el tipo decimal por defecto: `let x = 2.5;`."
+["f32"]
+doc = "Número de coma flotante de 32 bits."
+["bool"]
+doc = "`true` o `false`. Las condiciones de `if` y `while` tienen que ser `bool`."
+["char"]
+doc = "Un único carácter Unicode entre comillas simples: `'a'`, `'7'`, `'~'`. Ocupa 4 bytes."
+["str"]
+doc = "Un slice de cadena. Casi siempre lo verás prestado como `&str`: una vista de un texto cuyo propietario es otro (o que va incrustado en el programa, como `\"hola\"`)."
+["String"]
+doc = "Una cadena UTF-8 con propietario y que puede crecer. Se crea con `String::from(\"hola\")` o `\"hola\".to_string()`. Tómala prestada como `&str` con `&s` o `s.as_str()`."
+["Vec"]
+doc = "Una lista que puede crecer: `let mut v = Vec::new(); v.push(1);` o `vec![1, 2, 3]`. `Vec<T>` es propietario de sus elementos."
+["Option"]
+doc = "Un valor que puede faltar: `Some(value)` o `None`. Rust no tiene null; tienes que ocuparte del caso `None` (con `match`, `if let`, `unwrap_or`...)."
+["Some"]
+doc = "La variante de `Option` que contiene un valor: `Some(5)`."
+["None"]
+doc = "La variante de `Option` que significa \"sin valor\"."
+["Result"]
+doc = "El resultado de algo que puede fallar: `Ok(value)` o `Err(error)`. `\"42\".parse::<i32>()` devuelve un `Result`."
+["Ok"]
+doc = "La variante de `Result` para el éxito: `Ok(value)`."
+["Err"]
+doc = "La variante de `Result` para el fallo: `Err(error)`."
+
+# ---------------------------------------------------------------- funciones y métodos
+["String::from"]
+doc = "Crea un `String` con propietario a partir de un literal de cadena: `let s = String::from(\"linterna\");`."
+["String::new"]
+doc = "Crea un `String` vacío. Hazlo `mut` para añadirle texto: `let mut s = String::new(); s.push_str(\"hola\");`."
+["Vec::new"]
+doc = "Crea un vector vacío. El tipo de los elementos suele deducirse de lo que metes con push."
+["len"]
+doc = "Número de elementos (`Vec`, arrays, slices) o número de **bytes** (`String`, `&str`). Devuelve `usize`."
+["push"]
+doc = "`v.push(x)` añade un elemento al final de un `Vec` (necesita `mut`). `s.push(c)` añade un `char` a un `String`."
+["push_str"]
+doc = "`s.push_str(\"texto\")` añade un `&str` al final de un `String` (necesita `mut`)."
+["clone"]
+doc = "Hace una copia profunda e independiente: `let b = a.clone();`. Tanto `a` como `b` siguen siendo válidas. Cuesta una copia, así que mejor tomar prestado cuando puedas."
+["to_string"]
+doc = "Convierte un valor en un `String` con propietario: `\"hola\".to_string()`, `42.to_string()`."
+["to_uppercase"]
+doc = "Devuelve un `String` nuevo en mayúsculas: `\"ahoy\".to_uppercase()` es `\"AHOY\"`."
+["to_lowercase"]
+doc = "Devuelve un `String` nuevo en minúsculas."
+["parse"]
+doc = "Convierte texto en otro tipo y devuelve un `Result`: `let n: i32 = \"42\".parse().unwrap();` o `\"42\".parse::<i32>()`."
+["trim"]
+doc = "Devuelve un `&str` sin los espacios en blanco del principio y del final. No modifica el original."
+["split"]
+doc = "Divide una cadena por un separador y devuelve un iterador de trozos `&str`: `for part in line.split(',') { }`."
+["split_whitespace"]
+doc = "Divide una cadena por cualquier espacio en blanco, saltándose los trozos vacíos."
+["find"]
+doc = "En cadenas: `s.find(' ')` devuelve `Option<usize>`, el índice en bytes de la primera coincidencia, o `None`."
+["contains"]
+doc = "`s.contains(\"abc\")` en cadenas, `v.contains(&x)` en vectores/slices. Devuelve `bool`."
+["starts_with"]
+doc = "`s.starts_with(\"REPORT\")` devuelve `true` si el texto empieza por ese prefijo."
+["chars"]
+doc = "Recorre los `char` de una cadena: `for c in s.chars() { }`."
+["lines"]
+doc = "Recorre las líneas de una cadena como `&str`."
+["iter"]
+doc = "Recorre **referencias** a los elementos de una colección, sin consumirla: `for x in v.iter() { }` (lo mismo que `for x in &v`)."
+["enumerate"]
+doc = "Adapta un iterador para que produzca parejas `(índice, elemento)`: `for (i, x) in v.iter().enumerate() { }`."
+["rev"]
+doc = "Invierte un iterador: `for i in (1..=3).rev() { }` cuenta 3, 2, 1."
+["step_by"]
+doc = "Toma un elemento de cada n: `(0..10).step_by(2)` da 0, 2, 4, 6, 8."
+["sum"]
+doc = "Suma todos los elementos de un iterador. A menudo necesita un tipo: `let total: i32 = v.iter().sum();`."
+["collect"]
+doc = "Reúne un iterador en una colección. Di cuál: `let v: Vec<i32> = iter.collect();`."
+["unwrap"]
+doc = "Saca el valor de `Some`/`Ok`, o **entra en pánico** (se estrella) con `None`/`Err`. Vale para experimentos rápidos; en código de verdad, gestiona bien los errores."
+["unwrap_or"]
+doc = "Saca el valor de un `Option`/`Result`, o usa uno de reserva: `x.parse().unwrap_or(0)`."
+["expect"]
+doc = "Como `unwrap`, pero entra en pánico con tu mensaje: `.expect(\"el mareógrafo debe ser un número\")`."
+["is_empty"]
+doc = "`true` si la colección o la cadena no tiene elementos."
+["truncate"]
+doc = "`s.truncate(n)` acorta un `String` (o un `Vec`) a `n` bytes/elementos. Necesita `&mut`."
+["as_str"]
+doc = "Toma prestado un `String` como `&str`."
+["max"]
+doc = "`a.max(b)` devuelve el mayor de dos números. En iteradores, `.max()` devuelve un `Option` con el elemento más grande."
+["min"]
+doc = "`a.min(b)` devuelve el menor de dos números. En iteradores, `.min()` devuelve un `Option` con el elemento más pequeño."
+["abs"]
+doc = "Valor absoluto: `(-5i32).abs()` es `5`."
+
+# ---------------------------------------------------------------- macros
+["println!"]
+doc = "Imprime una línea en la salida estándar. Los huecos `{}` se rellenan en orden: `println!(\"{} tiene {} barcos\", name, n);` También valen nombres dentro: `println!(\"{name}\");`. Usa `{:?}` para la salida de depuración."
+["print!"]
+doc = "Como `println!`, pero sin el salto de línea final."
+["format!"]
+doc = "Como `println!`, pero devuelve el texto como `String` en vez de imprimirlo: `let msg = format!(\"viento={}\", w);`."
+["vec!"]
+doc = "Crea un `Vec` con elementos: `vec![1, 2, 3]`, o con n copias: `vec![0; 10]`."
+["assert!"]
+doc = "Entra en pánico si la condición es falsa. Se usa en los tests: `assert!(x > 0);`."
+["assert_eq!"]
+doc = "Entra en pánico si los dos valores no son iguales, y muestra ambos. El caballo de batalla de los tests: `assert_eq!(add(2, 2), 4);`."
+["todo!"]
+doc = "Un marcador que compila en cualquier sitio, pero entra en pánico al llegar a él con \"not yet implemented\". Sustitúyelo por código de verdad."
+["panic!"]
+doc = "Estrella el hilo actual con un mensaje. Para bugs y situaciones imposibles, no para errores normales."
+["dbg!"]
+doc = "Imprime una expresión y su valor (con archivo y línea) en stderr, y devuelve el valor: `let x = dbg!(a * 2);`."

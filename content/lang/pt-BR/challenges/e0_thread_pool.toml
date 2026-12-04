@@ -1,0 +1,327 @@
+title = "A Turma do Cais"
+
+intro = [
+  { say = "Vigia! Navios de todas as ilhas estão chegando para ver o porto novo, e cada um deles vem cheio de caixotes." },
+  { say = "Lá no Farol, o seu servidor contratava um ajudante novo para cada visitante. Ótimo num cerco. Uma ruína num porto. Ao meio-dia eu estaria pagando mil estivadores." },
+  { say = "Quero uma turma fixa. Contrate uma vez. Eles tiram caixotes de uma fila o dia todo. E quando o porto fechar, cada um termina o caixote que está segurando, e aí vão todos para casa. Juntos." },
+  { say = "Um pool de trabalhadores! E 'irem todos para casa quando o porto fechar' é trabalho para o trait `Drop`. O Rust pode rodar o seu código de limpeza por você." },
+]
+outro = [
+  { say = "Quatro ajudantes, uma fila e nenhum caixote no chão. Quando fechei o porto, eles terminaram e saíram em fila. Uma beleza." },
+  { say = "Baixei a passarela para a vila. O jovem Tam está lá em cima com uma geringonça que não para de dizer 'ERR'." },
+  { say = "Aliás, Vigia: o livro oficial do Rust constrói quase exatamente este pool no projeto final. Você já fez isso!" },
+]
+
+lesson = '''
+# Por que um pool?
+No Farol você disparava uma thread por conexão. É simples, mas uma enxurrada de clientes significa uma enxurrada de threads. Um **pool de threads** contrata um número fixo de trabalhadores logo de início. As tarefas entram num canal; cada trabalhador pega a próxima tarefa, roda e volta para buscar mais. (O `ExecutorService` do Java e o `ThreadPoolExecutor` do Python funcionam do mesmo jeito.)
+
+# Uma tarefa é uma closure numa caixa
+```rust
+type Job = Box<dyn FnOnce() + Send + 'static>;
+```
+
+Cada closure tem o seu próprio tipo anônimo, então um canal não consegue carregar "closures" diretamente. Um `Box<dyn ...>` coloca cada uma no heap atrás de um único tipo comum. As partes:
+
+- `FnOnce()`: a tarefa é chamada exatamente uma vez, então pode consumir o que capturou.
+- `Send`: ela tem permissão para viajar até outra thread.
+- `'static`: ela não pega emprestado nada que possa sumir enquanto espera na fila. Na prática: use closures `move`.
+
+Chame um `FnOnce` numa caixa como qualquer função: `job()`.
+
+# Compartilhando um único receptor
+Um `Receiver` tem um só dono, mas todo trabalhador precisa dele. Você conheceu a resposta na Colmeia: `Arc<Mutex<Receiver<Job>>>`. Cada trabalhador trava, pega uma tarefa e **solta antes de rodar a tarefa**.
+
+O guard da trava vive enquanto durar a *instrução* que o criou:
+
+```rust
+// Bom: o guard é descartado no `;`
+let message = receiver.lock().unwrap().recv();
+
+// Armadilha: num `while let`, o guard vive pelo corpo INTEIRO do laço.
+// O trabalhador segura a trava enquanto a tarefa roda, então só roda uma tarefa por vez.
+while let Ok(job) = receiver.lock().unwrap().recv() {
+    job();
+}
+```
+
+# O trait `Drop`: limpeza que sempre roda
+```rust
+impl Drop for ThreadPool {
+    fn drop(&mut self) {
+        // roda automaticamente quando o pool sai de escopo
+    }
+}
+```
+
+Este é o destrutor do Rust, como o RAII do C++, ou um bloco `with` do Python / `try-with-resources` do Java que você não tem como esquecer de escrever. É assim que o `MutexGuard` destrava e que os arquivos fecham. Você nunca chama `.drop()` por conta própria. Para encerrar um valor mais cedo, passe-o para a função `drop(value)`.
+
+# `Option::take`: movendo para fora de `&mut self`
+O `drop` só recebe `&mut self`, mas `JoinHandle::join(self)` precisa ser **dono** do handle. Você não pode mover um campo para fora de um empréstimo, porque isso deixaria um buraco. Em vez disso, guarde-o num `Option` e use `take()`, que coloca `None` no lugar e entrega o que estava lá:
+
+```rust
+if let Some(handle) = worker.handle.take() {
+    handle.join().unwrap();
+}
+```
+
+# A ordem do encerramento importa
+1. Descarte o `Sender`. Agora o `recv()` de cada trabalhador retorna `Err` quando a fila esvaziar, e esse é o sinal para irem para casa.
+2. Depois faça `join` em cada trabalhador.
+
+Ao contrário dá deadlock: você esperaria por trabalhadores que, por sua vez, estão esperando mais tarefas.
+'''
+
+task = '''
+Termine o `ThreadPool` do Capitão Brine. `new` e `size` já estão prontos.
+
+- `Worker::new(id, receiver)`: dispare uma thread que fica em laço para sempre. A cada volta, ela trava o receptor, chama `recv()`, **solta a trava** e então roda a tarefa. Quando `recv()` retornar `Err`, saia do laço. Retorne o `Worker` com `handle: Some(...)`.
+- `execute(f)`: coloque a closure numa caixa e envie-a pelo canal.
+- `impl Drop for ThreadPool`: primeiro descarte o sender, depois faça `join` na thread de cada trabalhador.
+
+As verificações ocultas descartam o pool e esperam que todas as tarefas da fila tenham terminado. Também verificam se várias tarefas realmente rodam **ao mesmo tempo**.
+'''
+
+examples = '''
+```
+let pool = ThreadPool::new(3);
+pool.size()          // 3
+ThreadPool::new(0)   // pânico (já pronto)
+
+pool.execute(move || { /* uma tarefa */ });
+                     // retorna na hora;
+                     // um trabalhador livre a roda
+drop(pool)           // espera até toda
+                     // tarefa da fila acabar,
+                     // depois todos saem
+```
+
+```
+// 10 tarefas em 3 trabalhadores, cada uma
+// empurrando o número do seu caixote, e
+// depois drop(pool): cada número 0..10
+// empurrado exatamente uma vez
+// (em qualquer ordem)
+
+// 4 tarefas de 150 ms em 4 trabalhadores:
+// elas se sobrepõem, ~150 ms no total, não 600
+
+// 3 tarefas enviando 1, 4, 9 por um canal:
+// os resultados chegam com o pool ainda
+// aberto, em qualquer ordem
+```
+'''
+
+starter = '''
+use std::sync::{mpsc, Arc, Mutex};
+use std::thread;
+
+// Qualquer closure que roda uma vez, pode ir para outra thread e não pega emprestado nada de vida curta.
+type Job = Box<dyn FnOnce() + Send + 'static>;
+
+struct Worker {
+    id: usize,
+    handle: Option<thread::JoinHandle<()>>,
+}
+
+impl Worker {
+    fn new(id: usize, receiver: Arc<Mutex<mpsc::Receiver<Job>>>) -> Worker {
+        // TODO: dispare uma thread que fica pegando tarefas e rodando-as.
+        // Quando recv() retornar Err, o canal fechou: hora de ir para casa.
+        todo!()
+    }
+}
+
+struct ThreadPool {
+    workers: Vec<Worker>,
+    sender: Option<mpsc::Sender<Job>>,
+}
+
+impl ThreadPool {
+    fn new(size: usize) -> ThreadPool {
+        assert!(size > 0, "uma turma precisa de pelo menos um estivador");
+        let (sender, receiver) = mpsc::channel();
+        let receiver = Arc::new(Mutex::new(receiver));
+        let mut workers = Vec::with_capacity(size);
+        for id in 0..size {
+            workers.push(Worker::new(id, Arc::clone(&receiver)));
+        }
+        ThreadPool { workers, sender: Some(sender) }
+    }
+
+    fn size(&self) -> usize {
+        self.workers.len()
+    }
+
+    fn execute<F>(&self, f: F)
+    where
+        F: FnOnce() + Send + 'static,
+    {
+        // TODO: coloque a tarefa numa caixa e envie-a aos trabalhadores.
+        todo!()
+    }
+}
+
+// TODO: impl Drop for ThreadPool.
+// 1. feche o canal (descarte o sender)
+// 2. faça join em cada trabalhador
+'''
+
+tests = '''
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::time::Duration;
+
+    #[test]
+    fn crew_has_the_right_size() {
+        let pool = ThreadPool::new(3);
+        assert_eq!(pool.size(), 3, "ThreadPool::new(3) deve contratar 3 trabalhadores");
+    }
+
+    #[test]
+    #[should_panic]
+    fn empty_crew_is_refused() {
+        let _pool = ThreadPool::new(0);
+    }
+
+    #[test]
+    fn runs_every_job() {
+        let done = Arc::new(Mutex::new(Vec::new()));
+        let pool = ThreadPool::new(3);
+        for crate_no in 0..10 {
+            let done = Arc::clone(&done);
+            pool.execute(move || done.lock().unwrap().push(crate_no));
+        }
+        drop(pool);
+        let mut done = done.lock().unwrap().clone();
+        done.sort();
+        assert_eq!(done, (0..10).collect::<Vec<_>>(), "depois de descartar o pool, cada caixote deve ter sido descarregado exatamente uma vez");
+    }
+
+    #[test]
+    fn drop_waits_for_slow_jobs() {
+        let count = Arc::new(AtomicUsize::new(0));
+        let pool = ThreadPool::new(2);
+        for _ in 0..4 {
+            let count = Arc::clone(&count);
+            pool.execute(move || {
+                thread::sleep(Duration::from_millis(60));
+                count.fetch_add(1, Ordering::SeqCst);
+            });
+        }
+        drop(pool);
+        assert_eq!(count.load(Ordering::SeqCst), 4, "descartar o pool deve esperar até toda tarefa da fila terminar");
+    }
+
+    #[test]
+    fn workers_really_work_in_parallel() {
+        let active = Arc::new(AtomicUsize::new(0));
+        let most = Arc::new(AtomicUsize::new(0));
+        let pool = ThreadPool::new(4);
+        for _ in 0..4 {
+            let active = Arc::clone(&active);
+            let most = Arc::clone(&most);
+            pool.execute(move || {
+                let now = active.fetch_add(1, Ordering::SeqCst) + 1;
+                most.fetch_max(now, Ordering::SeqCst);
+                thread::sleep(Duration::from_millis(150));
+                active.fetch_sub(1, Ordering::SeqCst);
+            });
+        }
+        drop(pool);
+        assert!(
+            most.load(Ordering::SeqCst) >= 2,
+            "só uma tarefa rodou de cada vez. Algum trabalhador continua segurando a trava enquanto roda a tarefa?"
+        );
+    }
+
+    #[test]
+    fn results_come_back_while_the_pool_is_open() {
+        let pool = ThreadPool::new(2);
+        let (tx, rx) = mpsc::channel();
+        for n in 1..=3u32 {
+            let tx = tx.clone();
+            pool.execute(move || tx.send(n * n).unwrap());
+        }
+        let mut got: Vec<u32> = (0..3)
+            .map(|_| rx.recv_timeout(Duration::from_secs(2)).expect("uma tarefa nunca deu retorno"))
+            .collect();
+        got.sort();
+        assert_eq!(got, vec![1, 4, 9]);
+    }
+'''
+
+hints = [
+  '''`execute` é uma linha só: `self.sender.as_ref().unwrap().send(Box::new(f)).unwrap();` (`as_ref` transforma `&Option<Sender>` em `Option<&Sender>`, para você pegar emprestado sem tirá-lo de lá.)''',
+  '''O trabalhador: `let handle = thread::spawn(move || loop { let message = receiver.lock().unwrap().recv(); match message { Ok(job) => job(), Err(_) => break } });` e depois `Worker { id, handle: Some(handle) }`. Mantenha `lock()` e `recv()` na sua própria instrução `let`, para que a trava seja solta antes de `job()` rodar.''',
+  '''`impl Drop for ThreadPool { fn drop(&mut self) { drop(self.sender.take()); for worker in &mut self.workers { if let Some(handle) = worker.handle.take() { handle.join().unwrap(); } } } }`. Descarte o sender **antes** do join, senão os trabalhadores vão esperar para sempre.''',
+]
+
+solution = '''
+use std::sync::{mpsc, Arc, Mutex};
+use std::thread;
+
+type Job = Box<dyn FnOnce() + Send + 'static>;
+
+struct Worker {
+    id: usize,
+    handle: Option<thread::JoinHandle<()>>,
+}
+
+impl Worker {
+    fn new(id: usize, receiver: Arc<Mutex<mpsc::Receiver<Job>>>) -> Worker {
+        let handle = thread::spawn(move || {
+            loop {
+                // O guard da trava é descartado no fim desta instrução.
+                let message = receiver.lock().unwrap().recv();
+                match message {
+                    Ok(job) => job(),
+                    Err(_) => break,
+                }
+            }
+        });
+        Worker { id, handle: Some(handle) }
+    }
+}
+
+struct ThreadPool {
+    workers: Vec<Worker>,
+    sender: Option<mpsc::Sender<Job>>,
+}
+
+impl ThreadPool {
+    fn new(size: usize) -> ThreadPool {
+        assert!(size > 0, "uma turma precisa de pelo menos um estivador");
+        let (sender, receiver) = mpsc::channel();
+        let receiver = Arc::new(Mutex::new(receiver));
+        let mut workers = Vec::with_capacity(size);
+        for id in 0..size {
+            workers.push(Worker::new(id, Arc::clone(&receiver)));
+        }
+        ThreadPool { workers, sender: Some(sender) }
+    }
+
+    fn size(&self) -> usize {
+        self.workers.len()
+    }
+
+    fn execute<F>(&self, f: F)
+    where
+        F: FnOnce() + Send + 'static,
+    {
+        let job: Job = Box::new(f);
+        self.sender.as_ref().unwrap().send(job).unwrap();
+    }
+}
+
+impl Drop for ThreadPool {
+    fn drop(&mut self) {
+        // Fechar o canal avisa cada trabalhador para ir para casa quando a fila esvaziar.
+        drop(self.sender.take());
+        for worker in &mut self.workers {
+            if let Some(handle) = worker.handle.take() {
+                handle.join().unwrap();
+            }
+        }
+    }
+}
+'''

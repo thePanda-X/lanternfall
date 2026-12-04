@@ -1,0 +1,71 @@
+# Documentación flotante del capítulo 8: La Colmena (concurrencia).
+
+# ---------------------------------------------------------------- hilos
+["thread"]
+doc = "`std::thread`: hilos del sistema operativo. `thread::spawn` arranca uno que puede vivir más que quien lo llama; `thread::scope` arranca hilos que pueden tomar prestados datos locales porque se hace join de todos antes de que termine el ámbito."
+["thread::spawn"]
+doc = "Arranca un nuevo hilo del sistema que ejecuta una closure y devuelve un `JoinHandle<T>`. La closure tiene que ser dueña de sus datos (`'static`), así que normalmente se escribe `thread::spawn(move || ...)`."
+["thread::scope"]
+doc = "`thread::scope(|s| { s.spawn(|| ...); })`. Se hace join de cada hilo lanzado con `s.spawn` antes de que `scope` devuelva, así que esos hilos pueden **tomar prestadas** variables locales. La closure del ámbito puede devolver un valor."
+["thread::current"]
+doc = "Un handle al hilo que se está ejecutando ahora mismo. `thread::current().id()` da su `ThreadId`."
+["spawn"]
+doc = "Arranca un hilo. `thread::spawn(f)` necesita datos con propietario (`'static`); `s.spawn(f)` dentro de `thread::scope` puede tomar prestado. Los dos devuelven un handle al que puedes hacer `join`."
+["join"]
+doc = "Sobre el handle de un hilo: espera a que el hilo termine y devuelve `Result<T, _>`: `Ok(value)` con lo que devolvió la closure, o `Err` si el hilo entró en pánico."
+["JoinHandle"]
+doc = "`JoinHandle<T>`: un handle con propietario a un hilo lanzado cuya closure devuelve `T`. Llama a `.join()` para esperarlo. Si sueltas el handle, el hilo queda desacoplado (sigue ejecutándose)."
+["Send"]
+doc = "Trait marcador: los valores de este tipo se pueden **mover** a otro hilo. El compilador lo implementa automáticamente. `Rc` no es `Send`; `Arc` sí (si su contenido lo es)."
+["Sync"]
+doc = "Trait marcador: `&T` se puede **compartir** entre hilos. `Mutex<T>` es `Sync`, y por eso funciona `Arc<Mutex<T>>`. `RefCell` y `Receiver` no lo son."
+
+# ---------------------------------------------------------------- canales
+["mpsc"]
+doc = "`std::sync::mpsc`: canales. **M**ultiple **p**roducer, **s**ingle **c**onsumer (varios productores, un solo consumidor). `let (tx, rx) = mpsc::channel();`"
+["mpsc::channel"]
+doc = "Crea un canal sin límite: `let (tx, rx) = mpsc::channel::<T>();` Devuelve un `Sender<T>` y un `Receiver<T>`."
+["channel"]
+doc = "Crea un canal: `let (tx, rx) = mpsc::channel();` Los valores enviados por `tx` llegan a `rx` en el orden en que se enviaron."
+["Sender"]
+doc = "`Sender<T>`: el extremo emisor de un canal. Clónalo para tener más productores. El canal se cierra cuando se han soltado **todos** los `Sender`."
+["Receiver"]
+doc = "`Receiver<T>`: el extremo receptor de un canal. `recv()` espera un valor; `for v in rx` da vueltas hasta que se cierra el canal. Es `Send` pero no `Sync`: para compartirlo entre obreras, envuélvelo en `Arc<Mutex<...>>`."
+["send"]
+doc = "`tx.send(value)` mueve `value` al canal. Devuelve `Err` si el receptor ya no existe. Una vez enviado, el valor pertenece al receptor."
+["recv"]
+doc = "`rx.recv()` se bloquea hasta que llega un valor: `Ok(value)`. Devuelve `Err` cuando el canal está vacío y se han soltado todos los `Sender`."
+["try_recv"]
+doc = "Como `recv`, pero nunca espera: devuelve `Err` en el acto si todavía no hay ningún valor listo."
+
+# ---------------------------------------------------------------- estado compartido
+["Arc"]
+doc = "`Arc<T>`: propiedad compartida con contador de referencias **atómico**. Como `Rc`, pero se puede enviar entre hilos sin peligro. Clonar un `Arc` copia el puntero, no los datos."
+["Arc::new"]
+doc = "Mete un valor en un `Arc` nuevo: `let jar = Arc::new(Mutex::new(0));`"
+["Arc::clone"]
+doc = "`Arc::clone(&a)` crea otro propietario de los mismos datos y aumenta el contador. Es barato: no se copia nada de dentro."
+["Rc"]
+doc = "`Rc<T>`: propiedad compartida con contador de referencias para **un solo** hilo. Su contador no es atómico, así que no es `Send`. Entre hilos, usa `Arc`."
+["Rc::new"]
+doc = "Mete un valor en un `Rc` nuevo. Para datos compartidos entre hilos, usa `Arc::new`."
+["Rc::clone"]
+doc = "`Rc::clone(&r)` crea otro propietario de los mismos datos. Solo para un hilo; la versión segura entre hilos es `Arc::clone`."
+["Mutex"]
+doc = "`Mutex<T>`: un cerrojo que **es dueño** de los datos que protege. La única forma de entrar es `lock()`, que devuelve un guard; el cerrojo se abre de nuevo cuando se suelta el guard."
+["Mutex::new"]
+doc = "Envuelve un valor en un mutex: `Mutex::new(0)`. Compártelo entre hilos con `Arc<Mutex<T>>` o por referencia dentro de `thread::scope`."
+["lock"]
+doc = "`m.lock()` espera al mutex y devuelve `Result<MutexGuard<T>, _>` (`Err` si un hilo entró en pánico mientras lo tenía, así que normalmente `.unwrap()`). El guard se desreferencia a los datos y desbloquea al soltarse."
+["MutexGuard"]
+doc = "La prueba de que tienes un mutex. Úsalo como un `&mut T`. Desbloquea cuando sale de su ámbito o cuando llamas a `drop(guard)`. Retenerlo demasiado es el interbloqueo clásico."
+["into_inner"]
+doc = "`mutex.into_inner()` consume un `Mutex` y te devuelve los datos de dentro (como un `Result`). No hace falta bloquear, porque ya nadie más puede tenerlo."
+
+# ---------------------------------------------------------------- repartir el trabajo
+["chunks"]
+doc = "`slice.chunks(n)` produce trozos de hasta `n` elementos (el último puede ser más corto). `n` no puede ser 0."
+["chunks_mut"]
+doc = "`slice.chunks_mut(n)` produce trozos `&mut` que no se solapan. Dale uno a cada hilo con ámbito: todos pueden escribir en paralelo, sin cerrojo."
+["div_ceil"]
+doc = "División que redondea hacia arriba: `10usize.div_ceil(3)` es `4`. Muy práctica para el tamaño de los trozos."

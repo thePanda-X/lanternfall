@@ -1,0 +1,40 @@
+# Consejos de Ferrous para los errores típicos de structs y enums (Capítulo 3).
+
+[E0004]
+say = "Tu `match` no cubre todos los valores posibles. El error enumera los patrones que te faltan: añade un brazo para cada uno. Los brazos con una guarda `if` no cuentan, así que después de brazos con guarda normalmente necesitas un brazo comodín `_ =>`."
+
+[E0063]
+say = "A este literal de struct le faltan campos. Rust no tiene valores por defecto: cada campo necesita un valor, como en `Coord { x: 1, y: 2 }`. Para copiar el resto de otro valor, termina con `..other`."
+
+[E0560]
+say = "Ese struct no tiene ningún campo con este nombre. Compara cómo lo has escrito con la definición del struct."
+
+[E0609]
+say = "Este tipo no tiene ningún campo con ese nombre. Revisa cómo lo has escrito, y revisa qué tipo tienes de verdad: quizá es una tupla (`.0`, `.1`) o un método que querías llamar con `()`."
+
+[E0615]
+say = "Eso es un método, no un campo. Llámalo con paréntesis: `c.distance_to(&other)`, no `c.distance_to`."
+
+[E0412]
+say = "El compilador no encuentra ningún tipo con ese nombre. Revisa cómo lo has escrito (los tipos van en CamelCase) y asegúrate de que el `struct` o el `enum` está realmente definido."
+
+[E0422]
+say = "El compilador no encuentra ningún struct ni variante de enum con ese nombre. Revisa cómo lo has escrito, y recuerda que las variantes llevan delante su enum: `Weather::Fog { visibility: 300 }`."
+
+[E0026]
+say = "Este patrón nombra un campo que la variante o el struct no tiene. Compáralo con la definición: los nombres de campo deben coincidir exactamente."
+
+[E0027]
+say = "Un patrón para una variante con forma de struct debe mencionar todos los campos. Nombra los que necesites y escribe `..` para saltarte el resto: `Weather::Storm { wind, .. }`."
+
+[E0023]
+say = "Este patrón tiene un número de campos incorrecto para esa variante de tupla. `Weather::Rain(mm)` contiene un solo valor, así que su patrón necesita exactamente un nombre (o `_`)."
+
+[E0532]
+say = "La forma del patrón no encaja con la variante. Las variantes unitarias no llevan paréntesis (`Message::Ping`), las de tupla usan `( )` (`Message::Ack(n)`) y las de struct usan `{ }` (`Message::Report { .. }`)."
+
+[E0618]
+say = "Estás llamando a algo que no es una función. Una variante unitaria como `Message::Ping` ya es un valor: quita los `()`."
+
+[E0424]
+say = "`self` solo existe en un método que lo recibe como primer parámetro. Añade `&self` (para leer) o `&mut self` (para modificar) a los parámetros de la función."

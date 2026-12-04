@@ -1,0 +1,61 @@
+name = "Guilda dos Cartógrafos"
+chapter = "Capítulo 3: Structs e Enums"
+
+intro = [
+  { say = "A Guilda dos Cartógrafos! Todas as cartas do arquipélago foram desenhadas aqui. Litorais, correntes, as rotas entre as balizas..." },
+  { say = "Hmm. Aquela placa diz que o cais fica no mar. E aquela outra aponta para o céu. A Estática passou por aqui." },
+  { say = "Até agora nossos programas faziam malabarismo com números e strings soltos. Esta ilha é sobre dar *forma* aos dados: structs e enums." },
+  { say = "Um barco?! Espera, espera, não sai daí! Aqui em cima, perto do chalé!" },
+]
+
+complete = [
+  { say = "A baliza da Guilda está acesa. Escute: ela está mandando o primeiro relatório em um ano." },
+  { say = "Baixei a ponte velha para o mirante oeste. Em dia claro, dá para ver o Ferro-Velho de lá. Dias claros andam raros." },
+  { say = "Quatro balizas! E levamos a carta da Guilda com a gente. Próxima parada: o Ferro-Velho, onde nada tem garantia de estar onde deveria." },
+]
+
+[[npc]]
+name = "Placa"
+idle = [
+  { say = "GUILDA DOS CARTÓGRAFOS. Você está aqui: (12, 20). ...Alguém riscou e escreveu por cima: (20, 12)?" },
+  { say = "Dois números e nenhum nome. Dá para entender por que eles precisam da nossa ajuda." },
+]
+
+[[npc]]
+name = "Aprendiz Tam"
+idle = [
+  { say = "É (x, y) ou (y, x)? Escrevi na mão para não esquecer, e aí lavei a mão." },
+]
+done = [
+  { say = "Reetiquetei todos os alfinetes do chalé. Nomes de campo! Em tudo! Até na minha lancheira." },
+  { say = "A Juno está lá no morro da rosa dos ventos, depois da ponte leste. Ela conhece todas as direções que existem. Todas as quatro." },
+]
+
+[[npc]]
+name = "Agrimensora Juno"
+idle = [
+  { say = "Norte, leste, sul, oeste. Quatro direções. Eu conferi. Muitas vezes. Não existem outras, diga a Estática o que quiser." },
+]
+done = [
+  { say = "O barômetro diz: céu limpo, depois neblina, 600 m de visibilidade. Levantamento: sim. Meu tipo de dia." },
+  { say = "A Sede da Guilda fica depois da ponte norte. A Orla não morde. No máximo, suspira para os mapas." },
+]
+
+[[npc]]
+name = "Mestra Orla"
+idle = [
+  { say = "Uma carta é uma promessa sobre o mundo: esta é a forma das coisas. Faça essa promessa com cuidado." },
+]
+done = [
+  { say = "Toda baliza já falou a língua da Guilda. Graças a você, a nossa fala de novo." },
+  { say = "Cuide bem das anotações do Tam pelo caminho. Esse menino vai comandar a guilda um dia. Que os céus nos ajudem." },
+]
+
+[[npc]]
+name = "Placa"
+idle = [
+  { say = "MIRANTE OESTE. Exatamente a nordeste: o Ferro-Velho. Exatamente ao sul: o mar. Exatamente a oeste: mais mar. Cartógrafos são muito minuciosos." },
+]
+
+[[npc]]
+name = "Barco do Marrow"

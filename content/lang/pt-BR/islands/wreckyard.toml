@@ -1,0 +1,64 @@
+name = "O Ferro-Velho"
+chapter = "Capítulo 4: Option, Result e Erros"
+
+intro = [
+  { say = "O Ferro-Velho. Todo navio que a Estática jogou nas pedras acaba aqui, mais cedo ou mais tarde." },
+  { say = "Cuidado onde pisa. Nada neste lugar tem garantia de estar ali, e nada tem garantia de funcionar." },
+  { say = "O que faz dele o lugar perfeito para aprender como o Rust lida com coisas que faltam... e coisas que falham." },
+  { say = "Ei! Vocês dois! Não encostem nesse casco, ele está segurando o resto. Venham pra cá, onde eu possa ver vocês." },
+]
+
+complete = [
+  { say = "A baliza do Rochedo da Baliza está queimando! Olhe só, brilhando em cada peça de latão do pátio." },
+  { say = "Primeira vez em anos que um navio consegue ver este lugar *antes* de bater nele. Menos naufrágios para mim. Nem ligo." },
+  { say = "Cinco balizas acesas. Contei duas vezes. Nenhum erro." },
+  { say = "Ao norte fica o Arquivo, onde os Vigias guardavam seus diários. Leve o `ParseError` na bagagem, Vigia. Vamos precisar dele." },
+]
+
+[[npc]]
+name = "Placa"
+idle = [
+  { say = "O FERRO-VELHO. Sucata vendida no estado. Conteúdo: Some(tesouro) ou None. Não fazemos devolução." },
+]
+
+[[npc]]
+name = "Sucateiro Rusk"
+idle = [
+  { say = "Primeira regra da sucata: nunca presuma que o caixote está cheio. Segunda regra: nunca presuma que o caixote é um caixote." },
+]
+done = [
+  { say = "O pátio inteiro num só manifesto, e cada linha embaralhada com nome. Eu podia me acostumar com isso." },
+  { say = "Se um manifesto está errado, quero ser *avisado*, não surpreendido. Pelo visto, o truque todo é esse." },
+]
+
+[[npc]]
+name = "Contador Pell"
+idle = [
+  { say = "Um espaço em branco não é um zero. Um espaço em branco não é um zero. Repito toda manhã para nunca esquecer." },
+]
+done = [
+  { say = "Cada erro na sua própria coluna. Empty, NoWeight, BadWeight. Nunca fiquei tão feliz de ver as coisas darem errado." },
+]
+
+[[npc]]
+name = "O Guindaste"
+idle = [
+  { say = "AGUARDANDO ORDENS. FAVOR FORMULAR ORDENS COMO: LIFT, ESPAÇO, NÚMERO. OBRIGADO." },
+]
+done = [
+  { say = "TODAS AS ORDENS VALIDADAS ANTES DE IÇAR. ZERO COISAS DERRUBADAS EM ZERO PESSOAS. NOVO RECORDE." },
+  { say = "Gosto deste guindaste. Ele diz o que deu errado e depois *para*. Bem Rust da parte dele." },
+]
+
+[[npc]]
+name = "Nib"
+idle = [
+  { say = "Achei um caixote ontem! Tinha outro caixote dentro. E ESSE estava vazio." },
+  { say = "Ah. Um `Option<Option<Crate>>`. Um clássico." },
+]
+done = [
+  { say = "O Rusk disse que posso trabalhar com sucata quando crescer. Estou treinando: Some(parafuso), None, None, Some(colher)..." },
+]
+
+[[npc]]
+name = "Barco do Marrow"

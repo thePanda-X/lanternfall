@@ -1,0 +1,244 @@
+title = "A rosa dos ventos"
+
+intro = [
+  { say = "Vigia! Cuidado com a rosa, a grama foi cortada agora. Toda rota das nossas cartas é escrita em letras de bússola: N, N, E, S..." },
+  { say = "A máquina andarilha lê as letras e diz onde vamos parar. A Estática rabiscou pontos de interrogação nas rotas todas, e agora a máquina só... fica emburrada." },
+  { say = "Existem exatamente quatro direções, nem mais, nem menos. Isso é um enum! E o compilador garante que a gente nunca esqueça nenhuma delas." },
+]
+outro = [
+  { say = "Norte, norte, leste, borrão, sul... e para exatamente na pedra de levantamento. Que beleza." },
+  { say = "Percebeu? O compilador se recusou a compilar até cada direção ser tratada. Na maioria das linguagens, um caso esquecido é um bug que você descobre em tempo de execução." },
+]
+
+lesson = '''
+# Enums: um de um conjunto fixo
+```rust
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Direction {
+    North,
+    East,
+    South,
+    West,
+}
+
+let d = Direction::North;
+```
+
+Até aqui, é como um enum em C, Java ou TypeScript. (A linha `#[derive(...)]` permite comparar direções com `==`, copiá-las à vontade e imprimi-las com `{:?}`. A Mestra da Guilda vai explicar isso direito.) Os enums do Rust vão muito além, como você vai ver no barômetro.
+
+# `match`
+`match` compara um valor com padrões, de cima para baixo, e executa o primeiro braço que encaixa:
+
+```rust
+fn opposite(d: Direction) -> Direction {
+    match d {
+        Direction::North => Direction::South,
+        Direction::South => Direction::North,
+        Direction::East => Direction::West,
+        Direction::West => Direction::East,
+    }
+}
+```
+
+Diferente do `switch`, não há fall-through nem `break`, e `match` é uma **expressão**: o conjunto todo tem um valor, então pode ser a última linha de uma função. Junte padrões com `|`: `Direction::East | Direction::West => true`.
+
+# Exaustividade
+Um `match` precisa cobrir **todos** os valores possíveis, senão não compila (erro E0004). `_` casa com qualquer coisa, mas pense duas vezes antes de usá-lo nos seus próprios enums: se um dia você acrescentar uma quinta direção, todo `match` sem `_` vai apontar o código que precisa ser atualizado.
+
+# Métodos em enums
+Enums também ganham blocos `impl`. Dentro deles, `Self` quer dizer "este tipo", então dá para escrever `Self::North`. Um método que recebe `self` (sem `&`) recebe o próprio valor, o que é barato para tipos `Copy` pequenos como este.
+
+# `match` em outros valores
+Dá para casar números e chars também. Como eles têm infinitos valores possíveis, você vai precisar de um braço `_`. Um braço pode até mexer no laço em vez de produzir um valor:
+
+```rust
+for c in "a?b".chars() {
+    let n = match c {
+        'a' => 1,
+        'b' => 2,
+        _ => continue,   // pula todo o resto
+    };
+}
+```
+'''
+
+task = '''
+As letras da bússola seguem o inglês: `N` (norte), `E` (leste, *East*), `S` (sul) e `W` (oeste, *West*).
+
+- `letter(self)`: a letra de bússola de uma direção. Ainda não compila: leia o erro e conserte.
+- `turn_right(self)`: um quarto de volta no sentido horário (North -> East -> South -> West -> North).
+- `step(self)`: o `(dx, dy)` de um passo naquela direção. East é `(1, 0)`, North é `(0, 1)`.
+- `walk(route)`: comece em `(0, 0)` e siga uma rota como `"NNES"`, um passo por letra. A Estática deixou outras marcas nas rotas (`?`, espaços...): pule tudo o que não for `N`, `E`, `S` ou `W`. Retorne onde você termina.
+'''
+
+examples = '''
+```
+Direction::North.letter()      // 'N'
+Direction::West.letter()       // 'W'
+
+Direction::North.turn_right()  // East
+Direction::East.turn_right()   // South
+Direction::South.turn_right()  // West
+Direction::West.turn_right()   // North
+
+Direction::North.step()        // (0, 1)
+Direction::East.step()         // (1, 0)
+Direction::South.step()        // (0, -1)
+Direction::West.step()         // (-1, 0)
+
+walk("NNES")        // (1, 1)
+walk("WWWS")        // (-3, -1)
+walk("")            // (0, 0) (fica em casa)
+walk("N?N E??S x")  // (1, 1) (?, espaços
+                    //  e x são pulados)
+walk("n e")         // (0, 0) (minúscula
+                    //  também é borrão)
+```
+'''
+
+starter = '''
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Direction {
+    North,
+    East,
+    South,
+    West,
+}
+
+impl Direction {
+    fn letter(self) -> char {
+        match self {
+            Direction::North => 'N',
+            Direction::East => 'E',
+            Direction::South => 'S',
+        }
+    }
+
+    // Um quarto de volta no sentido horário.
+    fn turn_right(self) -> Direction {
+        todo!()
+    }
+
+    // (dx, dy) de um passo. x cresce para leste, y para norte.
+    fn step(self) -> (i32, i32) {
+        todo!()
+    }
+}
+
+// Siga as letras a partir de (0, 0). Pule tudo o que não for N, E, S ou W.
+fn walk(route: &str) -> (i32, i32) {
+    todo!()
+}
+'''
+
+tests = '''
+    #[test]
+    fn letters() {
+        assert_eq!(Direction::North.letter(), 'N');
+        assert_eq!(Direction::East.letter(), 'E');
+        assert_eq!(Direction::South.letter(), 'S');
+        assert_eq!(Direction::West.letter(), 'W');
+    }
+
+    #[test]
+    fn turning_right() {
+        assert_eq!(Direction::North.turn_right(), Direction::East);
+        assert_eq!(Direction::East.turn_right(), Direction::South);
+        assert_eq!(Direction::South.turn_right(), Direction::West);
+        assert_eq!(Direction::West.turn_right(), Direction::North, "West volta para North");
+    }
+
+    #[test]
+    fn four_turns_go_full_circle() {
+        let d = Direction::East;
+        assert_eq!(d.turn_right().turn_right().turn_right().turn_right(), d);
+    }
+
+    #[test]
+    fn steps() {
+        assert_eq!(Direction::North.step(), (0, 1));
+        assert_eq!(Direction::East.step(), (1, 0));
+        assert_eq!(Direction::South.step(), (0, -1));
+        assert_eq!(Direction::West.step(), (-1, 0));
+    }
+
+    #[test]
+    fn walks_a_route() {
+        assert_eq!(walk("NNES"), (1, 1), "N, N, E, S");
+        assert_eq!(walk("WWWS"), (-3, -1));
+    }
+
+    #[test]
+    fn empty_route_stays_home() {
+        assert_eq!(walk(""), (0, 0));
+    }
+
+    #[test]
+    fn skips_the_static() {
+        assert_eq!(walk("N?N E??S x"), (1, 1), "só N, E, S e W contam");
+        assert_eq!(walk("n e"), (0, 0), "letras minúsculas também são borrões");
+    }
+'''
+
+hints = [
+  '''O erro diz que o padrão `Direction::West` não está coberto. Acrescente o braço que falta: `Direction::West => 'W',`. Depois escreva `turn_right` e `step` do mesmo jeito: um `match self` com quatro braços.''',
+  '''Em `walk`, mantenha `let mut x = 0;` e `let mut y = 0;`, e percorra `route.chars()`. Transforme cada char numa direção com um `match`: `'N' => Direction::North,` ... e `_ => continue,` para todo o resto.''',
+  '''Depois dê o passo: `let (dx, dy) = dir.step(); x += dx; y += dy;`. Depois do laço, retorne `(x, y)`.''',
+]
+
+solution = '''
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Direction {
+    North,
+    East,
+    South,
+    West,
+}
+
+impl Direction {
+    fn letter(self) -> char {
+        match self {
+            Direction::North => 'N',
+            Direction::East => 'E',
+            Direction::South => 'S',
+            Direction::West => 'W',
+        }
+    }
+
+    fn turn_right(self) -> Direction {
+        match self {
+            Direction::North => Direction::East,
+            Direction::East => Direction::South,
+            Direction::South => Direction::West,
+            Direction::West => Direction::North,
+        }
+    }
+
+    fn step(self) -> (i32, i32) {
+        match self {
+            Direction::North => (0, 1),
+            Direction::East => (1, 0),
+            Direction::South => (0, -1),
+            Direction::West => (-1, 0),
+        }
+    }
+}
+
+fn walk(route: &str) -> (i32, i32) {
+    let mut x = 0;
+    let mut y = 0;
+    for c in route.chars() {
+        let dir = match c {
+            'N' => Direction::North,
+            'E' => Direction::East,
+            'S' => Direction::South,
+            'W' => Direction::West,
+            _ => continue,
+        };
+        let (dx, dy) = dir.step();
+        x += dx;
+        y += dy;
+    }
+    (x, y)
+}
+'''

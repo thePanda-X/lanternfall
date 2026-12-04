@@ -1,0 +1,170 @@
+title = "Acorde as Operárias"
+
+intro = [
+  { say = "BZZT. Operária Nove conta néctar. Uma fileira de células por vez. Uma. Fileira. Por. Vez." },
+  { say = "Antes da Estática, cada operária pegava uma fileira, e todas eram contadas ao mesmo tempo. Agora as outras operárias só... ficam paradas." },
+  { say = "Fazer trabalho ao mesmo tempo: threads! Você provavelmente já as viu em outra linguagem. A diferença do Rust é que o compilador confere as suas threads por você." },
+]
+outro = [
+  { say = "Fileiras contadas: todas. Operárias: acordadas. Operárias que travaram: educadamente ignoradas. BZZT!" },
+  { say = "Operária Nove baixa a ponte para a corte da Rainha. A Rainha Cogsworth vai querer conhecer quem nos acordou." },
+  { say = "Reparou no que o compilador fez? Ele se recusou a deixar uma thread pegar emprestado algo que poderia sumir debaixo dela. Uma classe inteira de bugs, eliminada antes de o programa rodar." },
+]
+
+lesson = '''
+# Threads
+```rust
+use std::thread;
+
+let handle = thread::spawn(|| {
+    40 + 2      // roda numa nova thread do sistema
+});
+// espera ela terminar: 42
+let answer = handle.join().unwrap();
+```
+
+`thread::spawn` recebe uma **closure** e a inicia numa thread de verdade do sistema operacional, igual a `new Thread(...)` em Java ou `threading.Thread` em Python (mas sem trava global de interpretador: as threads do Rust rodam mesmo em paralelo).
+
+Ela devolve um `JoinHandle<T>`, em que `T` é o que a closure devolver. `join()` espera a thread terminar e entrega esse valor. Nada de variável "resultado" compartilhada.
+
+# `join` devolve um `Result`
+Se a thread entra em **pânico**, só aquela thread morre. `join()` então devolve `Err(...)` em vez de `Ok(valor)`, de modo que uma operária que travou não derruba o programa inteiro. `.join().ok()` transforma isso num `Option<T>`.
+
+# Closures `move`
+Uma thread iniciada pode viver mais que a função que a criou. Por isso o compilador não deixa a closure dela **pegar emprestadas** variáveis locais: quando a thread fosse lê-las, elas poderiam já ter sumido. Esse é o erro E0373.
+
+```rust
+let row = vec![1, 2, 3];
+// `move`: agora a thread É DONA de row
+thread::spawn(move || row.len());
+```
+
+`move` transfere a posse de tudo o que a closure usa para dentro da thread. Depois disso, a função original não pode mais usar `row`, e a ideia é justamente essa: um único dono, então ninguém mais pode mexer nele enquanto a thread trabalha.
+
+# Ordem
+As threads rodam na ordem que o sistema operacional quiser. Para ter resultados numa ordem previsível, inicie todas primeiro, guarde os handles num `Vec` e depois chame `join` nos handles em ordem.
+'''
+
+task = '''
+- Conserte `spawn_counter(row)`: ela deve iniciar uma thread operária que roda `inspect` na fileira e devolver o `JoinHandle` da thread.
+- Implemente `count_all(rows)`: inicie uma operária **por fileira** (todas antes de esperar qualquer uma) e depois chame `join` nelas em ordem. Uma operária que entrou em pânico dá `None`; todas as outras dão `Some(total)`.
+
+`inspect` é a rotina das próprias operárias. Deixe como está.
+'''
+
+examples = '''
+```
+let h = spawn_counter(vec![1, 2, 3]);
+h.join()    // Ok(6)
+let h = spawn_counter(vec![4, 0, 4]);
+h.join()    // Err(..) (pânico no 0)
+
+count_all(vec![vec![1, 2], vec![10],
+               vec![], vec![3, 3, 3]])
+  // [Some(3), Some(10), Some(0), Some(9)]
+  // (uma fileira vazia soma 0)
+count_all(vec![vec![1, 0], vec![5],
+               vec![0], vec![7, 1]])
+  // [None, Some(5), None, Some(8)]
+  // (fileiras com um 0 travam a operária)
+count_all(vec![])   // []
+```
+'''
+
+starter = '''
+use std::thread;
+use std::thread::JoinHandle;
+
+// A rotina de uma operária: somar o néctar de uma fileira de células.
+// Células embaralhadas pela Estática marcam 0, e a operária trava.
+fn inspect(row: &[u32]) -> u32 {
+    if row.contains(&0) {
+        panic!("kkkrrsh! célula embaralhada");
+    }
+    row.iter().sum()
+}
+
+// Inicia uma operária nesta fileira. Quem chamou faz o join depois.
+fn spawn_counter(row: Vec<u32>) -> JoinHandle<u32> {
+    thread::spawn(|| inspect(&row))
+}
+
+// Uma operária por fileira, todas ao mesmo tempo. Resultados na ordem das fileiras:
+// Some(total) se a operária terminou, None se entrou em pânico.
+fn count_all(rows: Vec<Vec<u32>>) -> Vec<Option<u32>> {
+    todo!()
+}
+'''
+
+tests = '''
+    #[test]
+    fn one_worker_counts_a_row() {
+        let handle = spawn_counter(vec![1, 2, 3]);
+        assert_eq!(handle.join().unwrap(), 6);
+    }
+
+    #[test]
+    fn the_worker_runs_on_its_own_thread() {
+        let here = std::thread::current().id();
+        let handle = spawn_counter(vec![5]);
+        assert_ne!(handle.thread().id(), here, "spawn_counter deveria iniciar uma thread nova");
+        assert_eq!(handle.join().unwrap(), 5);
+    }
+
+    #[test]
+    fn a_scrambled_row_crashes_only_its_worker() {
+        let handle = spawn_counter(vec![4, 0, 4]);
+        assert!(handle.join().is_err(), "a operária deveria ter entrado em pânico no 0");
+    }
+
+    #[test]
+    fn counts_every_row_in_order() {
+        let rows = vec![vec![1, 2], vec![10], vec![], vec![3, 3, 3]];
+        assert_eq!(count_all(rows), vec![Some(3), Some(10), Some(0), Some(9)]);
+    }
+
+    #[test]
+    fn crashed_workers_give_none() {
+        let rows = vec![vec![1, 0], vec![5], vec![0], vec![7, 1]];
+        assert_eq!(count_all(rows), vec![None, Some(5), None, Some(8)]);
+    }
+
+    #[test]
+    fn a_big_swarm() {
+        let rows: Vec<Vec<u32>> = (1..=40).map(|n| vec![n; n as usize]).collect();
+        let expected: Vec<Option<u32>> = (1..=40).map(|n| Some(n * n)).collect();
+        assert_eq!(count_all(rows), expected);
+    }
+
+    #[test]
+    fn no_rows_no_workers() {
+        assert_eq!(count_all(vec![]), vec![]);
+    }
+'''
+
+hints = [
+  '''O primeiro erro (E0373) diz que a closure pega `row` emprestado, mas a thread pode viver mais que `spawn_counter`. Escreva `move ||` para a thread tomar posse de `row`.''',
+  '''Em `count_all`, primeiro crie os handles: `let handles: Vec<JoinHandle<u32>> = rows.into_iter().map(spawn_counter).collect();` Só depois faça o join neles.''',
+  '''Depois, `handles.into_iter().map(|h| h.join().ok()).collect()`. `join()` dá `Err` para uma thread que entrou em pânico, e `.ok()` transforma isso em `None`.''',
+]
+
+solution = '''
+use std::thread;
+use std::thread::JoinHandle;
+
+fn inspect(row: &[u32]) -> u32 {
+    if row.contains(&0) {
+        panic!("kkkrrsh! célula embaralhada");
+    }
+    row.iter().sum()
+}
+
+fn spawn_counter(row: Vec<u32>) -> JoinHandle<u32> {
+    thread::spawn(move || inspect(&row))
+}
+
+fn count_all(rows: Vec<Vec<u32>>) -> Vec<Option<u32>> {
+    let handles: Vec<JoinHandle<u32>> = rows.into_iter().map(spawn_counter).collect();
+    handles.into_iter().map(|h| h.join().ok()).collect()
+}
+'''

@@ -1,0 +1,31 @@
+# Documentação flutuante do Capítulo 4 (O Ferro-Velho): Option, Result e erros.
+
+# ---------------------------------------------------------------- métodos de Option / Result
+["is_some"]
+doc = "`true` se um `Option` guarda um valor: `Some(3).is_some()` é `true`, `None.is_some()` é `false`."
+["is_none"]
+doc = "`true` se um `Option` é `None`. O contrário de `is_some`."
+["is_ok"]
+doc = "`true` se um `Result` é `Ok`: `\"42\".parse::<u32>().is_ok()` é `true`."
+["is_err"]
+doc = "`true` se um `Result` é `Err`: `\"4x2\".parse::<u32>().is_err()` é `true`."
+["map"]
+doc = "Transforma o valor lá dentro, sem mexer no formato. Em `Option`/`Result`: `Some(2).map(|x| x + 1)` é `Some(3)`, e `None` continua `None` (um `Err` continua o mesmo `Err`). Num iterador: aplica a closure a cada item, de forma preguiçosa."
+["map_err"]
+doc = "Transforma o **erro** dentro de um `Result` e deixa o `Ok` em paz: `text.parse::<u32>().map_err(|e| format!(\"peso inválido: {e}\"))`. Útil logo antes de um `?`."
+["ok_or"]
+doc = "Transforma um `Option` num `Result`: `Some(v)` vira `Ok(v)`, `None` vira `Err(err)`. `name.ok_or(ParseError::MissingField(\"name\"))?`"
+["ok_or_else"]
+doc = "Como `ok_or`, mas monta o erro com uma closure só quando precisa: `.ok_or_else(|| format!(\"falta {key}\"))`. Use quando criar o erro for caro."
+["unwrap_or_else"]
+doc = "Tira o valor de um `Option`/`Result`, ou calcula um substituto com uma closure: `x.unwrap_or_else(|| default_weight())`."
+["unwrap_err"]
+doc = "Tira o erro de um `Result`, ou entra em **pânico** se for `Ok`. Útil principalmente em testes."
+
+# ---------------------------------------------------------------- erros e traits
+["ParseIntError"]
+doc = "O erro que `parse` retorna quando o texto não é um inteiro válido, por exemplo `\"4x2\"` ou `\"\"`. Fica em `std::num::ParseIntError`. Imprimi-lo com `{}` dá um motivo como `invalid digit found in string`."
+["From"]
+doc = "Trait de conversão: `impl From<A> for B` diz como montar um `B` a partir de um `A`. O operador `?` o usa para converter erros automaticamente: com `impl From<ParseIntError> for MyError`, um `?` num parse funciona dentro de uma função que retorna `Result<_, MyError>`."
+["from"]
+doc = "A função de conversão do trait `From`: `String::from(\"oi\")`, `MyError::from(parse_error)`."

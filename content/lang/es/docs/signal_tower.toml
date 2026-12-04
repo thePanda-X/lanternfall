@@ -1,0 +1,32 @@
+# Documentación flotante del capítulo 7: Torre de Señales (parseo y protocolos).
+
+["FromStr"]
+doc = "El trait que hay detrás de `str::parse`. Impleméntalo para que tu propio tipo se pueda parsear: `impl FromStr for Tide { type Err = ParseError; fn from_str(s: &str) -> Result<Tide, ParseError> { ... } }`. Entonces funciona `\"HIGH\".parse::<Tide>()`. Tráelo al ámbito con `use std::str::FromStr;`."
+["from_str"]
+doc = "El único método de `FromStr`: `fn from_str(s: &str) -> Result<Self, Self::Err>`. Rara vez lo llamas directamente: `s.parse::<T>()` llama a `T::from_str(s)` por ti."
+["split_once"]
+doc = "Parte un `&str` por la **primera** coincidencia: `\"wind=12\".split_once('=')` es `Some((\"wind\", \"12\"))`, y `None` cuando no hay coincidencia. Las dos mitades son slices del original, así que no se copia nada."
+["rsplit_once"]
+doc = "Como `split_once`, pero parte por la **última** coincidencia: `\"a.b.c\".rsplit_once('.')` es `Some((\"a.b\", \"c\"))`."
+["splitn"]
+doc = "Parte en n trozos **como mucho**; el último trozo se queda con el resto: `\"ACK 4 2\".splitn(2, ' ')` produce `\"ACK\"` y luego `\"4 2\"`. Devuelve un iterador de slices `&str`."
+["strip_prefix"]
+doc = "Quita un prefijo si está: `\"ACK 42\".strip_prefix(\"ACK \")` es `Some(\"42\")`; `None` si el texto no empieza por él. Muy práctico en un `if let`."
+["strip_suffix"]
+doc = "Quita un sufijo si está: `\"12kn\".strip_suffix(\"kn\")` es `Some(\"12\")`; si no, `None`."
+["trim_start"]
+doc = "Devuelve el slice sin los espacios en blanco del principio: `\"  PING \".trim_start()` es `\"PING \"`. No se hace ninguna copia."
+["trim_end"]
+doc = "Devuelve el slice sin los espacios en blanco del final, incluido un `\\r` suelto: `\"PING\\r\".trim_end()` es `\"PING\"`. No se hace ninguna copia."
+["is_whitespace"]
+doc = "`c.is_whitespace()` es `true` para espacios, tabuladores, saltos de línea y otros caracteres Unicode de espacio en blanco."
+["ok"]
+doc = "`Result::ok` convierte `Ok(v)` en `Some(v)` y `Err(_)` en `None`, tirando el error: `\"42\".parse::<u32>().ok()` es `Some(42)`."
+["cfg"]
+doc = "Compilación condicional: `#[cfg(test)]` compila el elemento solo al compilar los tests, así que el código de test nunca acaba en el programa de verdad. Otras condiciones son `#[cfg(windows)]` y `#[cfg(debug_assertions)]`."
+["test"]
+doc = "`#[test]` marca una función como test unitario. Pasa si termina con normalidad y falla si entra en pánico (por ejemplo, por un `assert_eq!` fallido). En un proyecto de Cargo, `cargo test` los ejecuta todos."
+["assert_ne!"]
+doc = "Entra en pánico si los dos valores son **iguales**, e imprime ambos: `assert_ne!(parse(\"ACK x\"), Ok(Message::Ack(0)));`. Lo contrario de `assert_eq!`."
+["pad"]
+doc = "`f.pad(\"LOW\")` escribe una cadena dentro de una implementación de `Display` **y** respeta los indicadores de ancho y alineación, así que `format!(\"{:>5}\", tide)` da `\"  LOW\"`. Un `write!` normal los ignora."

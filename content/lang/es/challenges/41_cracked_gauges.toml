@@ -1,0 +1,174 @@
+title = "Los manómetros rotos"
+
+intro = [
+  { say = "¡Ah, Vigía! Bien. ¿Sabes cuánto vale un recuento si uno de sus números está mal? Nada. Absolutamente nada." },
+  { say = "Cada naufragio tiene un manómetro. Yo apunto lo que marcan. Pero la mitad están rotos: `4x2`, `??` o directamente en blanco." },
+  { say = "Mi máquina de recuento lee los blancos como cero y sigue tan tranquila. Así que mis totales son mentiras. Mentiras muy bien presentadas." },
+  { say = "Leer un número de un texto puede fallar. En Rust, `parse` no lo esconde: te entrega un `Result`." },
+]
+outro = [
+  { say = "Las lecturas buenas, contadas; las rotas, contadas *como rotas*. Un recuento honrado. Precioso." },
+  { say = "La grúa del desguace se ha vuelto a atascar, allá en el montón de chatarra del este. Os tiendo la pasarela del este. La grúa solo entiende órdenes, y se le atragantan todas." },
+]
+
+lesson = '''
+# Los errores son valores
+En Java, Python o C#, una operación que falla **lanza** una excepción. Sube volando por la pila de llamadas hasta que algo la captura, y nada en la firma de la función te avisa de que puede pasar.
+
+Rust no tiene excepciones. Una función que puede fallar **devuelve** su fallo, usando otro enum:
+
+```rust
+enum Result<T, E> {
+    Ok(T),    // ha funcionado: aquí tienes el valor
+    Err(E),   // ha fallado: aquí tienes el porqué
+}
+```
+
+La firma lo cuenta todo: `fn read(text: &str) -> Result<u32, ParseIntError>` devuelve un `u32`, o explica por qué no ha podido.
+
+# parse devuelve un Result
+```rust
+use std::num::ParseIntError;
+
+let r: Result<u32, ParseIntError> =
+    "42".parse();     // Ok(42)
+let bad: Result<u32, ParseIntError> =
+    "4x2".parse();    // Err(...)
+```
+
+Todavía no puedes usar `r` como número. Primero decide qué pasa si falla:
+
+```rust
+match "4x2".parse::<u32>() {
+    Ok(n) => println!("lectura: {n}"),
+    Err(e) => println!("roto: {e}"),
+}
+```
+
+`e` es un `ParseIntError`, e imprimirlo con `{e}` da un motivo legible como `invalid digit found in string` (los mensajes de error de Rust están en inglés). Los errores son valores normales y corrientes: puedes imprimirlos, guardarlos, devolverlos y compararlos.
+
+`::<u32>` (el "turbofish") le dice a `parse` qué tipo producir, cuando nada más lo indica.
+
+# Atajos
+`.is_ok()`, `.is_err()` y `.unwrap_or(fallback)` funcionan como en `Option`.
+
+# Slices de arrays
+`&[&str]` es un **slice**: una vista prestada de un array (o de parte de uno), igual que `&str` es una vista de una cadena. Recórrelo con `for r in readings`.
+'''
+
+task = '''
+- `read_gauge(text)`: recorta el texto y conviértelo en un `u32`. Cambia el tipo de retorno para que pueda informar de un fallo: `Result<u32, ParseIntError>`.
+- `gauge_report(text)`: `"presión 42"` para una lectura buena, o `"roto: "` seguido del mensaje de error para una mala (p. ej. `"roto: invalid digit found in string"`).
+- `tally(readings)`: devuelve `(total, cracked)`: la suma de todas las lecturas buenas y cuántas lecturas estaban rotas.
+'''
+
+examples = '''
+```
+read_gauge("42")    // Ok(42)
+read_gauge(" 7 ")   // Ok(7) (recortado)
+read_gauge("4x2")   // Err(..) (basura)
+read_gauge("")      // Err(..) (¡no 0!)
+read_gauge("-3")    // Err(..) (negativo)
+
+gauge_report("42")  // "presión 42"
+gauge_report("4x2")
+// "roto: invalid digit found in string"
+gauge_report(" ")   // en una línea:
+  // "roto: cannot parse integer from
+  //  empty string"
+
+tally(&["10", "4x2", " 5", "", "20"])
+                    // (35, 2)
+tally(&["1", "2", "3"])  // (6, 0)
+tally(&[])          // (0, 0)
+```
+'''
+
+starter = '''
+use std::num::ParseIntError;
+
+// " 42 " -> 42. ¿Pero y "4x2"?
+fn read_gauge(text: &str) -> u32 {
+    text.trim().parse()
+}
+
+// "presión 42" o "roto: <el mensaje de error>"
+fn gauge_report(text: &str) -> String {
+    todo!()
+}
+
+// (suma de las lecturas buenas, número de lecturas rotas)
+fn tally(readings: &[&str]) -> (u32, u32) {
+    todo!()
+}
+'''
+
+tests = '''
+    #[test]
+    fn reads_a_good_gauge() {
+        assert_eq!(read_gauge("42"), Ok(42));
+        assert_eq!(read_gauge(" 7 "), Ok(7), "acuérdate de recortar los espacios");
+    }
+
+    #[test]
+    fn a_cracked_gauge_is_an_error() {
+        assert!(read_gauge("4x2").is_err(), "4x2 no es un número");
+        assert!(read_gauge("").is_err(), "un manómetro en blanco no es cero");
+        assert!(read_gauge("-3").is_err(), "la presión no puede ser negativa");
+    }
+
+    #[test]
+    fn reports_good_readings() {
+        assert_eq!(gauge_report("42"), "presión 42");
+    }
+
+    #[test]
+    fn reports_the_crack() {
+        assert_eq!(gauge_report("4x2"), "roto: invalid digit found in string");
+        assert_eq!(gauge_report(" "), "roto: cannot parse integer from empty string");
+    }
+
+    #[test]
+    fn honest_tally() {
+        assert_eq!(tally(&["10", "4x2", " 5", "", "20"]), (35, 2));
+    }
+
+    #[test]
+    fn nothing_cracked() {
+        assert_eq!(tally(&["1", "2", "3"]), (6, 0));
+        assert_eq!(tally(&[]), (0, 0));
+    }
+'''
+
+hints = [
+  '''El compilador dice que `parse()` da un `Result`, pero la función promete un `u32`. Cambia la firma: `fn read_gauge(text: &str) -> Result<u32, ParseIntError>`. El cuerpo puede quedarse como está.''',
+  '''`gauge_report`: `match read_gauge(text) { Ok(n) => format!("presión {n}"), Err(e) => format!("roto: {e}") }`''',
+  '''`tally`: dos contadores `let mut`, luego `for r in readings { match read_gauge(r) { Ok(n) => total += n, Err(_) => cracked += 1 } }`, y al final `(total, cracked)`.''',
+]
+
+solution = '''
+use std::num::ParseIntError;
+
+fn read_gauge(text: &str) -> Result<u32, ParseIntError> {
+    text.trim().parse()
+}
+
+fn gauge_report(text: &str) -> String {
+    match read_gauge(text) {
+        Ok(n) => format!("presión {n}"),
+        Err(e) => format!("roto: {e}"),
+    }
+}
+
+fn tally(readings: &[&str]) -> (u32, u32) {
+    let mut total = 0;
+    let mut cracked = 0;
+    for r in readings {
+        match read_gauge(r) {
+            Ok(n) => total += n,
+            Err(_) => cracked += 1,
+        }
+    }
+    (total, cracked)
+}
+'''

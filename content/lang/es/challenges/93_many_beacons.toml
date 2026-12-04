@@ -1,0 +1,537 @@
+title = "Muchas balizas"
+
+intro = [
+  { say = "...¿pasos? ¿Pasos de verdad? ¿No será otra vez la Estática haciéndose pasar por alguien?" },
+  { say = "¡ILSE! ¡Vigía Ilse! ¡Soy yo, Ferrous!" },
+  { say = "Ferrous. Ay, viejo oxidado. Has vuelto. Y has traído compañía... Vigía de verdad, con el código aún caliente en las manos." },
+  { say = "Cuando llegó la Estática, los Vigías nos encerramos aquí para mantener viva la última brasa. Los demás descansan en la sala de la lámpara, dándole su calor. Yo soy la última que sigue despierta." },
+  { say = "¿Sabes cómo perdimos la red? Nuestro viejo servidor atendía a las balizas de una en una. La Estática llamó y no colgó nunca, y todas las demás balizas esperaron a oscuras." },
+  { say = "Dale a cada baliza su propio hilo. Y que compartan una sola cuenta, para que dos balizas nunca reciban el mismo número. Con cuidado." },
+  { say = "¡Hilos y Arc<Mutex<T>>, como en la Colmena! Solo que ahora cada obrero sostiene una conexión en directo." },
+]
+outro = [
+  { say = "Dos balizas hablando a la vez. No oía algo así desde... desde antes." },
+  { say = "La brasa brilla más. Lo noto en el suelo. Pero la Estática sigue enroscada en la lámpara." },
+  { say = "KSSH... D3M4S14D4S V0C3S... D3M4S14D4S... S3R3 M4S RU1D0S4. L0 S3R3 T0D0." },
+  { say = "La escalera a la terraza de la lámpara está abierta. Ha llegado el momento, Vigía." },
+]
+
+lesson = '''
+# Una baliza cada vez no basta
+Un servidor que atiende a un cliente cada vez se congela para todos en cuanto un cliente deja de hablar. Hay varias formas de evitarlo. Node usa un único bucle de eventos, Go lanza una goroutine por conexión y el Java clásico usa un hilo por socket. Nosotros haremos lo clásico: **un hilo por conexión**. (El epílogo te señala `async`, para cuando tengas miles de conexiones.)
+
+```rust
+for stream in listener.incoming() {
+    let stream = stream?;
+    thread::spawn(move || handle(stream));
+}
+```
+
+`incoming()` es un iterador infinito de `io::Result<TcpStream>` que llama a `accept` una y otra vez. `.take(n)` lo detiene tras `n` conexiones.
+
+# Mover un stream a un hilo
+La closure `move` le da al hilo la **propiedad** del stream. No queda otra: el hilo puede vivir más que esta vuelta del bucle, así que no le basta con tomarlo prestado. Como extra, exactamente un hilo es propietario de cada conexión, así que dos hilos no pueden garabatear en el mismo socket por accidente. El compilador comprueba que `TcpStream` es `Send` (seguro de pasar a otro hilo). Lo es.
+
+# Estado compartido: `Arc<Mutex<T>>`
+De la Colmena: `Arc` permite que varios hilos sean propietarios de un valor, y `Mutex` deja que solo uno de ellos lo use cada vez.
+
+```rust
+let counter = Arc::new(Mutex::new(0u32));
+let c = Arc::clone(&counter);         // un manejador por hilo
+thread::spawn(move || {
+    let mut n = c.lock().unwrap();    // un MutexGuard: el cerrojo está echado
+    *n += 1;
+});                                   // se suelta el guard: desbloqueado
+```
+
+En Go o en Java, un `count++` desde dos hilos compila sin problemas y pierde actualizaciones en silencio. En Rust, compartir un `&mut u32` normal entre hilos directamente no compila. La ley del Guardián llega hasta dentro de tus hilos.
+
+# Sujeta el cerrojo poco tiempo
+Nunca mantengas un cerrojo mientras esperas a la red. Una baliza lenta lo tendría bloqueado y atascaría a todas las demás. Coge lo que necesites dentro de un bloque pequeño, y el guard se suelta en su `}`:
+
+```rust
+let n = {
+    let mut count = counter.lock().unwrap();
+    *count += 1;
+    *count
+};   // aquí se desbloquea, antes de escribir nada
+```
+
+# Haz join antes de irte
+Guarda cada `JoinHandle` y llama a `join()` en cada uno antes de volver. Si ese hilo entró en pánico, `join` devuelve un `Err`, así que un fallo en una conexión se queda en su propio hilo.
+'''
+
+task = '''
+El código inicial atiende a las balizas una detrás de otra. Conviértelo en un Faro de verdad:
+
+- `handle_beacon`: sustituye el `todo!()`. Bloquea el contador compartido, súmale uno y usa el nuevo valor como número del ACK. Suelta el cerrojo antes de escribir.
+- `serve`: dale a cada baliza aceptada **su propio hilo** (con su propio clon `Arc` del contador), y haz `join` de todos antes de devolver `Ok(())`.
+
+Los mensajes buenos de **todas** las balizas se numeran juntos: si la baliza A recibe `ACK 1`, el siguiente mensaje bueno de la baliza B recibe `ACK 2`. La basura sigue recibiendo `ERR <motivo>` y ningún número.
+'''
+
+examples = '''
+Dos balizas, A y B, conectadas a la vez (`>` es lo que envía una baliza, `<` la respuesta):
+
+```
+A> PING
+A< ACK 1
+B> PING
+B< ACK 2     (con A todavía conectada)
+A> REPORT island=Bay wind=12 tide=HIGH
+A< ACK 3
+B> KSSHHH
+B< ERR unknown command KSSHHH
+B> PING
+B< ACK 4     (la basura no gastó número)
+B> QUIT      (se le cuelga a B, sin respuesta)
+A> PING
+A< ACK 5     (serve sigue en marcha)
+A> QUIT
+// serve(...) devuelve Ok(()) solo ahora;
+// el contador compartido acaba en 5
+```
+
+Con 4 balizas enviando 5 PING cada una, a la vez, las 20 respuestas usan cada número de `ACK 1` a `ACK 20` exactamente una vez. Qué baliza recibe qué número puede variar.
+'''
+
+starter = '''
+use std::io::{self, BufRead, BufReader, Write};
+use std::net::{TcpListener, TcpStream};
+use std::sync::{Arc, Mutex};
+use std::thread;
+
+// Tu manejador de la garita, casi igual. Ahora el Faro numera los mensajes
+// buenos de TODAS las balizas juntos: 1, 2, 3... usando el contador compartido.
+fn handle_beacon(stream: TcpStream, counter: Arc<Mutex<u32>>) -> io::Result<()> {
+    let reader = BufReader::new(stream.try_clone()?);
+    let mut writer = stream;
+    for line in reader.lines() {
+        let line = line?;
+        let reply = match line.parse::<Message>() {
+            Ok(Message::Quit) => break,
+            Ok(_) => {
+                // Bloquea el contador, súmale uno y usa el nuevo valor.
+                let n: u32 = todo!();
+                format!("ACK {n}")
+            }
+            Err(e) => format!("ERR {e}"),
+        };
+        writer.write_all(format!("{reply}\n").as_bytes())?;
+    }
+    Ok(())
+}
+
+// Acepta `beacons` conexiones. Ahora mismo las atiende una detrás de otra,
+// así que mientras hay una baliza conectada, todas las demás esperan a oscuras.
+// Dale a cada baliza su propio hilo y luego haz join de todos antes de volver.
+fn serve(listener: TcpListener, beacons: usize, counter: Arc<Mutex<u32>>) -> io::Result<()> {
+    for stream in listener.incoming().take(beacons) {
+        let stream = stream?;
+        handle_beacon(stream, Arc::clone(&counter))?;
+    }
+    Ok(())
+}
+
+// ==================================================================
+// De la Torre de Señales: el Protocolo Linterna, ya funcionando. Es la copia de la
+// propia Torre: quédate con esta en vez de pegar la tuya (sus textos de error son algo más cortos).
+// No hace falta que cambies nada por debajo de esta línea.
+// ==================================================================
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Tide {
+    High,
+    Low,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+enum Message {
+    Report { island: String, wind: u32, tide: Tide },
+    Ping,
+    Ack(u32),
+    Quit,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+enum ParseError {
+    Empty,
+    UnknownCommand(String),
+    MissingField(&'static str),
+    BadNumber(String),
+    BadTide(String),
+    UnknownField(String),
+}
+
+impl std::fmt::Display for ParseError {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        match self {
+            ParseError::Empty => write!(f, "empty line"),
+            ParseError::UnknownCommand(c) => write!(f, "unknown command {c}"),
+            ParseError::MissingField(k) => write!(f, "missing field {k}"),
+            ParseError::BadNumber(s) => write!(f, "bad number {s}"),
+            ParseError::BadTide(s) => write!(f, "bad tide {s}"),
+            ParseError::UnknownField(s) => write!(f, "unknown field {s}"),
+        }
+    }
+}
+
+impl std::str::FromStr for Tide {
+    type Err = ParseError;
+    fn from_str(s: &str) -> Result<Tide, ParseError> {
+        match s {
+            "HIGH" => Ok(Tide::High),
+            "LOW" => Ok(Tide::Low),
+            other => Err(ParseError::BadTide(other.to_string())),
+        }
+    }
+}
+
+impl std::fmt::Display for Tide {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        match self {
+            Tide::High => write!(f, "HIGH"),
+            Tide::Low => write!(f, "LOW"),
+        }
+    }
+}
+
+impl std::str::FromStr for Message {
+    type Err = ParseError;
+    fn from_str(line: &str) -> Result<Message, ParseError> {
+        let mut words = line.split_whitespace();
+        let command = words.next().ok_or(ParseError::Empty)?;
+        match command {
+            "PING" => Ok(Message::Ping),
+            "QUIT" => Ok(Message::Quit),
+            "ACK" => {
+                let n = words.next().ok_or(ParseError::MissingField("n"))?;
+                let n = n.parse().map_err(|_| ParseError::BadNumber(n.to_string()))?;
+                Ok(Message::Ack(n))
+            }
+            "REPORT" => {
+                let (mut island, mut wind, mut tide) = (None, None, None);
+                for field in words {
+                    match field.split_once('=') {
+                        Some(("island", v)) => island = Some(v.to_string()),
+                        Some(("wind", v)) => {
+                            wind = Some(v.parse().map_err(|_| ParseError::BadNumber(v.to_string()))?)
+                        }
+                        Some(("tide", v)) => tide = Some(v.parse()?),
+                        _ => return Err(ParseError::UnknownField(field.to_string())),
+                    }
+                }
+                Ok(Message::Report {
+                    island: island.ok_or(ParseError::MissingField("island"))?,
+                    wind: wind.ok_or(ParseError::MissingField("wind"))?,
+                    tide: tide.ok_or(ParseError::MissingField("tide"))?,
+                })
+            }
+            other => Err(ParseError::UnknownCommand(other.to_string())),
+        }
+    }
+}
+
+impl std::fmt::Display for Message {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        match self {
+            Message::Report { island, wind, tide } => {
+                write!(f, "REPORT island={island} wind={wind} tide={tide}")
+            }
+            Message::Ping => write!(f, "PING"),
+            Message::Ack(n) => write!(f, "ACK {n}"),
+            Message::Quit => write!(f, "QUIT"),
+        }
+    }
+}
+'''
+
+tests = '''
+    use std::io::{BufRead, BufReader, Write};
+    use std::net::{TcpListener, TcpStream};
+    use std::sync::mpsc::{self, Receiver};
+    use std::sync::{Arc, Mutex};
+    use std::thread;
+    use std::time::Duration;
+
+    struct Beacon {
+        name: &'static str,
+        stream: TcpStream,
+        reader: BufReader<TcpStream>,
+    }
+
+    impl Beacon {
+        fn connect(listener: &TcpListener, name: &'static str) -> Beacon {
+            let stream = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+            stream.set_read_timeout(Some(Duration::from_millis(1000))).unwrap();
+            let reader = BufReader::new(stream.try_clone().unwrap());
+            Beacon { name, stream, reader }
+        }
+
+        fn say(&mut self, line: &str) -> String {
+            let _ = self.stream.write_all(format!("{line}\n").as_bytes());
+            let mut reply = String::new();
+            match self.reader.read_line(&mut reply) {
+                Ok(0) => panic!("la baliza {} ha enviado {line:?} y el Faro ha colgado", self.name),
+                Ok(_) => reply.trim_end().to_string(),
+                Err(e) => panic!(
+                    "la baliza {} ha enviado {line:?} pero no ha recibido respuesta ({e}). ¿Se atiende a cada baliza en su propio hilo, incluso mientras otras siguen conectadas?",
+                    self.name
+                ),
+            }
+        }
+
+        fn quit(mut self) {
+            let _ = self.stream.write_all(b"QUIT\n");
+            let mut rest = String::new();
+            let n = self.reader.read_line(&mut rest).unwrap_or(1);
+            assert_eq!(n, 0, "tras QUIT, habría que colgarle a la baliza {}", self.name);
+        }
+    }
+
+    // Todas las balizas llaman primero, y luego arranca tu servidor.
+    fn start(listener: TcpListener, beacons: usize) -> (Arc<Mutex<u32>>, Receiver<std::io::Result<()>>) {
+        let counter = Arc::new(Mutex::new(0));
+        let shared = Arc::clone(&counter);
+        let (tx, rx) = mpsc::channel();
+        thread::spawn(move || {
+            let _ = tx.send(serve(listener, beacons, shared));
+        });
+        (counter, rx)
+    }
+
+    fn finished(rx: &Receiver<std::io::Result<()>>) {
+        match rx.recv_timeout(Duration::from_millis(1500)) {
+            Ok(result) => assert!(result.is_ok(), "serve ha devuelto un error: {result:?}"),
+            Err(_) => panic!("serve ha entrado en pánico o no ha vuelto nunca después de que todas las balizas dijeran QUIT"),
+        }
+    }
+
+    #[test]
+    fn two_beacons_at_once() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let mut a = Beacon::connect(&listener, "A");
+        let mut b = Beacon::connect(&listener, "B");
+        let (counter, rx) = start(listener, 2);
+        assert_eq!(a.say("PING"), "ACK 1");
+        assert_eq!(b.say("PING"), "ACK 2", "B habla mientras A sigue conectada");
+        assert_eq!(a.say("REPORT island=Tidewater wind=12 tide=HIGH"), "ACK 3");
+        assert_eq!(b.say("KSSHHH"), "ERR unknown command KSSHHH");
+        assert_eq!(b.say("PING"), "ACK 4", "la basura no recibe número");
+        b.quit();
+        a.quit();
+        finished(&rx);
+        assert_eq!(*counter.lock().unwrap(), 4, "el contador compartido debería acabar en 4");
+    }
+
+    #[test]
+    fn numbers_never_repeat() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let names = ["Tidewater", "Hive", "Archive", "Foundry"];
+        let beacons: Vec<Beacon> = names.iter().map(|n| Beacon::connect(&listener, n)).collect();
+        let (_counter, rx) = start(listener, names.len());
+        let talkers: Vec<_> = beacons
+            .into_iter()
+            .map(|mut b| {
+                thread::spawn(move || {
+                    let mut numbers = Vec::new();
+                    for _ in 0..5 {
+                        let reply = b.say("PING");
+                        let n: u32 = reply
+                            .strip_prefix("ACK ")
+                            .and_then(|n| n.parse().ok())
+                            .unwrap_or_else(|| panic!("se esperaba ACK <n>, ha llegado {reply:?}"));
+                        numbers.push(n);
+                    }
+                    b.quit();
+                    numbers
+                })
+            })
+            .collect();
+        let mut all: Vec<u32> = Vec::new();
+        for t in talkers {
+            all.extend(t.join().expect("una baliza ha tenido problemas (mira su mensaje más arriba)"));
+        }
+        all.sort();
+        assert_eq!(all, (1..=20).collect::<Vec<u32>>(), "20 PING de 4 balizas: cada número de 1..=20 exactamente una vez");
+        finished(&rx);
+    }
+
+    #[test]
+    fn serve_waits_for_every_beacon() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let mut a = Beacon::connect(&listener, "A");
+        let mut b = Beacon::connect(&listener, "B");
+        let (_counter, rx) = start(listener, 2);
+        assert_eq!(a.say("PING"), "ACK 1");
+        assert_eq!(b.say("PING"), "ACK 2");
+        a.quit();
+        assert!(
+            rx.recv_timeout(Duration::from_millis(300)).is_err(),
+            "serve ha vuelto con la baliza B todavía conectada: haz join de todos los hilos antes de volver"
+        );
+        assert_eq!(b.say("PING"), "ACK 3");
+        b.quit();
+        finished(&rx);
+    }
+'''
+
+hints = [
+  '''El contador: `let n = { let mut count = counter.lock().unwrap(); *count += 1; *count };`. El bloque hace que el guard se suelte enseguida.''',
+  '''En `serve`, crea `let mut handles = Vec::new();` antes del bucle. Dentro: `let counter = Arc::clone(&counter);` y luego `handles.push(thread::spawn(move || handle_beacon(stream, counter)));`.''',
+  '''Después del bucle: `for handle in handles { let _ = handle.join(); }` y luego `Ok(())`. No uses `?` con el resultado de una baliza aquí: una baliza estropeada no debería detener el Faro.''',
+]
+
+solution = '''
+use std::io::{self, BufRead, BufReader, Write};
+use std::net::{TcpListener, TcpStream};
+use std::sync::{Arc, Mutex};
+use std::thread;
+
+fn handle_beacon(stream: TcpStream, counter: Arc<Mutex<u32>>) -> io::Result<()> {
+    let reader = BufReader::new(stream.try_clone()?);
+    let mut writer = stream;
+    for line in reader.lines() {
+        let line = line?;
+        let reply = match line.parse::<Message>() {
+            Ok(Message::Quit) => break,
+            Ok(_) => {
+                let n = {
+                    let mut count = counter.lock().unwrap();
+                    *count += 1;
+                    *count
+                }; // aquí se suelta el cerrojo, antes de tocar la red
+                format!("ACK {n}")
+            }
+            Err(e) => format!("ERR {e}"),
+        };
+        writer.write_all(format!("{reply}\n").as_bytes())?;
+    }
+    Ok(())
+}
+
+fn serve(listener: TcpListener, beacons: usize, counter: Arc<Mutex<u32>>) -> io::Result<()> {
+    let mut handles = Vec::new();
+    for stream in listener.incoming().take(beacons) {
+        let stream = stream?;
+        let counter = Arc::clone(&counter);
+        handles.push(thread::spawn(move || handle_beacon(stream, counter)));
+    }
+    for handle in handles {
+        let _ = handle.join();
+    }
+    Ok(())
+}
+
+// ==================================================================
+// De la Torre de Señales: el Protocolo Linterna, ya funcionando. Es la copia de la
+// propia Torre: quédate con esta en vez de pegar la tuya (sus textos de error son algo más cortos).
+// No hace falta que cambies nada por debajo de esta línea.
+// ==================================================================
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Tide {
+    High,
+    Low,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+enum Message {
+    Report { island: String, wind: u32, tide: Tide },
+    Ping,
+    Ack(u32),
+    Quit,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+enum ParseError {
+    Empty,
+    UnknownCommand(String),
+    MissingField(&'static str),
+    BadNumber(String),
+    BadTide(String),
+    UnknownField(String),
+}
+
+impl std::fmt::Display for ParseError {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        match self {
+            ParseError::Empty => write!(f, "empty line"),
+            ParseError::UnknownCommand(c) => write!(f, "unknown command {c}"),
+            ParseError::MissingField(k) => write!(f, "missing field {k}"),
+            ParseError::BadNumber(s) => write!(f, "bad number {s}"),
+            ParseError::BadTide(s) => write!(f, "bad tide {s}"),
+            ParseError::UnknownField(s) => write!(f, "unknown field {s}"),
+        }
+    }
+}
+
+impl std::str::FromStr for Tide {
+    type Err = ParseError;
+    fn from_str(s: &str) -> Result<Tide, ParseError> {
+        match s {
+            "HIGH" => Ok(Tide::High),
+            "LOW" => Ok(Tide::Low),
+            other => Err(ParseError::BadTide(other.to_string())),
+        }
+    }
+}
+
+impl std::fmt::Display for Tide {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        match self {
+            Tide::High => write!(f, "HIGH"),
+            Tide::Low => write!(f, "LOW"),
+        }
+    }
+}
+
+impl std::str::FromStr for Message {
+    type Err = ParseError;
+    fn from_str(line: &str) -> Result<Message, ParseError> {
+        let mut words = line.split_whitespace();
+        let command = words.next().ok_or(ParseError::Empty)?;
+        match command {
+            "PING" => Ok(Message::Ping),
+            "QUIT" => Ok(Message::Quit),
+            "ACK" => {
+                let n = words.next().ok_or(ParseError::MissingField("n"))?;
+                let n = n.parse().map_err(|_| ParseError::BadNumber(n.to_string()))?;
+                Ok(Message::Ack(n))
+            }
+            "REPORT" => {
+                let (mut island, mut wind, mut tide) = (None, None, None);
+                for field in words {
+                    match field.split_once('=') {
+                        Some(("island", v)) => island = Some(v.to_string()),
+                        Some(("wind", v)) => {
+                            wind = Some(v.parse().map_err(|_| ParseError::BadNumber(v.to_string()))?)
+                        }
+                        Some(("tide", v)) => tide = Some(v.parse()?),
+                        _ => return Err(ParseError::UnknownField(field.to_string())),
+                    }
+                }
+                Ok(Message::Report {
+                    island: island.ok_or(ParseError::MissingField("island"))?,
+                    wind: wind.ok_or(ParseError::MissingField("wind"))?,
+                    tide: tide.ok_or(ParseError::MissingField("tide"))?,
+                })
+            }
+            other => Err(ParseError::UnknownCommand(other.to_string())),
+        }
+    }
+}
+
+impl std::fmt::Display for Message {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        match self {
+            Message::Report { island, wind, tide } => {
+                write!(f, "REPORT island={island} wind={wind} tide={tide}")
+            }
+            Message::Ping => write!(f, "PING"),
+            Message::Ack(n) => write!(f, "ACK {n}"),
+            Message::Quit => write!(f, "QUIT"),
+        }
+    }
+}
+'''

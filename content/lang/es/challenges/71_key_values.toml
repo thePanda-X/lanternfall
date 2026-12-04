@@ -1,0 +1,346 @@
+title = "Las notas de campo del Vigía"
+
+intro = [
+  { say = "¡La bitácora del Vigía de la torre! El Vigía Odo escribía en ella todos los días. A ver la última página..." },
+  { say = "'Día 4.012. La Estática va a peor. Las lecturas llegan como `island=Tidewater wind=12`, pero en cualquier orden y con basura mezclada. He empezado un lector de campos. Lo acabo mañan--'" },
+  { say = "...Ahí se corta. El código sigue aquí, a medio escribir. ¿Le terminamos a Odo su lector de campos?" },
+]
+outro = [
+  { say = "Cada campo en su sitio, y cada campo malo atrapado con un error como Dios manda en vez de un cuelgue. Odo estaría orgulloso." },
+  { say = "¡Anda! Hay una línea más, con letra muy pequeñita: 'El mensajero guarda las notas de mareas en la arboleda oeste. La palanca del puente está debajo de esta bitácora.'" },
+  { say = "*clic* Ahí baja el puente oeste. Vamos a conocer a ese mensajero." },
+]
+
+lesson = '''
+# Campos clave=valor
+Muchos formatos llevan pares `key=value`: las URL (`?page=2&sort=new`), los ficheros de configuración, las líneas de log. Nuestras lecturas tienen esta pinta:
+
+```
+island=Tidewater wind=12
+```
+
+Parte el texto en palabras con `split_whitespace()` y luego corta cada palabra **una vez**, en el primer `=`:
+
+```rust
+"wind=12".split_once('=')  // Some(("wind", "12"))
+"wind".split_once('=')     // None
+"a=b=c".split_once('=')    // Some(("a", "b=c"))
+```
+
+# Errores como valores, no excepciones
+En Java o Python, un campo malo lanza una excepción y, con suerte, alguien más arriba la captura. En Rust, el error forma parte del tipo de la función:
+
+```rust
+fn parse_field(token: &str)
+    -> Result<(&str, &str), FieldError>
+```
+
+Convierte un `Option` en un `Result` con `ok_or` y luego pasa los errores hacia arriba con `?`:
+
+```rust
+let (key, value) = token
+    .split_once('=')
+    .ok_or(FieldError::NoEquals(token.to_string()))?;
+```
+
+`.unwrap()` es lo contrario: entra en **pánico** con un `None`. En un script rápido vale, pero un parser que entra en pánico con una entrada mala deja que una sola línea revuelta tumbe la torre entera.
+
+# Un mapa de slices prestados
+```rust
+let mut fields: HashMap<&str, &str> = HashMap::new();
+```
+
+Las claves y los valores son slices del texto original, así que construir el mapa no copia ni una cadena. El compilador se asegura de que el mapa no viva más que el texto al que apunta. `insert` devuelve el valor **antiguo** si la clave ya estaba, lo que viene de perlas para detectar duplicados:
+
+```rust
+if fields.insert(key, value).is_some() {
+    // esta clave ha aparecido dos veces
+}
+```
+
+# Del mapa a un struct
+`fields.get("wind")` devuelve un `Option<&&str>`. Un campo que falta se convierte en error con `ok_or`. Para un número malo, `map_err` convierte el `ParseIntError` de la biblioteca en nuestro propio error:
+
+```rust
+let wind: u32 = text
+    .parse()
+    .map_err(|_| FieldError::BadNumber(text.to_string()))?;
+```
+'''
+
+task = '''
+Termina el lector de campos del Vigía Odo:
+
+- `parse_field(token)`: parte `"wind=12"` en `("wind", "12")`. Sin `=` -> `NoEquals(token)`. Nada antes del `=` -> `EmptyKey(token)`. Solo corta el **primer** `=`. Un valor vacío (`"wind="`) aquí está bien.
+- `parse_fields(text)`: parsea cada palabra separada por espacios y mételas en un `HashMap`. Para en la primera palabra mala y devuelve su error. Una clave que aparece dos veces -> `Duplicate(key)`.
+- `parse_reading(text)`: construye un `Reading` a partir de los campos `island` y `wind`. Comprueba primero `island` y luego `wind`: si falta uno -> `Missing("island")` o `Missing("wind")`. Un `wind` que no sea un `u32` -> `BadNumber(value)`. Las lecturas de Odo a veces traen campos de más (como `note=calm`): ignóralos.
+
+¡Nada de pánicos, mande lo que mande la Estática!
+'''
+
+examples = '''
+```
+parse_field("wind=12")  // Ok(("wind", "12"))
+parse_field("note=a=b") // Ok(("note", "a=b"))
+parse_field("wind=")    // Ok(("wind", ""))
+parse_field("wind")     // Err(NoEquals("wind"))
+parse_field("~~##~~")
+  // Err(NoEquals("~~##~~"))
+parse_field("=12")      // Err(EmptyKey("=12"))
+parse_field("=")        // Err(EmptyKey("="))
+
+parse_fields("  wind=3   island=Archive ")
+  // Ok({"wind": "3", "island": "Archive"})
+  // (un HashMap: en cualquier orden)
+parse_fields("")        // Ok({})
+parse_fields("  \t ")   // Ok({})
+parse_fields("a=1 oops b=2")
+  // Err(NoEquals("oops"))
+parse_fields("wind=1 =2 oops")
+  // Err(EmptyKey("=2")) (la primera palabra mala)
+parse_fields("island=A wind=1 island=B")
+  // Err(Duplicate("island"))
+
+parse_reading("island=Hive wind=12")
+  // Ok(Reading { island: "Hive",
+  //              wind: 12 })
+parse_reading("note=calm island=Hive wind=7")
+  // Ok(Reading { island: "Hive", wind: 7 })
+  // (los campos de más se ignoran)
+parse_reading("island=Hive")
+  // Err(Missing("wind"))
+parse_reading("wind=12")
+  // Err(Missing("island"))
+parse_reading("")
+  // Err(Missing("island")) (se comprueba primero)
+parse_reading("island=Hive wind=gusty")
+  // Err(BadNumber("gusty"))
+parse_reading("island=Hive wind=-4")
+  // Err(BadNumber("-4"))
+parse_reading("island=Hive wind=")
+  // Err(BadNumber(""))
+parse_reading("island=Hive wind=99999999999")
+  // Err(BadNumber("99999999999"))
+parse_reading("island=Hive wind=1 wind=2")
+  // Err(Duplicate("wind"))
+parse_reading("island=Hive gale")
+  // Err(NoEquals("gale"))
+```
+'''
+
+starter = '''
+use std::collections::HashMap;
+
+#[derive(Debug, PartialEq)]
+enum FieldError {
+    NoEquals(String),      // "wind"
+    EmptyKey(String),      // "=12"
+    Duplicate(String),     // la clave que apareció dos veces
+    Missing(&'static str), // "island" o "wind"
+    BadNumber(String),     // el texto que no era un número
+}
+
+#[derive(Debug, PartialEq)]
+struct Reading {
+    island: String,
+    wind: u32,
+}
+
+// El borrador de Odo. Funciona con "wind=12"... y entra en pánico con todo lo demás.
+fn parse_field(token: &str)
+    -> Result<(&str, &str), FieldError> {
+    let (key, value) = token.split_once('=').unwrap();
+    Ok((key, value))
+}
+
+fn parse_fields(text: &str) -> Result<HashMap<&str, &str>, FieldError> {
+    todo!()
+}
+
+fn parse_reading(text: &str) -> Result<Reading, FieldError> {
+    todo!()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_a_field() {
+        assert_eq!(parse_field("wind=12"), Ok(("wind", "12")));
+    }
+}
+'''
+
+tests = '''
+    #[test]
+    fn splits_a_field() {
+        assert_eq!(parse_field("wind=12"), Ok(("wind", "12")));
+        assert_eq!(parse_field("island=Tidewater"), Ok(("island", "Tidewater")));
+    }
+
+    #[test]
+    fn only_the_first_equals_splits() {
+        assert_eq!(parse_field("note=a=b"), Ok(("note", "a=b")));
+    }
+
+    #[test]
+    fn empty_value_is_allowed() {
+        assert_eq!(parse_field("wind="), Ok(("wind", "")));
+    }
+
+    #[test]
+    fn field_without_equals() {
+        assert_eq!(parse_field("wind"), Err(FieldError::NoEquals("wind".to_string())));
+        assert_eq!(parse_field("~~##~~"), Err(FieldError::NoEquals("~~##~~".to_string())), "el ruido de la Estática");
+    }
+
+    #[test]
+    fn field_without_a_key() {
+        assert_eq!(parse_field("=12"), Err(FieldError::EmptyKey("=12".to_string())));
+        assert_eq!(parse_field("="), Err(FieldError::EmptyKey("=".to_string())));
+    }
+
+    #[test]
+    fn collects_fields_into_a_map() {
+        let fields = parse_fields("island=Tidewater wind=12").unwrap();
+        assert_eq!(fields.len(), 2);
+        assert_eq!(fields.get("island"), Some(&"Tidewater"));
+        assert_eq!(fields.get("wind"), Some(&"12"));
+    }
+
+    #[test]
+    fn map_borrows_from_the_text() {
+        let text = String::from("wind=12");
+        let fields = parse_fields(&text).unwrap();
+        assert_eq!(fields["wind"].as_ptr(), text[5..].as_ptr(), "los valores deberían ser slices del texto, no copias");
+    }
+
+    #[test]
+    fn messy_spacing_and_empty_text() {
+        let fields = parse_fields("   wind=3     island=Archive  ").unwrap();
+        assert_eq!(fields.get("island"), Some(&"Archive"));
+        assert_eq!(fields.get("wind"), Some(&"3"));
+        assert!(parse_fields("").unwrap().is_empty(), "sin ningún campo, el mapa queda vacío");
+        assert!(parse_fields("  \t ").unwrap().is_empty(), "solo espacios en blanco da un mapa vacío");
+    }
+
+    #[test]
+    fn stops_at_the_first_bad_word() {
+        assert_eq!(parse_fields("island=Tidewater wind tide=HIGH"), Err(FieldError::NoEquals("wind".to_string())));
+        assert_eq!(parse_fields("wind=1 =2 oops"), Err(FieldError::EmptyKey("=2".to_string())));
+    }
+
+    #[test]
+    fn rejects_duplicates() {
+        assert_eq!(parse_fields("island=A wind=1 island=B"), Err(FieldError::Duplicate("island".to_string())));
+    }
+
+    #[test]
+    fn reads_a_reading() {
+        assert_eq!(
+            parse_reading("island=Tidewater wind=12"),
+            Ok(Reading { island: "Tidewater".to_string(), wind: 12 })
+        );
+    }
+
+    #[test]
+    fn order_does_not_matter() {
+        assert_eq!(
+            parse_reading("  wind=0 island=Wreckyard "),
+            Ok(Reading { island: "Wreckyard".to_string(), wind: 0 })
+        );
+    }
+
+    #[test]
+    fn extra_fields_are_ignored() {
+        assert_eq!(
+            parse_reading("note=calm island=Archive wind=7"),
+            Ok(Reading { island: "Archive".to_string(), wind: 7 })
+        );
+    }
+
+    #[test]
+    fn missing_fields() {
+        assert_eq!(parse_reading("island=Tidewater"), Err(FieldError::Missing("wind")));
+        assert_eq!(parse_reading("wind=12"), Err(FieldError::Missing("island")));
+        assert_eq!(parse_reading(""), Err(FieldError::Missing("island")), "island se comprueba primero");
+    }
+
+    #[test]
+    fn bad_numbers() {
+        assert_eq!(parse_reading("island=Hive wind=gusty"), Err(FieldError::BadNumber("gusty".to_string())));
+        assert_eq!(parse_reading("island=Hive wind=-4"), Err(FieldError::BadNumber("-4".to_string())));
+        assert_eq!(parse_reading("island=Hive wind="), Err(FieldError::BadNumber("".to_string())));
+        assert_eq!(parse_reading("island=Hive wind=99999999999"), Err(FieldError::BadNumber("99999999999".to_string())));
+    }
+
+    #[test]
+    fn errors_from_fields_come_first() {
+        assert_eq!(parse_reading("island=Hive wind=1 wind=2"), Err(FieldError::Duplicate("wind".to_string())));
+        assert_eq!(parse_reading("island=Hive gale"), Err(FieldError::NoEquals("gale".to_string())));
+    }
+'''
+
+hints = [
+  '''Cambia el `.unwrap()` de Odo por `.ok_or(FieldError::NoEquals(token.to_string()))?`. Luego comprueba `if key.is_empty() { return Err(FieldError::EmptyKey(token.to_string())); }`.''',
+  '''`parse_fields`: crea un `HashMap::new()`, recorre `text.split_whitespace()` y llama a `parse_field(token)?` con cada palabra. Si `fields.insert(key, value)` devuelve `Some(_)`, la clave ya estaba: devuelve `Err(FieldError::Duplicate(key.to_string()))`.''',
+  '''`parse_reading`: `let fields = parse_fields(text)?;` y luego `let island = fields.get("island").ok_or(FieldError::Missing("island"))?;`; lo mismo para `wind`, y después `let wind: u32 = wind_text.parse().map_err(|_| FieldError::BadNumber(wind_text.to_string()))?;`''',
+]
+
+solution = '''
+use std::collections::HashMap;
+
+#[derive(Debug, PartialEq)]
+enum FieldError {
+    NoEquals(String),
+    EmptyKey(String),
+    Duplicate(String),
+    Missing(&'static str),
+    BadNumber(String),
+}
+
+#[derive(Debug, PartialEq)]
+struct Reading {
+    island: String,
+    wind: u32,
+}
+
+fn parse_field(token: &str)
+    -> Result<(&str, &str), FieldError> {
+    let (key, value) = token.split_once('=').ok_or(FieldError::NoEquals(token.to_string()))?;
+    if key.is_empty() {
+        return Err(FieldError::EmptyKey(token.to_string()));
+    }
+    Ok((key, value))
+}
+
+fn parse_fields(text: &str) -> Result<HashMap<&str, &str>, FieldError> {
+    let mut fields = HashMap::new();
+    for token in text.split_whitespace() {
+        let (key, value) = parse_field(token)?;
+        if fields.insert(key, value).is_some() {
+            return Err(FieldError::Duplicate(key.to_string()));
+        }
+    }
+    Ok(fields)
+}
+
+fn parse_reading(text: &str) -> Result<Reading, FieldError> {
+    let fields = parse_fields(text)?;
+    let island = fields.get("island").ok_or(FieldError::Missing("island"))?;
+    let wind_text = fields.get("wind").ok_or(FieldError::Missing("wind"))?;
+    let wind: u32 = wind_text.parse().map_err(|_| FieldError::BadNumber(wind_text.to_string()))?;
+    Ok(Reading { island: island.to_string(), wind })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_a_field() {
+        assert_eq!(parse_field("wind=12"), Ok(("wind", "12")));
+    }
+}
+'''

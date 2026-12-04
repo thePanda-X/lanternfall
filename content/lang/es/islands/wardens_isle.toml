@@ -1,0 +1,59 @@
+name = "Isla del Guardián"
+chapter = "Capítulo 2: Propiedad y préstamos"
+
+intro = [
+  { say = "La Isla del Guardián. Aquí cada objeto está registrado y cada propietario, inscrito. El Guardián del Préstamo así lo exige." },
+  { say = "Aquí es donde Rust se pone *interesante*. Estas ideas son lo que hace a Rust distinto de cualquier lenguaje que conozcas." },
+  { say = "¡ALTO! Los recién llegados deben pasar por la aduana. Por aquí." },
+]
+
+complete = [
+  { say = "La baliza de la Isla del Guardián está encendida. El tribunal está satisfecho." },
+  { say = "Casi todos maldicen mis leyes al llegar. Los sabios aprenden que las leyes los protegen." },
+  { say = "¡Tres balizas! Más allá están el Gremio de Cartógrafos, El Desguace... y algún día, El Faro en persona." },
+]
+
+[[npc]]
+name = "Cartel"
+idle = [
+  { say = "ISLA DEL GUARDIÁN. Cada objeto tiene exactamente un propietario. Quien toma prestado debe devolver lo prestado. -- Por orden del Guardián" },
+]
+
+[[npc]]
+name = "Alguacil Rook"
+idle = [
+  { say = "Un propietario por objeto. No es complicado. Es la LEY." },
+]
+done = [
+  { say = "Tus papeles están en regla. Al Escribano Quill, en la sala de registros del oeste, no le vendría mal una mano." },
+]
+
+[[npc]]
+name = "Escribano Quill"
+idle = [
+  { say = "Registros, registros, registros. Cuidado con llevarte alguno. Tomar prestado está permitido. Llevárselo, no." },
+]
+done = [
+  { say = "Todo sellado y archivado. Vela, la cartógrafa de la sala este, tiene un problema con unas direcciones." },
+]
+
+[[npc]]
+name = "Cartógrafa Vela"
+idle = [
+  { say = "Toda dirección apunta a algún sitio. Un slice de una cadena es igual: apunta dentro de la original." },
+]
+done = [
+  { say = "He bajado el puente del tribunal. El Guardián te espera. Mucha suerte." },
+]
+
+[[npc]]
+name = "El Guardián del Préstamo"
+idle = [
+  { say = "Orden. Propiedad. Tiempos de vida. Estos son los pilares de esta isla." },
+]
+done = [
+  { say = "Te sometiste a juicio y el compilador no encontró falta alguna. Pocos pueden decir eso en su primera visita." },
+]
+
+[[npc]]
+name = "Barca de Marrow"

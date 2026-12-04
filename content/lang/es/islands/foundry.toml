@@ -1,0 +1,123 @@
+name = "Fundición de Relojería"
+chapter = "Capítulo 6: Traits, genéricos y módulos"
+
+intro = [
+  { say = "¿Hueles eso? Hierro caliente y aceite de máquina. ¡La Fundición de Relojería! Mis pinzas se fundieron aquí, hace mucho tiempo." },
+  { say = "Cada engranaje, muelle y lente de la Red de Linternas salió de estos bancos. Cualquier pieza encajaba en cualquier máquina. Esa era la gracia." },
+  { say = "Escucha... las máquinas siguen girando, pero nada de lo que fabrican encaja. La Estática ha tocado los troqueles." },
+  { say = "¡Eh, tú! ¡Sí, tú, que vienes con el cangrejo! ¿Se te da bien la lengua de las máquinas? ¡Sube aquí, junto a la forja!" },
+]
+
+complete = [
+  { say = "¡La baliza de la Fundición de Relojería está encendida! ¡Siete balizas ardiendo! La red empieza a sonar como antes." },
+  { say = "Y la Cadena de Montaje vuelve a fabricar linternas. Piezas intercambiables, como debe ser." },
+  { say = "¡Vigía! Toma esto, una linterna recién salida de la cadena. La lámpara de la Torre de Señales lleva siglos apagada." },
+  { say = "Al norte de aquí se alza la Torre de Señales. Antes retransmitía todos los mensajes de la red. Toca enseñar a las balizas a hablar otra vez." },
+]
+
+[[npc]]
+name = "Cartel"
+idle = [
+  { say = "FUNDICIÓN DE RELOJERÍA. Cualquier pieza, cualquier banco, cualquier máquina. -- El Gremio de la Fundición" },
+  { say = "(Alguien ha rayado debajo: «últimamente no».)" },
+]
+
+[[npc]]
+name = "Herrero Brann"
+idle = [
+  { say = "A quien forja le da igual QUÉ es una pieza. Solo importa lo que PUEDE HACER. ¿Gira? ¿Aguanta peso? Pues adentro." },
+]
+done = [
+  { say = "La forja caliente, las tenazas afiladas, la cadena en marcha. La mejor semana de esta fundición en años." },
+]
+
+[[npc]]
+name = "Aprendiz Ivy"
+idle = [
+  { say = "CogCrate, SpringCrate, LensCrate, BoltCrate... Lo he copiado tantas veces que sueño con ello." },
+]
+done = [
+  { say = "¡Crate<T>! Una caja para todo. Brann dice que ya no puedo escribir «Crate» en cada caja." },
+]
+
+[[npc]]
+name = "Inspectora Gauge"
+idle = [
+  { say = "Una pieza que no se puede comparar no se puede ordenar. Una que no se puede imprimir no se puede etiquetar. Y una sin etiqueta... no la admito." },
+]
+done = [
+  { say = "Todo según la norma. Puedes irte. Te he medido dos veces, ¿sabes? Eres constante. Eso me gusta." },
+]
+
+[[npc]]
+name = "Fogonero Dorrit"
+idle = [
+  { say = "Las máquinas no pararon en toda la Estática. Clanc, clanc, clanc. Fabricando piezas que nadie podía usar." },
+  { say = "Resulta que a una máquina no le hace falta saber qué ES una pieza. Solo que encaja. Brann lleva treinta años diciéndolo." },
+]
+done = [
+  { say = "¿Oyes ese ritmo? Es la cadena. La primera linterna de verdad en meses. Un fogonero se siente orgulloso." },
+]
+
+[[npc]]
+name = "Cadena de Montaje"
+idle = [
+  { say = "*KA-CHUNK* ... ERROR: SE ESPERABA Cog, SE ENCONTRÓ Spring. *fzzt*" },
+  { say = "Pobrecilla. Un solo tipo de pieza por tanda. Y una linterna necesita de todo." },
+]
+done = [
+  { say = "*fiuuu-ka-chunk* LINTERNA 1 DE 1. TODAS LAS PIEZAS ACEPTADAS. QUE TENGA UN BUEN DÍA." },
+  { say = "Eso último antes no lo decía. Creo que está contenta." },
+]
+
+[[npc]]
+name = "Prensa Estampadora"
+idle = [
+  { say = "*clanc-clanc-clanc*" },
+]
+
+[[npc]]
+name = "Cortadora de Engranajes"
+idle = [
+  { say = "*clanc-clanc-clanc*" },
+]
+
+[[npc]]
+name = "Bobinadora de Muelles"
+idle = [
+  { say = "*clanc-clanc-clanc*" },
+]
+
+[[npc]]
+name = "Pulidora de Lentes"
+idle = [
+  { say = "*clanc-clanc-clanc*" },
+]
+
+[[npc]]
+name = "Forjadora de Pernos"
+idle = [
+  { say = "*clanc-clanc-clanc*" },
+]
+
+[[npc]]
+name = "Troqueladora de Arandelas"
+idle = [
+  { say = "*clanc-clanc-clanc*" },
+]
+
+[[npc]]
+name = "Cinta Transportadora"
+idle = [
+  { say = "*traqueteo* ... *traqueteo*" },
+  { say = "Una cinta alimenta a la siguiente. Aquí todo está hecho de piezas más pequeñas que se ponen de acuerdo en cómo encajar." },
+]
+
+[[npc]]
+name = "Cinta Transportadora"
+idle = [
+  { say = "*traqueteo* ... *traqueteo*" },
+]
+
+[[npc]]
+name = "Barca de Marrow"

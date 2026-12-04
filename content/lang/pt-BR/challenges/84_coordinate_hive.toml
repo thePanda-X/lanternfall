@@ -1,0 +1,469 @@
+title = "Coordene a Colmeia"
+
+intro = [
+  { say = "kkkrrrsshhh... então... VIGIA... você cruzou... todas as pontes... sss..." },
+  { say = "Sua rede é... LINHAS de TEXTO. Eu sou... ruído. Vou INUNDAR sua colmeia... de lixo... até cada operária ENGASGAR... kzzzt..." },
+  { say = "Vigia! A fila de mensagens da baliza é o coração da Colmeia. Se um grupo de operárias der conta dela, nenhuma enchente nos afoga." },
+  { say = "Tudo se junta aqui: um tubo de tarefas, operárias dividindo esse tubo, resultados voltando, e o parser da Torre de Sinais. Lixo recebe um erro, não um travamento. Mostre a ela do que uma colmeia é capaz!" },
+]
+outro = [
+  { say = "KRRRSSHH... cada linha... RESPONDIDA... até o meu ruído... sss... ordenado... CONTADO..." },
+  { say = "As operárias dividem a fila, e nenhuma engasga com o ruído. Isso é uma colmeia." },
+  { say = "Olha a baliza. Olha só! E olha a Estática... ela está se desfazendo!" },
+]
+
+lesson = '''
+# Um pool de operárias
+Criar uma thread por tarefa funciona para um punhado de tarefas, mas uma enchente de dez mil linhas significaria dez mil threads. Um **pool de operárias** (worker pool) inicia um número fixo de operárias que pegam tarefas de uma única fila até ela esvaziar.
+
+```
+               /-> operária 1 -\
+ tubo tarefas -+--> operária 2 --+-> tubo resultados
+               \-> operária 3 -/
+```
+
+Depois, os resultados são recolhidos e ordenados.
+
+# Dividindo um único `Receiver`
+`mpsc` tem um só consumidor, e `Receiver` é `Send` mas não `Sync`: só uma thread por vez pode usá-lo. Então as operárias o dividem como qualquer outro dado: `Arc<Mutex<Receiver<Job>>>`. Uma operária trava o tubo, pega uma tarefa e solta:
+
+```rust
+loop {
+    // a guarda é descartada no `;`
+    let job = jobs.lock().unwrap().recv();
+    match job {
+        Ok((n, line)) => { /* trabalha, envia */ }
+        // tubo fechado e vazio: para
+        Err(_) => break,
+    }
+}
+```
+
+Cuidado com a guarda: ela é um temporário, descartado no fim da instrução `let`, então a trava é liberada **antes** de o trabalho começar. Escrever `while let Ok(job) = jobs.lock().unwrap().recv() { ... }` mantém a guarda viva durante todo o corpo do laço, e suas operárias acabam se revezando em vez de trabalhar em paralelo.
+
+# Desligando direitinho
+`recv()` devolve `Err` quando o tubo está vazio **e** todos os `Sender` se foram. Então: envie todas as tarefas e depois faça `drop` no remetente de tarefas. O laço de cada operária termina, cada operária descarta o seu clone do remetente de resultados, e o laço que recolhe termina também. Esqueça um `drop` e o pool espera para sempre.
+
+# Entra lixo, sai erro
+A Estática manda lixo. As operárias não travam com isso: `parse` devolve `Err(ParseError)`, e esse `Err` é só mais um resultado a mandar de volta. Erros são valores. É assim que um servidor se mantém de pé debaixo de uma enchente.
+'''
+
+task = '''
+O modelo do protocolo e o parser da Torre de Sinais estão lá embaixo. Você não precisa mudá-los.
+
+- Implemente `process(lines, workers)`: rode um pool de `workers` threads (pelo menos uma) sobre um tubo de tarefas com pares `(line_no, line)`. Cada operária faz o parsing das suas linhas com `line.parse::<Message>()` e manda `(line_no, result)` de volta. Devolva todos os resultados **ordenados pelo número da linha** (os números começam em 0).
+- Implemente `hive_log(results)`: resuma os resultados num `HiveLog`:
+  - `reports`: quantas mensagens `REPORT` chegaram;
+  - `calmest`: a ilha do relatório com o menor vento (a mais antiga em caso de empate), ou `None` se não houve relatórios;
+  - `noise`: os números de todas as linhas que falharam no parsing, em ordem.
+
+Se o Ferrous puxar o fio depois de 5 segundos, algo está esperando para sempre: um tubo que nunca foi fechado, ou uma trava que nunca foi liberada.
+'''
+
+examples = '''
+```
+// process(lines, 2): um (line_no, result)
+// por linha, ordenados pelo número da linha
+0 "PING"       // Ok(Ping)
+1 "ACK 42"     // Ok(Ack(42))
+2 "kkkrrsshh"  // Err(UnknownCommand(
+               //   "kkkrrsshh"))
+3 ""           // Err(Empty)
+4 "ACK many"   // Err(BadNumber("many"))
+5 "REPORT island=Hive wind=3"
+               // Err(MissingField("tide"))
+
+process(vec![], 4)  // [] (fila vazia)
+process(lines, 1)   // mesmos resultados
+process(lines, 0)   // iguais (ainda 1 operária)
+```
+
+```
+// hive_log(&process(lines, 3)), linhas:
+0 "REPORT island=Bay wind=12 tide=HIGH"
+1 ""
+2 "REPORT island=Archive wind=4 tide=LOW"
+3 "PING"
+4 "REPORT island=Foundry wind=4 tide=HIGH"
+5 "kzzt"
+// HiveLog {
+//   reports: 3,
+//   calmest: Some("Archive"),  (empate em 4:
+//            vence o relatório mais antigo)
+//   noise: [1, 5],
+// }
+
+hive_log(&[])  // HiveLog { reports: 0,
+               //   calmest: None, noise: [] }
+```
+'''
+
+starter = '''
+use std::str::FromStr;
+use std::sync::mpsc;
+use std::sync::{Arc, Mutex};
+use std::thread;
+
+type Outcome = (usize, Result<Message, ParseError>);
+
+#[derive(Debug, PartialEq)]
+struct HiveLog {
+    reports: usize,
+    calmest: Option<String>,
+    noise: Vec<usize>,
+}
+
+// Rode `workers` threads sobre um tubo de tarefas. Devolva (line_no, result)
+// para cada linha, ordenados pelo número da linha.
+fn process(lines: Vec<String>, workers: usize) -> Vec<Outcome> {
+    let (job_tx, job_rx) = mpsc::channel::<(usize, String)>();
+    let (result_tx, result_rx) = mpsc::channel::<Outcome>();
+    // 1. Divida job_rx entre as operárias: Arc<Mutex<...>>.
+    // 2. Inicie as operárias. Cada uma pega tarefas até o tubo fechar e
+    //    manda (line_no, line.parse::<Message>()) de volta.
+    // 3. Envie cada linha como uma tarefa e depois feche o tubo de tarefas.
+    // 4. Descarte o remetente de resultados original, recolha, ordene por linha.
+    todo!()
+}
+
+fn hive_log(results: &[Outcome]) -> HiveLog {
+    todo!()
+}
+
+// ---------------------------------------------------------------------
+// Da Torre de Sinais: o Protocolo Lanterna (a cópia da própria Torre). Nada a mudar daqui para baixo.
+// ---------------------------------------------------------------------
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Tide {
+    High,
+    Low,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+enum Message {
+    Report { island: String, wind: u32, tide: Tide },
+    Ping,
+    Ack(u32),
+    Quit,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+enum ParseError {
+    Empty,
+    UnknownCommand(String),
+    MissingField(&'static str),
+    BadNumber(String),
+    BadTide(String),
+    UnknownField(String),
+}
+
+impl FromStr for Tide {
+    type Err = ParseError;
+    fn from_str(s: &str) -> Result<Tide, ParseError> {
+        match s {
+            "HIGH" => Ok(Tide::High),
+            "LOW" => Ok(Tide::Low),
+            other => Err(ParseError::BadTide(other.to_string())),
+        }
+    }
+}
+
+impl FromStr for Message {
+    type Err = ParseError;
+    fn from_str(line: &str) -> Result<Message, ParseError> {
+        let mut words = line.split_whitespace();
+        let command = words.next().ok_or(ParseError::Empty)?;
+        match command {
+            "PING" => Ok(Message::Ping),
+            "QUIT" => Ok(Message::Quit),
+            "ACK" => {
+                let n = words.next().ok_or(ParseError::MissingField("n"))?;
+                n.parse().map(Message::Ack).map_err(|_| ParseError::BadNumber(n.to_string()))
+            }
+            "REPORT" => {
+                let (mut island, mut wind, mut tide) = (None, None, None);
+                for field in words {
+                    let (key, value) = field
+                        .split_once('=')
+                        .ok_or_else(|| ParseError::UnknownField(field.to_string()))?;
+                    match key {
+                        "island" => island = Some(value.to_string()),
+                        "wind" => {
+                            let w = value.parse().map_err(|_| ParseError::BadNumber(value.to_string()))?;
+                            wind = Some(w);
+                        }
+                        "tide" => tide = Some(value.parse()?),
+                        _ => return Err(ParseError::UnknownField(key.to_string())),
+                    }
+                }
+                Ok(Message::Report {
+                    island: island.ok_or(ParseError::MissingField("island"))?,
+                    wind: wind.ok_or(ParseError::MissingField("wind"))?,
+                    tide: tide.ok_or(ParseError::MissingField("tide"))?,
+                })
+            }
+            other => Err(ParseError::UnknownCommand(other.to_string())),
+        }
+    }
+}
+'''
+
+tests = '''
+    fn lines(v: &[&str]) -> Vec<String> {
+        v.iter().map(|s| s.to_string()).collect()
+    }
+
+    fn report(island: &str, wind: u32, tide: Tide) -> Message {
+        Message::Report { island: island.to_string(), wind, tide }
+    }
+
+    #[test]
+    fn processes_every_line_in_order() {
+        let input = lines(&["PING", "REPORT island=Tidewater wind=12 tide=HIGH", "ACK 42", "QUIT"]);
+        let results = process(input, 3);
+        assert_eq!(
+            results,
+            vec![
+                (0, Ok(Message::Ping)),
+                (1, Ok(report("Tidewater", 12, Tide::High))),
+                (2, Ok(Message::Ack(42))),
+                (3, Ok(Message::Quit)),
+            ]
+        );
+    }
+
+    #[test]
+    fn garbage_gets_errors_not_crashes() {
+        let input = lines(&["kkkrrsshh", "", "ACK many", "REPORT island=Hive wind=3", "PING"]);
+        let results = process(input, 2);
+        assert_eq!(
+            results,
+            vec![
+                (0, Err(ParseError::UnknownCommand("kkkrrsshh".to_string()))),
+                (1, Err(ParseError::Empty)),
+                (2, Err(ParseError::BadNumber("many".to_string()))),
+                (3, Err(ParseError::MissingField("tide"))),
+                (4, Ok(Message::Ping)),
+            ]
+        );
+    }
+
+    #[test]
+    fn one_worker_is_still_a_pool() {
+        let input = lines(&["PING", "ACK 1", "ACK 2"]);
+        let results = process(input, 1);
+        assert_eq!(results, vec![(0, Ok(Message::Ping)), (1, Ok(Message::Ack(1))), (2, Ok(Message::Ack(2)))]);
+    }
+
+    #[test]
+    fn an_empty_queue() {
+        assert_eq!(process(vec![], 4), vec![]);
+    }
+
+    #[test]
+    fn withstands_the_flood() {
+        let input: Vec<String> = (0..2000)
+            .map(|i| if i % 3 == 0 { format!("ACK {i}") } else { format!("sss{i}kzzt") })
+            .collect();
+        let results = process(input, 4);
+        assert_eq!(results.len(), 2000, "cada linha precisa de um resultado");
+        for (i, (n, r)) in results.iter().enumerate() {
+            assert_eq!(*n, i, "os resultados devem estar ordenados pelo número da linha");
+            if i % 3 == 0 {
+                assert_eq!(*r, Ok(Message::Ack(i as u32)));
+            } else {
+                assert_eq!(*r, Err(ParseError::UnknownCommand(format!("sss{i}kzzt"))));
+            }
+        }
+    }
+
+    #[test]
+    fn logs_reports_and_noise() {
+        let results = vec![
+            (0, Ok(report("Tidewater", 12, Tide::High))),
+            (1, Err(ParseError::Empty)),
+            (2, Ok(report("Archive", 4, Tide::Low))),
+            (3, Ok(Message::Ping)),
+            (4, Ok(report("Foundry", 4, Tide::High))),
+            (5, Err(ParseError::UnknownCommand("kzzt".to_string()))),
+        ];
+        let log = hive_log(&results);
+        assert_eq!(
+            log,
+            HiveLog { reports: 3, calmest: Some("Archive".to_string()), noise: vec![1, 5] },
+            "Archive e Foundry empatam com vento 4: vence o relatório mais antigo"
+        );
+    }
+
+    #[test]
+    fn a_quiet_log() {
+        let results = vec![(0, Ok(Message::Ping)), (1, Ok(Message::Quit))];
+        assert_eq!(hive_log(&results), HiveLog { reports: 0, calmest: None, noise: vec![] });
+        assert_eq!(hive_log(&[]), HiveLog { reports: 0, calmest: None, noise: vec![] });
+    }
+
+    #[test]
+    fn the_whole_hive() {
+        let input = lines(&[
+            "REPORT tide=LOW island=Wreckyard wind=30",
+            "a estática manda um oi",
+            "REPORT island=Hive wind=2 tide=HIGH",
+            "PING",
+            "REPORT island=Archive wind=9 tide=SIDEWAYS",
+            "REPORT island=Lighthouse wind=2 tide=LOW",
+            "QUIT",
+        ]);
+        let log = hive_log(&process(input, 3));
+        assert_eq!(log, HiveLog { reports: 3, calmest: Some("Hive".to_string()), noise: vec![1, 4] });
+    }
+'''
+
+hints = [
+  '''Divida o receptor com `let job_rx = Arc::new(Mutex::new(job_rx));`. Depois `for _ in 0..workers.max(1)`, clone tanto `job_rx` (com `Arc::clone`) quanto `result_tx`, e `thread::spawn(move || loop { ... })`. No laço: `let job = job_rx.lock().unwrap().recv();` e então `match job { Ok((n, line)) => result_tx.send((n, line.parse::<Message>())).unwrap(), Err(_) => break }`.''',
+  '''Depois de iniciar as operárias: `for (n, line) in lines.into_iter().enumerate() { job_tx.send((n, line)).unwrap(); }`, então `drop(job_tx);` e `drop(result_tx);`. Por fim, `let mut results: Vec<Outcome> = result_rx.iter().collect(); results.sort_by_key(|(n, _)| *n); results`. Se os testes estourarem o tempo, algum remetente ainda está vivo.''',
+  '''Em `hive_log`, percorra `results` com um `match`: `(_, Ok(Message::Report { island, wind, .. }))` conta um relatório e só troca o mais calmo se `wind < best_wind` (o "menor que" estrito mantém o mais antigo nos empates); `(n, Err(_))` põe `*n` em `noise`; `_ => {}` ignora o resto.''',
+]
+
+solution = '''
+use std::str::FromStr;
+use std::sync::mpsc;
+use std::sync::{Arc, Mutex};
+use std::thread;
+
+type Outcome = (usize, Result<Message, ParseError>);
+
+#[derive(Debug, PartialEq)]
+struct HiveLog {
+    reports: usize,
+    calmest: Option<String>,
+    noise: Vec<usize>,
+}
+
+fn process(lines: Vec<String>, workers: usize) -> Vec<Outcome> {
+    let (job_tx, job_rx) = mpsc::channel::<(usize, String)>();
+    let (result_tx, result_rx) = mpsc::channel::<Outcome>();
+    let job_rx = Arc::new(Mutex::new(job_rx));
+
+    let mut pool = Vec::new();
+    for _ in 0..workers.max(1) {
+        let job_rx = Arc::clone(&job_rx);
+        let result_tx = result_tx.clone();
+        pool.push(thread::spawn(move || {
+            loop {
+                let job = job_rx.lock().unwrap().recv();
+                match job {
+                    Ok((n, line)) => result_tx.send((n, line.parse::<Message>())).unwrap(),
+                    Err(_) => break,
+                }
+            }
+        }));
+    }
+
+    for (n, line) in lines.into_iter().enumerate() {
+        job_tx.send((n, line)).unwrap();
+    }
+    drop(job_tx);
+    drop(result_tx);
+
+    let mut results: Vec<Outcome> = result_rx.iter().collect();
+    for worker in pool {
+        worker.join().unwrap();
+    }
+    results.sort_by_key(|(n, _)| *n);
+    results
+}
+
+fn hive_log(results: &[Outcome]) -> HiveLog {
+    let mut log = HiveLog { reports: 0, calmest: None, noise: Vec::new() };
+    let mut best_wind = u32::MAX;
+    for result in results {
+        match result {
+            (_, Ok(Message::Report { island, wind, .. })) => {
+                log.reports += 1;
+                if log.calmest.is_none() || *wind < best_wind {
+                    best_wind = *wind;
+                    log.calmest = Some(island.clone());
+                }
+            }
+            (n, Err(_)) => log.noise.push(*n),
+            _ => {}
+        }
+    }
+    log
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Tide {
+    High,
+    Low,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+enum Message {
+    Report { island: String, wind: u32, tide: Tide },
+    Ping,
+    Ack(u32),
+    Quit,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+enum ParseError {
+    Empty,
+    UnknownCommand(String),
+    MissingField(&'static str),
+    BadNumber(String),
+    BadTide(String),
+    UnknownField(String),
+}
+
+impl FromStr for Tide {
+    type Err = ParseError;
+    fn from_str(s: &str) -> Result<Tide, ParseError> {
+        match s {
+            "HIGH" => Ok(Tide::High),
+            "LOW" => Ok(Tide::Low),
+            other => Err(ParseError::BadTide(other.to_string())),
+        }
+    }
+}
+
+impl FromStr for Message {
+    type Err = ParseError;
+    fn from_str(line: &str) -> Result<Message, ParseError> {
+        let mut words = line.split_whitespace();
+        let command = words.next().ok_or(ParseError::Empty)?;
+        match command {
+            "PING" => Ok(Message::Ping),
+            "QUIT" => Ok(Message::Quit),
+            "ACK" => {
+                let n = words.next().ok_or(ParseError::MissingField("n"))?;
+                n.parse().map(Message::Ack).map_err(|_| ParseError::BadNumber(n.to_string()))
+            }
+            "REPORT" => {
+                let (mut island, mut wind, mut tide) = (None, None, None);
+                for field in words {
+                    let (key, value) = field
+                        .split_once('=')
+                        .ok_or_else(|| ParseError::UnknownField(field.to_string()))?;
+                    match key {
+                        "island" => island = Some(value.to_string()),
+                        "wind" => {
+                            let w = value.parse().map_err(|_| ParseError::BadNumber(value.to_string()))?;
+                            wind = Some(w);
+                        }
+                        "tide" => tide = Some(value.parse()?),
+                        _ => return Err(ParseError::UnknownField(key.to_string())),
+                    }
+                }
+                Ok(Message::Report {
+                    island: island.ok_or(ParseError::MissingField("island"))?,
+                    wind: wind.ok_or(ParseError::MissingField("wind"))?,
+                    tide: tide.ok_or(ParseError::MissingField("tide"))?,
+                })
+            }
+            other => Err(ParseError::UnknownCommand(other.to_string())),
+        }
+    }
+}
+'''

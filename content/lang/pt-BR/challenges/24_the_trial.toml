@@ -1,0 +1,134 @@
+title = "O Julgamento"
+
+intro = [
+  { say = "Então. Chegou de um naufrágio e já reacendeu duas balizas. Pega emprestado, empresta e fatia." },
+  { say = "Antes que eu acenda a baliza desta ilha, você vai a julgamento. Este programa é acusado de TRÊS crimes contra a posse." },
+  { say = "Corrija todos, e o tribunal decidirá a seu favor." },
+  { say = "Respire fundo. Você já conhece todas as leis. Leia cada erro e pense em quem é dono do quê, e por quanto tempo." },
+]
+outro = [
+  { say = "O compilador não encontra culpa. Nem eu." },
+  { say = "Agora você entende: minhas leis não existem para impedir você. Elas impedem *bugs* -- ponteiros soltos, condições de corrida, liberações duplas -- antes que eles nasçam." },
+]
+
+lesson = '''
+# As três leis do Guardião
+**1. Muitos leitores OU um escritor.** Enquanto uma referência compartilhada `&` ainda vai ser usada, o valor não pode ser alterado.
+
+**2. Um escritor por vez.** Duas referências `&mut` para o mesmo valor não podem estar vivas ao mesmo tempo.
+
+**3. Referências não podem viver mais que o dono.** Quando o escopo do dono termina no seu `}`, o valor é descartado, e qualquer referência a ele ficaria solta (dangling).
+
+# Um empréstimo dura até o último uso
+Um empréstimo não dura até o fim do bloco. Ele termina depois da última linha que o **usa** (isso se chama **non-lexical lifetimes**, tempos de vida não léxicos). Por isso, reordenar o código muitas vezes resolve erros de empréstimo:
+
+```rust
+let mut s = String::from("a");
+let r = &s;
+println!("{r}");     // último uso de r: o empréstimo acaba aqui
+s.push('b');         // agora tudo certo
+```
+
+# Corrigindo "does not live long enough"
+Se um valor morre cedo demais, você tem duas opções: mover a declaração dele para um escopo mais externo, ou guardar o valor **próprio** (movendo-o para fora) em vez de uma referência a ele.
+'''
+
+task = '''
+Corrija as três acusações para que o programa imprima:
+
+```
+primeira entrada era: corda
+manifesto: corda, piche
+registro: aurora ocaso
+lembrança: concha espiral
+```
+
+Mantenha as variáveis (`first`, `a`, `b`, `keepsake` e companhia) -- corrija **como** elas possuem ou pegam emprestado, em vez de apagá-las.
+'''
+
+examples = '''
+```
+// De onde vem cada linha impressa:
+first    // "corda": o manifesto como
+         //  era ANTES de ", piche" entrar
+manifest // "corda, piche": depois do push
+log      // "aurora " de a, depois "ocaso"
+         //  de b, nessa ordem
+keepsake // "concha espiral", ainda lá
+         //  depois do } do bloco interno
+// Exatamente 4 linhas, nada mais.
+```
+'''
+
+starter = '''
+fn main() {
+    // Acusação 1: ler enquanto se escreve.
+    let mut manifest = String::from("corda");
+    let first = &manifest;
+    manifest.push_str(", piche");
+    println!("primeira entrada era: {first}");
+    println!("manifesto: {manifest}");
+
+    // Acusação 2: dois escritores ao mesmo tempo.
+    let mut log = String::new();
+    let a = &mut log;
+    let b = &mut log;
+    a.push_str("aurora ");
+    b.push_str("ocaso");
+    println!("registro: {log}");
+
+    // Acusação 3: uma referência que vive mais que o dono.
+    let keepsake: &String;
+    {
+        let shell = String::from("concha espiral");
+        keepsake = &shell;
+    }
+    println!("lembrança: {keepsake}");
+}
+'''
+
+expected_stdout = '''
+primeira entrada era: corda
+manifesto: corda, piche
+registro: aurora ocaso
+lembrança: concha espiral
+'''
+
+hints = [
+  '''Acusação 1: `first` ainda está em uso quando `push_str` roda. Imprima `first` antes do push, ou faça de `first` uma cópia própria com `.clone()`.''',
+  '''Acusação 2: termine de usar `a` antes de criar `b`. Suba `a.push_str("aurora ");` para logo depois do `let a`.''',
+  '''Acusação 3: `shell` é descartada no `}` interno. Faça `keepsake` ser dona da String: `let keepsake: String;` e `keepsake = shell;` (um movimento, não um empréstimo).''',
+]
+
+forbid = [
+  { pattern = "era: corda\"", why = "O tribunal exige que você corrija os empréstimos, não que escreva a resposta direto no código!" },
+  { pattern = "registro: aurora", why = "O tribunal exige que você corrija os empréstimos, não que escreva a resposta direto no código!" },
+  { pattern = "lembrança: concha", why = "O tribunal exige que você corrija os empréstimos, não que escreva a resposta direto no código!" },
+]
+
+solution = '''
+fn main() {
+    // Acusação 1
+    let mut manifest = String::from("corda");
+    let first = manifest.clone();
+    manifest.push_str(", piche");
+    println!("primeira entrada era: {first}");
+    println!("manifesto: {manifest}");
+
+    // Acusação 2
+    let mut log = String::new();
+    let a = &mut log;
+    a.push_str("aurora ");
+    let b = &mut log;
+    b.push_str("ocaso");
+    println!("registro: {log}");
+
+    // Acusação 3
+    let keepsake: String;
+    {
+        let shell = String::from("concha espiral");
+        keepsake = shell;
+    }
+    println!("lembrança: {keepsake}");
+}
+'''

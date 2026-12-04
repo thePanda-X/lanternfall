@@ -1,0 +1,10 @@
+# Consejos de Ferrous para los errores más probables del capítulo 7 (Torre de Señales: parseo).
+
+[E0284]
+say = "El compilador no sabe qué tipo quieres. `.parse()` puede producir *cualquier* tipo que implemente `FromStr`, así que necesita una pista: anota la variable (`let n: u32 = s.parse()?;`) o usa el turbofish (`s.parse::<u32>()`)."
+
+[E0282]
+say = "Hacen falta anotaciones de tipo: el compilador no consigue deducir un tipo por cómo se usa el valor. Añade una a la variable (`let words: Vec<&str> = ...`) o a la llamada al método con un turbofish, como `.parse::<u32>()` o `.collect::<Vec<_>>()`."
+
+[E0432]
+say = "Esa ruta de `use` no existe. Revisa cómo está escrita y las mayúsculas (`std::str::FromStr`, `std::collections::HashMap`), y que cada paso de la ruta sea un módulo real."

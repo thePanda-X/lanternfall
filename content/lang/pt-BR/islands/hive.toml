@@ -1,0 +1,82 @@
+name = "A Colmeia"
+chapter = "Capítulo 8: Concorrência"
+
+intro = [
+  { say = "A Colmeia. Centenas de operárias mecânicas tocavam a Rede de Lanternas inteira daqui -- todas ao mesmo tempo, em paralelo." },
+  { say = "Escuta... isso não é um zumbido. É uma gagueira. Elas trombam umas nas outras, perdem mensagens, congelam no meio do passo." },
+  { say = "kkkrrsshhh... um... VIGIA... sss... que... aconchegante..." },
+  { say = "Você ouviu isso? Não era ruído na linha. ERA a Estática. Ela está aqui. Em pessoa." },
+  { say = "BZZT. Operária Nove se apresentando. Resto da colmeia: sem resposta. Pedido: ajuda. Pedido: ajuda." },
+]
+
+complete = [
+  { say = "KRRRSSSHHH! ...demais... RÁPIDO demais... toda linha respondida... sss..." },
+  { say = "...o FAROL... kkzzt... venha, Vigia... TODOS OS SINAIS... serão MEUS..." },
+  { say = "Ela está fugindo para o norte. A baliza da Colmeia arde, e minhas operárias zumbem afinadas de novo." },
+  { say = "Muitas mãos, um propósito, e nem uma única colisão. Obrigada, Vigia." },
+  { say = "Rumo ao Farol... Então é lá que isso termina. A Estática, a rede... e talvez os Vigias também." },
+  { say = "Tudo o que você aprendeu se junta lá: mensagens, erros, parsing, threads. Vamos achar o barco." },
+]
+
+[[npc]]
+name = "Placa"
+idle = [
+  { say = "A COLMEIA. Muitas operárias, um propósito. Cuidado com os tubos. Não toque no mel sem a tampa. -- Rainha Cogsworth" },
+]
+
+[[npc]]
+name = "Operária Nove"
+idle = [
+  { say = "BZZT. Operária Nove: operacional. Operária Nove: solitária. Todas as outras operárias: aguardando ordens." },
+]
+done = [
+  { say = "Todas as operárias criadas, todas as operárias reunidas. Nenhuma operária para trás. BZZT! A ponte para a corte da Rainha está baixada." },
+  { say = "Operária Nove tem uma palavra favorita nova. É 'move'. Operária Nove agora se move para todo lado." },
+]
+
+[[npc]]
+name = "Operária Quatro"
+idle = [
+  { say = "BZZ-kkt. Operária Quatro: entregar mensagem. Operária Quatro: entregar mensagem. Operária Quatro: esqueceu mensagem. kssh." },
+  { say = "Coitadinha, ainda está embaralhada. Quando a colmeia toda voltar a trabalhar afinada, ela volta a ser ela mesma." },
+]
+
+[[npc]]
+name = "Rainha Cogsworth"
+idle = [
+  { say = "Uma colmeia não é uma máquina só. São mil maquininhas que nunca podem tropeçar umas nas outras." },
+]
+done = [
+  { say = "Todo relatório chega até mim agora, de cada operária, e nada se perde nos tubos." },
+  { say = "Hazel cuida do apiário do outro lado da ponte leste. O pote de mel dela anda... disputado." },
+]
+
+[[npc]]
+name = "Apicultora Hazel"
+idle = [
+  { say = "Abelhas de verdade e abelhas mecânicas, lado a lado. As de verdade dividem melhor, sinto dizer." },
+]
+done = [
+  { say = "Um pote, uma tampa, muitas operárias, e nem uma gota derramada. Baixei a ponte oeste até o Tear de Favos." },
+]
+
+[[npc]]
+name = "O Tear de Favos"
+idle = [
+  { say = "CLAC. CLAC. Tecendo favo. Tecendo favo. Muitas lançadeiras. Um favo. CLAC." },
+]
+done = [
+  { say = "CLAC-CLAC-CLAC! Todas as lançadeiras num só escopo! A ponte norte está aberta... CLAC... algo frio espera lá." },
+]
+
+[[npc]]
+name = "A Estática"
+idle = [
+  { say = "kkkrrsshh... uma baliza... é só... mais um SINAL... sss... meu..." },
+]
+done = [
+  { say = "...kssh... (Só resta um leve tremeluzir aqui. O resto da Estática escorre para o norte, rumo ao Farol.)" },
+]
+
+[[npc]]
+name = "Barco do Marrow"

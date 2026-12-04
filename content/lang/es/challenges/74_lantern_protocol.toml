@@ -1,0 +1,584 @@
+title = "El Protocolo Linterna"
+
+intro = [
+  { say = "Aquí está. El relé principal de la torre. Por aquí pasa cada línea de cada baliza." },
+  { say = "`REPORT`, `PING`, `ACK`, `QUIT`. Cuatro comandos, uno por línea. Hay que leer cualquiera de ellos como un `Message` y volver a escribir cualquier `Message`." },
+  { say = "Y la Estática le va a lanzar de todo. Basura, medias líneas, gritos. El relé no puede caerse nunca. Las líneas malas reciben su error como es debido, y seguimos." },
+  { say = "Aquí se junta todo lo que hemos construido: tu `Message` del Gremio, tus errores del Desguace, el parser de mareas, la ida y vuelta..." },
+  { say = "Y el gran servidor del Faro funcionará con este mismo parser. ¡Sin presión!" },
+]
+outro = [
+  { say = "Todos los comandos leídos, toda la basura rechazada, y cada mensaje vuelve exactamente igual que salió." },
+  { say = "Escucha... `PING`. `PING`. `REPORT island=Hive wind=31 tide=LOW`. ¡Las islas vuelven a hablar!" },
+  { say = "Guarda bien este parser, Vigía. Cuando lleguemos al Faro, será lo que se interponga entre la red y la Estática." },
+]
+
+lesson = '''
+# El Protocolo Linterna
+Un mensaje por línea, un comando por mensaje:
+
+```
+REPORT island=Tidewater wind=12 tide=HIGH
+PING
+ACK 42
+QUIT
+```
+
+```rust
+enum Message {
+    Report { island: String, wind: u32, tide: Tide },
+    Ping,
+    Ack(u32),
+    Quit,
+}
+```
+
+# La forma del parser
+Todos los parsers de protocolos se parecen bastante, sea cual sea el lenguaje:
+
+1. **Separar en tokens**: recortar y separar la palabra del comando.
+2. **Despachar**: hacer `match` sobre el comando.
+3. **Parsear los argumentos** de ese comando, fallando con un error preciso.
+4. **Comprobar que no sobra nada** y que no falta nada.
+
+En Rust, el paso 2 es un `match` sobre un `&str`, y el compilador te obliga a tratar el caso de "cualquier otra cosa". El paso 3 reutiliza los parsers que ya tienes (`u32`, `Tide`) mediante `parse()` y `?`.
+
+# Un iterador de palabras
+`split_whitespace()` devuelve un iterador. Puedes ir sacando palabras de una en una con `next()`, que te da un `Option<&str>`:
+
+```rust
+let mut words = line.split_whitespace();
+// para "ACK 42":
+let command = words.next();  // Some("ACK")
+let number = words.next();   // Some("42")
+let extra = words.next();    // None, ¡bien!
+```
+
+Como `words` recuerda su posición, puedes pasarle lo que queda a una función auxiliar, o recorrer el resto con `for word in words`.
+
+# Rellenar campos en cualquier orden
+Para `REPORT`, empieza con tres `Option` a `None`, rellena cada uno cuando llegue su campo y rechaza un campo que ya hayas rellenado. Al final, `ok_or` convierte uno que falte en `MissingField`:
+
+```rust
+let mut wind: Option<u32> = None;
+// ...para cada palabra...
+// al final:
+let wind = wind.ok_or(ParseError::MissingField("wind"))?;
+```
+
+# Los errores son parte del protocolo
+El servidor responderá a una línea mala con `ERR <motivo>`, usando el `Display` de `ParseError`. Así que el error tiene que decir **qué** estaba mal, no solo "línea mala". Por eso cada variante lleva el texto culpable, y por eso el parser tiene que pararse en el **primer** problema en lugar de intentar adivinar.
+'''
+
+task = '''
+Implementa `FromStr` y `Display` para `Message`. Reglas de parseo (los espacios alrededor y entre palabras dan igual; se distinguen mayúsculas y minúsculas):
+
+- Una línea en blanco -> `Empty`.
+- La primera palabra es el comando. Si no es `REPORT`, `PING`, `ACK` ni `QUIT` -> `UnknownCommand(word)`.
+- `PING` y `QUIT` no llevan nada. Una palabra de más -> `UnknownField(word)`.
+- `ACK` lleva exactamente un `u32`. Sin número -> `MissingField("number")`. Si no es un `u32` -> `BadNumber(word)`. Una palabra de más tras el número -> `UnknownField(word)`.
+- `REPORT` lleva `island`, `wind` y `tide`, como palabras `key=value` en cualquier orden. Revisa las palabras de izquierda a derecha y para en el primer problema:
+  - una palabra sin `=` -> `UnknownField(word)`;
+  - una clave que no sea `island`, `wind` ni `tide`, o una clave ya vista -> `UnknownField(key)`;
+  - un `wind` malo -> `BadNumber(value)`, un `tide` malo -> `BadTide(value)`.
+  - Después comprueba `island`, `wind` y `tide`, en ese orden: si falta uno -> `MissingField("island")` (o `"wind"`, `"tide"`).
+
+`Display` escribe la línea canónica: `REPORT island=Tidewater wind=12 tide=HIGH`, `PING`, `ACK 42`, `QUIT`.
+'''
+
+examples = '''
+```
+// parse(s) significa s.parse::<Message>()
+parse("PING")         // Ok(Ping)
+parse("   PING   ")   // Ok(Ping)
+parse("QUIT\r")       // Ok(Quit)
+parse("ACK 42")       // Ok(Ack(42))
+parse("\tACK \t 7 ")  // Ok(Ack(7))
+parse("REPORT island=Hive wind=3 tide=LOW")
+  // Ok(Report { island: "Hive",
+  //             wind: 3, tide: Low })
+parse("REPORT tide=LOW wind=3 island=Hive")
+  // lo mismo (en cualquier orden)
+
+// En blanco o comando desconocido:
+parse("")             // Err(Empty)
+parse("   \t  ")      // Err(Empty)
+parse("HELLO")
+  // Err(UnknownCommand("HELLO"))
+parse("ping")
+  // Err(UnknownCommand("ping"))
+parse("REPORTS island=A")
+  // Err(UnknownCommand("REPORTS"))
+parse("island=Hive wind=3")
+  // Err(UnknownCommand("island=Hive"))
+
+// PING, QUIT y ACK:
+parse("PING now")
+  // Err(UnknownField("now"))
+parse("QUIT please thanks")
+  // Err(UnknownField("please"))
+parse("ACK")
+  // Err(MissingField("number"))
+parse("ACK forty")
+  // Err(BadNumber("forty"))
+parse("ACK -1")       // Err(BadNumber("-1"))
+parse("ACK 4294967296")
+  // Err(BadNumber("4294967296"))
+parse("ACK 1 2")      // Err(UnknownField("2"))
+
+// REPORT, campos que faltan:
+parse("REPORT")
+  // Err(MissingField("island"))
+parse("REPORT island=Hive tide=LOW")
+  // Err(MissingField("wind"))
+parse("REPORT wind=3 island=Hive")
+  // Err(MissingField("tide"))
+parse("REPORT wind=3 tide=LOW")
+  // Err(MissingField("island"))
+
+// REPORT, palabras malas:
+parse("REPORT island=A wind=gale tide=LOW")
+  // Err(BadNumber("gale"))
+parse("REPORT island=A wind= tide=LOW")
+  // Err(BadNumber(""))
+parse("REPORT island=A wind=12.5 tide=LOW")
+  // Err(BadNumber("12.5"))
+parse("REPORT island=A wind=3 tide=high")
+  // Err(BadTide("high"))
+parse("REPORT island=A wind=3 tide=MID")
+  // Err(BadTide("MID"))
+parse("REPORT island=A wind=3 tide=LOW x=1")
+  // Err(UnknownField("x"))
+parse("REPORT island=A wind tide=LOW")
+  // Err(UnknownField("wind")) (sin =)
+parse("REPORT island=A island=B")
+  // Err(UnknownField("island")) (repetido)
+parse("REPORT Island=Hive")
+  // Err(UnknownField("Island"))
+
+// Gana el primer problema:
+parse("REPORT wind=x tide=MID")
+  // Err(BadNumber("x"))
+parse("REPORT tide=MID wind=x")
+  // Err(BadTide("MID"))
+parse("REPORT junk wind=3")
+  // Err(UnknownField("junk"))
+
+// Display:
+Message::Ping.to_string()     // "PING"
+Message::Ack(42).to_string()  // "ACK 42"
+parse("REPORT tide=LOW wind=007 island=Hive")
+  .unwrap().to_string()
+  // "REPORT island=Hive wind=7 tide=LOW"
+```
+'''
+
+starter = '''
+use std::fmt;
+use std::str::FromStr;
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Tide {
+    High,
+    Low,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+enum Message {
+    Report { island: String, wind: u32, tide: Tide },
+    Ping,
+    Ack(u32),
+    Quit,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+enum ParseError {
+    Empty,
+    UnknownCommand(String),
+    MissingField(&'static str),
+    BadNumber(String),
+    BadTide(String),
+    UnknownField(String),
+}
+
+// ---- De las notas de Pip y la torre de Wren. Listo para usar. ----
+
+impl FromStr for Tide {
+    type Err = ParseError;
+
+    fn from_str(s: &str) -> Result<Tide, ParseError> {
+        match s {
+            "HIGH" => Ok(Tide::High),
+            "LOW" => Ok(Tide::Low),
+            other => Err(ParseError::BadTide(other.to_string())),
+        }
+    }
+}
+
+impl fmt::Display for Tide {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            Tide::High => write!(f, "HIGH"),
+            Tide::Low => write!(f, "LOW"),
+        }
+    }
+}
+
+// El servidor responderá a las líneas malas con: ERR <este texto>
+impl fmt::Display for ParseError {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            ParseError::Empty => write!(f, "empty line"),
+            ParseError::UnknownCommand(c) => write!(f, "unknown command: {c}"),
+            ParseError::MissingField(name) => write!(f, "missing field: {name}"),
+            ParseError::BadNumber(n) => write!(f, "bad number: {n}"),
+            ParseError::BadTide(t) => write!(f, "bad tide: {t}"),
+            ParseError::UnknownField(x) => write!(f, "unexpected field: {x}"),
+        }
+    }
+}
+
+// ---- Tu parte. ----
+
+impl FromStr for Message {
+    type Err = ParseError;
+
+    fn from_str(line: &str) -> Result<Message, ParseError> {
+        todo!()
+    }
+}
+
+impl fmt::Display for Message {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        todo!()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_a_ping() {
+        assert_eq!("PING".parse::<Message>(), Ok(Message::Ping));
+    }
+}
+'''
+
+tests = '''
+    fn report(island: &str, wind: u32, tide: Tide) -> Message {
+        Message::Report { island: island.to_string(), wind, tide }
+    }
+
+    fn parse(line: &str) -> Result<Message, ParseError> {
+        line.parse::<Message>()
+    }
+
+    #[test]
+    fn parses_simple_commands() {
+        assert_eq!(parse("PING"), Ok(Message::Ping));
+        assert_eq!(parse("QUIT"), Ok(Message::Quit));
+        assert_eq!(parse("ACK 42"), Ok(Message::Ack(42)));
+        assert_eq!(parse("ACK 0"), Ok(Message::Ack(0)));
+    }
+
+    #[test]
+    fn parses_a_report() {
+        assert_eq!(parse("REPORT island=Tidewater wind=12 tide=HIGH"), Ok(report("Tidewater", 12, Tide::High)));
+    }
+
+    #[test]
+    fn report_fields_in_any_order() {
+        assert_eq!(parse("REPORT tide=LOW island=Archive wind=3"), Ok(report("Archive", 3, Tide::Low)));
+        assert_eq!(parse("REPORT wind=0 tide=HIGH island=Hive"), Ok(report("Hive", 0, Tide::High)));
+    }
+
+    #[test]
+    fn frayed_whitespace() {
+        assert_eq!(parse("   PING   "), Ok(Message::Ping));
+        assert_eq!(parse("QUIT\r"), Ok(Message::Quit), "final de línea de Windows");
+        assert_eq!(parse("\tACK \t 7 "), Ok(Message::Ack(7)), "tabuladores");
+        assert_eq!(
+            parse("  REPORT   island=Foundry    wind=5  tide=LOW  "),
+            Ok(report("Foundry", 5, Tide::Low))
+        );
+    }
+
+    #[test]
+    fn blank_lines_are_empty() {
+        assert_eq!(parse(""), Err(ParseError::Empty));
+        assert_eq!(parse("   \t  "), Err(ParseError::Empty));
+    }
+
+    #[test]
+    fn unknown_commands() {
+        assert_eq!(parse("HELLO"), Err(ParseError::UnknownCommand("HELLO".to_string())));
+        assert_eq!(parse("ping"), Err(ParseError::UnknownCommand("ping".to_string())), "los comandos distinguen mayúsculas y minúsculas");
+        assert_eq!(parse("~~#@!%~~ zzz"), Err(ParseError::UnknownCommand("~~#@!%~~".to_string())), "el ruido de la Estática");
+        assert_eq!(parse("REPORTS island=A"), Err(ParseError::UnknownCommand("REPORTS".to_string())));
+        assert_eq!(parse("island=Tidewater wind=12"), Err(ParseError::UnknownCommand("island=Tidewater".to_string())));
+    }
+
+    #[test]
+    fn ping_and_quit_take_nothing() {
+        assert_eq!(parse("PING now"), Err(ParseError::UnknownField("now".to_string())));
+        assert_eq!(parse("QUIT please thanks"), Err(ParseError::UnknownField("please".to_string())));
+    }
+
+    #[test]
+    fn bad_acks() {
+        assert_eq!(parse("ACK"), Err(ParseError::MissingField("number")));
+        assert_eq!(parse("ACK   "), Err(ParseError::MissingField("number")));
+        assert_eq!(parse("ACK forty"), Err(ParseError::BadNumber("forty".to_string())));
+        assert_eq!(parse("ACK -1"), Err(ParseError::BadNumber("-1".to_string())));
+        assert_eq!(parse("ACK 4294967296"), Err(ParseError::BadNumber("4294967296".to_string())), "demasiado grande para un u32");
+        assert_eq!(parse("ACK 1 2"), Err(ParseError::UnknownField("2".to_string())));
+    }
+
+    #[test]
+    fn missing_report_fields() {
+        assert_eq!(parse("REPORT"), Err(ParseError::MissingField("island")));
+        assert_eq!(parse("REPORT island=Tidewater tide=LOW"), Err(ParseError::MissingField("wind")));
+        assert_eq!(parse("REPORT wind=3 island=Tidewater"), Err(ParseError::MissingField("tide")));
+        assert_eq!(parse("REPORT wind=3 tide=LOW"), Err(ParseError::MissingField("island")));
+    }
+
+    #[test]
+    fn bad_report_values() {
+        assert_eq!(parse("REPORT island=Hive wind=gale tide=LOW"), Err(ParseError::BadNumber("gale".to_string())));
+        assert_eq!(parse("REPORT island=Hive wind= tide=LOW"), Err(ParseError::BadNumber("".to_string())));
+        assert_eq!(parse("REPORT island=Hive wind=12.5 tide=LOW"), Err(ParseError::BadNumber("12.5".to_string())));
+        assert_eq!(parse("REPORT island=Hive wind=3 tide=high"), Err(ParseError::BadTide("high".to_string())));
+        assert_eq!(parse("REPORT island=Hive wind=3 tide=MID"), Err(ParseError::BadTide("MID".to_string())));
+    }
+
+    #[test]
+    fn unexpected_report_fields() {
+        assert_eq!(parse("REPORT island=Hive wind=3 tide=LOW color=red"), Err(ParseError::UnknownField("color".to_string())));
+        assert_eq!(parse("REPORT island=Hive wind tide=LOW"), Err(ParseError::UnknownField("wind".to_string())), "una palabra sin =");
+        assert_eq!(
+            parse("REPORT island=Hive wind=3 tide=LOW island=Archive"),
+            Err(ParseError::UnknownField("island".to_string())),
+            "un campo repetido"
+        );
+        assert_eq!(parse("REPORT Island=Hive wind=3 tide=LOW"), Err(ParseError::UnknownField("Island".to_string())), "las claves distinguen mayúsculas y minúsculas");
+    }
+
+    #[test]
+    fn first_problem_wins() {
+        assert_eq!(parse("REPORT wind=x tide=MID"), Err(ParseError::BadNumber("x".to_string())));
+        assert_eq!(parse("REPORT tide=MID wind=x"), Err(ParseError::BadTide("MID".to_string())));
+        assert_eq!(parse("REPORT junk wind=3"), Err(ParseError::UnknownField("junk".to_string())));
+    }
+
+    #[test]
+    fn displays_the_wire_format() {
+        assert_eq!(Message::Ping.to_string(), "PING");
+        assert_eq!(Message::Quit.to_string(), "QUIT");
+        assert_eq!(Message::Ack(42).to_string(), "ACK 42");
+        assert_eq!(report("Tidewater", 12, Tide::High).to_string(), "REPORT island=Tidewater wind=12 tide=HIGH");
+        assert_eq!(report("Hive", 0, Tide::Low).to_string(), "REPORT island=Hive wind=0 tide=LOW");
+    }
+
+    #[test]
+    fn every_message_round_trips() {
+        let mut messages = vec![Message::Ping, Message::Quit];
+        for n in [0, 1, 42, 65535, u32::MAX] {
+            messages.push(Message::Ack(n));
+        }
+        for island in ["Tidewater", "Archive", "Signal_Tower", "Warden's"] {
+            for wind in [0, 7, 120, u32::MAX] {
+                for tide in [Tide::High, Tide::Low] {
+                    messages.push(report(island, wind, tide));
+                }
+            }
+        }
+        for m in messages {
+            let line = m.to_string();
+            assert_eq!(parse(&line), Ok(m), "ida y vuelta de: {line}");
+        }
+    }
+
+    #[test]
+    fn normalizes_messy_lines() {
+        let messy = "  REPORT  tide=LOW wind=007   island=Archive ";
+        assert_eq!(parse(messy).unwrap().to_string(), "REPORT island=Archive wind=7 tide=LOW");
+    }
+
+    #[test]
+    fn a_night_of_static() {
+        let night = "PING\n\nREPORT island=Hive wind=31 tide=LOW\n#~#~#~\nACK 3\nACK x\nQUIT now\nQUIT";
+        let replies: Vec<String> = night
+            .lines()
+            .map(|line| match line.parse::<Message>() {
+                Ok(m) => format!("OK {m}"),
+                Err(e) => format!("ERR {e}"),
+            })
+            .collect();
+        assert_eq!(
+            replies,
+            [
+                "OK PING",
+                "ERR empty line",
+                "OK REPORT island=Hive wind=31 tide=LOW",
+                "ERR unknown command: #~#~#~",
+                "OK ACK 3",
+                "ERR bad number: x",
+                "ERR unexpected field: now",
+                "OK QUIT",
+            ]
+        );
+    }
+'''
+
+hints = [
+  '''Empieza con `let mut words = line.split_whitespace();` y `let command = words.next().ok_or(ParseError::Empty)?;`. Luego `match command { "PING" => ..., "QUIT" => ..., "ACK" => ..., "REPORT" => ..., other => Err(ParseError::UnknownCommand(other.to_string())) }`. Para PING/QUIT, `if let Some(extra) = words.next()` significa que había una palabra de más.''',
+  '''Para ACK: `let n = words.next().ok_or(ParseError::MissingField("number"))?;`, parséalo con `.map_err(|_| ParseError::BadNumber(n.to_string()))?` y luego comprueba que `words.next()` es `None`. Para REPORT, una función auxiliar `fn parse_report<'a>(words: impl Iterator<Item = &'a str>) -> Result<Message, ParseError>` lo deja todo ordenado, o recorre directamente `for word in words` ahí mismo.''',
+  '''Bucle de REPORT: `let (key, value) = word.split_once('=').ok_or(ParseError::UnknownField(word.to_string()))?;` y luego `match key { "island" if island.is_none() => island = Some(value.to_string()), "wind" if wind.is_none() => ..., "tide" if tide.is_none() => tide = Some(value.parse()?), _ => return Err(ParseError::UnknownField(key.to_string())) }`. Display: `Message::Report { island, wind, tide } => write!(f, "REPORT island={island} wind={wind} tide={tide}")`.''',
+]
+
+solution = '''
+use std::fmt;
+use std::str::FromStr;
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Tide {
+    High,
+    Low,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+enum Message {
+    Report { island: String, wind: u32, tide: Tide },
+    Ping,
+    Ack(u32),
+    Quit,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+enum ParseError {
+    Empty,
+    UnknownCommand(String),
+    MissingField(&'static str),
+    BadNumber(String),
+    BadTide(String),
+    UnknownField(String),
+}
+
+impl FromStr for Tide {
+    type Err = ParseError;
+
+    fn from_str(s: &str) -> Result<Tide, ParseError> {
+        match s {
+            "HIGH" => Ok(Tide::High),
+            "LOW" => Ok(Tide::Low),
+            other => Err(ParseError::BadTide(other.to_string())),
+        }
+    }
+}
+
+impl fmt::Display for Tide {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            Tide::High => write!(f, "HIGH"),
+            Tide::Low => write!(f, "LOW"),
+        }
+    }
+}
+
+impl fmt::Display for ParseError {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            ParseError::Empty => write!(f, "empty line"),
+            ParseError::UnknownCommand(c) => write!(f, "unknown command: {c}"),
+            ParseError::MissingField(name) => write!(f, "missing field: {name}"),
+            ParseError::BadNumber(n) => write!(f, "bad number: {n}"),
+            ParseError::BadTide(t) => write!(f, "bad tide: {t}"),
+            ParseError::UnknownField(x) => write!(f, "unexpected field: {x}"),
+        }
+    }
+}
+
+fn no_more<'a>(mut words: impl Iterator<Item = &'a str>) -> Result<(), ParseError> {
+    match words.next() {
+        Some(extra) => Err(ParseError::UnknownField(extra.to_string())),
+        None => Ok(()),
+    }
+}
+
+fn parse_report<'a>(words: impl Iterator<Item = &'a str>) -> Result<Message, ParseError> {
+    let mut island: Option<String> = None;
+    let mut wind: Option<u32> = None;
+    let mut tide: Option<Tide> = None;
+    for word in words {
+        let (key, value) = word.split_once('=').ok_or(ParseError::UnknownField(word.to_string()))?;
+        match key {
+            "island" if island.is_none() => island = Some(value.to_string()),
+            "wind" if wind.is_none() => {
+                let n: u32 = value.parse().map_err(|_| ParseError::BadNumber(value.to_string()))?;
+                wind = Some(n);
+            }
+            "tide" if tide.is_none() => tide = Some(value.parse()?),
+            _ => return Err(ParseError::UnknownField(key.to_string())),
+        }
+    }
+    Ok(Message::Report {
+        island: island.ok_or(ParseError::MissingField("island"))?,
+        wind: wind.ok_or(ParseError::MissingField("wind"))?,
+        tide: tide.ok_or(ParseError::MissingField("tide"))?,
+    })
+}
+
+impl FromStr for Message {
+    type Err = ParseError;
+
+    fn from_str(line: &str) -> Result<Message, ParseError> {
+        let mut words = line.split_whitespace();
+        let command = words.next().ok_or(ParseError::Empty)?;
+        match command {
+            "PING" => {
+                no_more(words)?;
+                Ok(Message::Ping)
+            }
+            "QUIT" => {
+                no_more(words)?;
+                Ok(Message::Quit)
+            }
+            "ACK" => {
+                let n = words.next().ok_or(ParseError::MissingField("number"))?;
+                let n: u32 = n.parse().map_err(|_| ParseError::BadNumber(n.to_string()))?;
+                no_more(words)?;
+                Ok(Message::Ack(n))
+            }
+            "REPORT" => parse_report(words),
+            other => Err(ParseError::UnknownCommand(other.to_string())),
+        }
+    }
+}
+
+impl fmt::Display for Message {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            Message::Report { island, wind, tide } => write!(f, "REPORT island={island} wind={wind} tide={tide}"),
+            Message::Ping => write!(f, "PING"),
+            Message::Ack(n) => write!(f, "ACK {n}"),
+            Message::Quit => write!(f, "QUIT"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_a_ping() {
+        assert_eq!("PING".parse::<Message>(), Ok(Message::Ping));
+    }
+
+    #[test]
+    fn writes_an_ack() {
+        assert_eq!(Message::Ack(7).to_string(), "ACK 7");
+    }
+}
+'''

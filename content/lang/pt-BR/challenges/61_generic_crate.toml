@@ -1,0 +1,327 @@
+title = "Uma Caixa Serve para Tudo"
+
+intro = [
+  { say = "Ah! Você consertou a balança do Brann? Então talvez consiga consertar os meus caixotes. Por favor?" },
+  { say = "Eu escrevi um CogCrate. Depois um SpringCrate. Depois um LensCrate. É tudo o mesmo código! Estou me afogando em copia-e-cola." },
+  { say = "E a minha máquina de 'achar a peça mais pesada' nem compila. Ela diz que não sabe o que é peso!" },
+  { say = "Uma caixa para todo tipo de peça... isso é trabalho para genéricos. E a máquina precisa de um *limite de trait* (trait bound)." },
+]
+outro = [
+  { say = "Um tipo de caixa para tudo. Engrenagens, molas, até palavras soltas! Estou apagando TANTO código." },
+  { say = "A Inspetora Gauge está ao norte, no Salão dos Padrões. Vou baixar a ponte. Não deixe ela medir você, ela tem essa mania." },
+]
+
+lesson = '''
+# Genéricos
+Como os templates do C++ ou os genéricos do Java, C# e TypeScript, o Rust deixa você escrever o código uma vez para muitos tipos. `T` é um **parâmetro de tipo**:
+
+```rust
+struct Crate<T> {
+    items: Vec<T>,
+}
+
+impl<T> Crate<T> {
+    fn pack(&mut self, item: T) {
+        self.items.push(item);
+    }
+}
+```
+
+`Crate<Cog>` e `Crate<String>` são dois tipos diferentes, construídos a partir de uma definição só.
+
+# Limites de trait (trait bounds)
+Dentro de uma função genérica, o Rust só deixa você fazer o que os limites prometem. Ao contrário dos templates do C++, ele não vai "tentar para ver no que dá". Isto não compila:
+
+```rust
+fn heaviest<T>(parts: &[T]) -> u32 {
+    parts[0].weight()   // erro: T pode não ter weight()
+}
+```
+
+Adicione um **limite** para prometer que todo `T` é uma `Part`: `fn heaviest<T: Part>(...)`. Vários limites se juntam com `+`: `T: Part + Clone`.
+
+# Cláusulas `where`
+Quando os limites ficam compridos, mova-os para depois da assinatura:
+
+```rust
+fn compare<A, B>(a: &A, b: &B) -> bool
+where
+    A: Part,
+    B: Part,
+{ ... }
+```
+
+Dois parâmetros `A` e `B` podem ser tipos **diferentes**. Com um único `T` para os dois, eles teriam que ser do mesmo tipo.
+
+# Limites num bloco impl
+Coloque um limite em só um bloco `impl` e os métodos dele só existem quando `T` cumpre o limite. Uma `Crate<String>` ainda pode receber itens, mas só uma caixa de `Part`s tem `total_weight`.
+
+# Custo zero
+O compilador faz uma cópia separada de uma função genérica para cada tipo com que você a usa (isso se chama **monomorfização**). Código genérico roda tão rápido quanto código escrito à mão para aquele tipo: não há boxing nem verificações de tipo em tempo de execução.
+
+O `&impl Part` da bancada anterior é um atalho para um genérico: `fn f(p: &impl Part)` é o mesmo que `fn f<P: Part>(p: &P)`.
+'''
+
+task = '''
+`Part`, `Cog` e `Spring` vêm da bancada do Brann.
+
+- `Crate::total_weight`: a soma dos pesos de tudo o que está na caixa (`0` se estiver vazia).
+- `heaviest(parts)`: a peça mais pesada, ou `None` para um slice vazio. O laço já está escrito: só falta o limite certo. Em caso de empate, vale a primeira peça.
+- `same_weight(a, b)`: `true` se as duas peças pesam o mesmo. Elas podem ser de tipos **diferentes**, como uma `Cog` e uma `Spring`. Use uma cláusula `where`.
+'''
+
+examples = '''
+```
+let mut c = Crate::new();
+c.pack(Cog { teeth: 10 });  // pesa 20
+c.pack(Cog { teeth: 3 });   // pesa 6
+c.len()           // 2
+c.total_weight()  // 26
+
+// uma Crate<Spring> com 1, 2 e 3 espiras
+springs.total_weight()  // 21 (4 + 7 + 10)
+// uma Crate<Cog> vazia
+empty.total_weight()    // 0
+
+let mut w: Crate<&str> = Crate::new();
+w.pack("não sou");
+w.pack("uma peça");
+w.len()           // 2
+w.total_weight()  // não compila:
+                  // &str não é uma Part
+
+let cogs = [Cog { teeth: 4 },
+    Cog { teeth: 20 }, Cog { teeth: 9 }];
+heaviest(&cogs)  // Some(&cogs[1]) (20 dentes)
+let springs = [Spring { coils: 2 },
+    Spring { coils: 5 }, Spring { coils: 5 }];
+heaviest(&springs)
+  // Some(&springs[1]) (empate: vale a primeira)
+let none: [Cog; 0] = [];
+heaviest(&none)  // None
+
+same_weight(&Cog { teeth: 8 },
+            &Spring { coils: 5 })
+  // true (16 e 16)
+same_weight(&Cog { teeth: 9 },
+            &Spring { coils: 5 })
+  // false (18 e 16)
+same_weight(&Cog { teeth: 3 },
+            &Cog { teeth: 3 })  // true
+```
+'''
+
+starter = '''
+// --- da bancada do Brann ---
+trait Part {
+    fn name(&self) -> String;
+    fn weight(&self) -> u32;
+}
+
+struct Cog {
+    teeth: u32,
+}
+
+struct Spring {
+    coils: u32,
+}
+
+impl Part for Cog {
+    fn name(&self) -> String {
+        format!("cog-{}", self.teeth)
+    }
+    fn weight(&self) -> u32 {
+        self.teeth * 2
+    }
+}
+
+impl Part for Spring {
+    fn name(&self) -> String {
+        format!("spring-{}", self.coils)
+    }
+    fn weight(&self) -> u32 {
+        self.coils * 3 + 1
+    }
+}
+
+// --- as caixas da Ivy ---
+struct Crate<T> {
+    items: Vec<T>,
+}
+
+// Estes funcionam para uma caixa de qualquer coisa.
+impl<T> Crate<T> {
+    fn new() -> Crate<T> {
+        Crate { items: Vec::new() }
+    }
+    fn pack(&mut self, item: T) {
+        self.items.push(item);
+    }
+    fn len(&self) -> usize {
+        self.items.len()
+    }
+}
+
+// Estes só fazem sentido para uma caixa de peças.
+impl<T: Part> Crate<T> {
+    fn total_weight(&self) -> u32 {
+        todo!()
+    }
+}
+
+// A peça mais pesada (a primeira, em caso de empate), ou None se não houver nenhuma.
+fn heaviest<T>(parts: &[T]) -> Option<&T> {
+    let mut best: Option<&T> = None;
+    for part in parts {
+        match best {
+            Some(b) if b.weight() >= part.weight() => {}
+            _ => best = Some(part),
+        }
+    }
+    best
+}
+
+// Duas peças (talvez de tipos diferentes) pesam o mesmo?
+// TODO: fn same_weight<A, B>(a: &A, b: &B) -> bool, com uma cláusula where.
+'''
+
+tests = '''
+    #[test]
+    fn crate_of_cogs() {
+        let mut c = Crate::new();
+        c.pack(Cog { teeth: 10 });
+        c.pack(Cog { teeth: 3 });
+        assert_eq!(c.len(), 2);
+        assert_eq!(c.total_weight(), 26);
+    }
+
+    #[test]
+    fn crate_of_springs() {
+        let mut c: Crate<Spring> = Crate::new();
+        c.pack(Spring { coils: 1 });
+        c.pack(Spring { coils: 2 });
+        c.pack(Spring { coils: 3 });
+        assert_eq!(c.total_weight(), 4 + 7 + 10);
+    }
+
+    #[test]
+    fn empty_crate_weighs_nothing() {
+        let c: Crate<Cog> = Crate::new();
+        assert_eq!(c.total_weight(), 0);
+    }
+
+    #[test]
+    fn crate_of_words_still_packs() {
+        let mut c: Crate<&str> = Crate::new();
+        c.pack("não sou");
+        c.pack("uma peça");
+        assert_eq!(c.len(), 2);
+    }
+
+    #[test]
+    fn finds_the_heaviest() {
+        let cogs = [Cog { teeth: 4 }, Cog { teeth: 20 }, Cog { teeth: 9 }];
+        assert_eq!(heaviest(&cogs).map(|c| c.teeth), Some(20));
+    }
+
+    #[test]
+    fn first_one_wins_a_tie() {
+        let springs = [Spring { coils: 2 }, Spring { coils: 5 }, Spring { coils: 5 }];
+        let best = heaviest(&springs).unwrap();
+        assert!(std::ptr::eq(best, &springs[1]), "em caso de empate, vale a primeira peça mais pesada");
+    }
+
+    #[test]
+    fn nothing_to_weigh() {
+        let none: [Cog; 0] = [];
+        assert!(heaviest(&none).is_none());
+    }
+
+    #[test]
+    fn different_parts_same_weight() {
+        // uma engrenagem de 8 dentes pesa 16, uma mola de 5 espiras pesa 16
+        assert!(same_weight(&Cog { teeth: 8 }, &Spring { coils: 5 }));
+        assert!(!same_weight(&Cog { teeth: 9 }, &Spring { coils: 5 }));
+        assert!(same_weight(&Cog { teeth: 3 }, &Cog { teeth: 3 }));
+    }
+'''
+
+hints = [
+  '''`heaviest` chama `.weight()` num `T`, mas nada garante que um `T` tenha esse método. Adicione o limite: `fn heaviest<T: Part>(parts: &[T]) -> Option<&T>`.''',
+  '''`total_weight` pode percorrer `&self.items` e somar `item.weight()`. Ou use iteradores: `self.items.iter().map(|p| p.weight()).sum()`.''',
+  '''`fn same_weight<A, B>(a: &A, b: &B) -> bool where A: Part, B: Part { a.weight() == b.weight() }`''',
+]
+
+solution = '''
+trait Part {
+    fn name(&self) -> String;
+    fn weight(&self) -> u32;
+}
+
+struct Cog {
+    teeth: u32,
+}
+
+struct Spring {
+    coils: u32,
+}
+
+impl Part for Cog {
+    fn name(&self) -> String {
+        format!("cog-{}", self.teeth)
+    }
+    fn weight(&self) -> u32 {
+        self.teeth * 2
+    }
+}
+
+impl Part for Spring {
+    fn name(&self) -> String {
+        format!("spring-{}", self.coils)
+    }
+    fn weight(&self) -> u32 {
+        self.coils * 3 + 1
+    }
+}
+
+struct Crate<T> {
+    items: Vec<T>,
+}
+
+impl<T> Crate<T> {
+    fn new() -> Crate<T> {
+        Crate { items: Vec::new() }
+    }
+    fn pack(&mut self, item: T) {
+        self.items.push(item);
+    }
+    fn len(&self) -> usize {
+        self.items.len()
+    }
+}
+
+impl<T: Part> Crate<T> {
+    fn total_weight(&self) -> u32 {
+        self.items.iter().map(|p| p.weight()).sum()
+    }
+}
+
+fn heaviest<T: Part>(parts: &[T]) -> Option<&T> {
+    let mut best: Option<&T> = None;
+    for part in parts {
+        match best {
+            Some(b) if b.weight() >= part.weight() => {}
+            _ => best = Some(part),
+        }
+    }
+    best
+}
+
+fn same_weight<A, B>(a: &A, b: &B) -> bool
+where
+    A: Part,
+    B: Part,
+{
+    a.weight() == b.weight()
+}
+'''
