@@ -41,10 +41,25 @@ ACK 42
 QUIT
 ```
 
-- `REPORT` has `key=value` fields: `island` (string, no spaces), `wind` (u32), `tide`
-  (`HIGH` | `LOW`). Field order may vary; unknown keys are an error.
-- `ACK <n>` acknowledges message number `n` (u32).
-- Servers answer bad lines with `ERR <reason>` and keep going (the Static sends garbage).
+- `REPORT` has `key=value` fields: `island` (one or more characters, no whitespace; an
+  empty `island=` counts as missing), `wind` (u32), `tide` (`HIGH` | `LOW`). Field order may
+  vary; unknown keys, a key given twice and a word without `=` are errors.
+- `PING` and `QUIT` take nothing; `ACK <n>` takes exactly one u32. Extra words are errors.
+- The Lighthouse answers `REPORT` and `PING` with `ACK <n>` (n numbers them, across all
+  beacons), sends **nothing** back for an `ACK` (nobody acknowledges an ACK, matching
+  `needs_reply` in ch3), hangs up on `QUIT`, and answers bad lines with `ERR <reason>` and
+  keeps going (the Static sends garbage). There is no `PONG`.
+- `<reason>` is `ParseError`'s Display, worded as in ch4: `empty line`, `unknown command: X`,
+  `missing field: X` (`island`/`wind`/`tide`, or `number` for a bare `ACK`), `bad number: X`,
+  `bad tide: X`, `unknown field: X`. These are wire text: never translated.
+- The epilogue adds one word, `ASK <island>`, answered with that island's latest `REPORT` line
+  or `ERR unknown island: <island>`.
+
+From ch7 on, later challenges carry **the player's own ch7 parser** (`74_lantern_protocol`'s
+reference solution, verbatim, under the header "Your parser from the Signal Tower") so the
+player can paste their own code over it. Change it in one place, then in every copy
+(84, 91-94, e2). From 94 on, the ch9 beacon client (`send_message`, `confirm`) is carried the
+same way, under "Your beacon client from the pier".
 
 The canonical Rust model (introduced in ch3, parsed in ch7, served in ch9) — keep these exact
 names so later chapters can build on earlier ones:
@@ -127,11 +142,16 @@ Assembly Line (gears).
 Cast: Operator Wren (villager, tint), the old Keeper's log (sign), Ferrous.
 1. `split_signals` — `split`, `split_whitespace`, `trim`, `parse`, `splitn`/`split_once`;
    writing your own `#[test]`s. **(unlocks Test Runner)**
-2. `key_values` — parsing `key=value` fields into a struct/HashMap with errors.
+2. `relay_chain` — Keeper Odo's relay chain: `Box<T>` for a recursive type (E0072), and a
+   shared logbook `Rc<RefCell<Vec<String>>>` (`Rc::clone`, `strong_count`, `borrow_mut`,
+   interior mutability). Comes before the Hive, whose `shared_honey` swaps `Rc` for `Arc`.
 3. `tide_from_str` — `impl FromStr` (for `Tide`), `str::parse::<T>()`.
 4. `round_trip` — `impl Display` so `parse(display(x)) == x`; protocol design notes.
 5. `lantern_protocol` — capstone: `impl FromStr for Message` (all four commands, the ch4
-   `ParseError`), plus `Display` back to the wire format.
+   `ParseError`), plus `Display` back to the wire format. Also teaches `key=value` fields in
+   any order (Options + match guards, duplicates refused), `while let` over an iterator, and
+   `ok_or` vs `ok_or_else` (eager vs lazy). Its solution is the parser every later chapter
+   carries.
 
 ### Ch8 — The Hive (`hive`)
 "Chapter 8: Concurrency". Worker automatons used to run the network in parallel; the
@@ -143,7 +163,8 @@ Static has scrambled them — and here it appears in person. Cast: Queen Cogswor
 4. `scoped_swarm` — `thread::scope` borrowing, avoiding deadlocks.
 5. `coordinate_hive` — capstone: a worker pool over a job channel that processes protocol
    lines, rejects garbage ("the Static's noise"), and collects results. The Static retreats
-   toward the Lighthouse.
+   toward the Lighthouse. The reader is passed as a `fn` pointer so the tests can hand in a
+   slow one and catch workers that hold the lock while working.
 
 ### Ch9 — The Lighthouse (`lighthouse`)
 "Chapter 9: The Lighthouse (Networking)". `beacon_sprite = "lighthouse"`,
@@ -151,16 +172,22 @@ Static has scrambled them — and here it appears in person. Cast: Queen Cogswor
 Warden (warden), Captain Brine (captain), the Static (static), Ferrous.
 1. `first_light` — `TcpListener::bind("127.0.0.1:0")`, `accept`, write a greeting.
 2. `line_by_line` — `BufReader::lines` over a `TcpStream`, answering each line using the
-   protocol parser (`ACK`/`ERR`).
-3. `beacon_client` — `TcpStream::connect`, send a `REPORT`, read the reply.
-4. `many_beacons` — a thread per connection, shared state `Arc<Mutex<...>>`.
+   protocol parser: a `Reply` enum (`Line`/`Silence`/`HangUp`) for ACK / nothing / QUIT.
+3. `beacon_client` — `TcpStream::connect`, timeouts, `send_message`; `confirm` returns
+   `Result<u32, Box<dyn Error>>` mixing `io::Error` and `ParseError` (`impl Error for
+   ParseError {}`), `fn main() -> Result<(), Box<dyn Error>>`, `downcast_ref`.
+4. `many_beacons` — a thread per connection, shared state `Arc<Mutex<...>>`. Ilse's intro is
+   short; the Keepers' backstory is her optional `done` talk on the island afterwards.
 5. `defeat_the_static` — capstone: the robust concurrent Lighthouse server: many clients,
-   garbage lines get `ERR`, `QUIT` closes, reports are aggregated. The Static is defeated,
-   the Lighthouse relights, Ferrous's claws un-rust; the credits roll.
-   **(unlocks Lantern Theme)**
+   garbage lines get `ERR`, silent ones time out, `QUIT` closes, reports are aggregated;
+   teaches `#[derive(Default)]` and `let ... else`. The file also carries the player's beacon
+   client, and the climax test sails Brine's fleet (40 `confirm` calls) into the player's
+   own server, next to a 60-connection Static flood. The Static is defeated, the Lighthouse
+   relights, Ferrous's claws un-rust; the credits roll. **(unlocks Lantern Theme)**
 
 Networking rules for tests: bind `127.0.0.1:0` only, give every socket a read timeout,
-join threads, and finish well under the 5 s run limit.
+join threads, and finish well under the run limit (tests run one at a time). On Windows a
+`try_clone`d socket keeps its own read timeout: set it on the handle you read from.
 
 ### Epilogue — Dawn Harbor (`dawn_harbor`)
 "Epilogue: Beyond the Lighthouse". After the credits, the boat takes you to Dawn Harbor,
@@ -168,9 +195,11 @@ where new apprentice Keepers gather. Cast: Keeper Ilse (elder, tint), Apprentice
 (villager, `voice = "kid"`, visiting from the Guild), Captain Brine (captain).
 1. `thread_pool` — a fixed worker pool with graceful shutdown via `Drop`.
 2. `handler_table` — routing commands with trait objects / `Box<dyn Fn(&str) -> String>`.
-3. `next_horizons` — a gentle send-off challenge tying the whole journey together. Its
-   lesson introduces what to learn next (Cargo and crates.io, `serde`, `async`/`tokio`)
-   as reading — the game compiles with plain `rustc` and no crates, so challenges stay std-only.
+3. `next_horizons` ("The Keeper's Word") — every Keeper adds a word to the protocol: the
+   player adds `ASK <island>` end to end (variant, parser, `Display`, server arm, client
+   `ask`), with the compiler's E0004 pointing at every `match` to update. Its lesson also
+   introduces what to learn next (Cargo and crates.io, `serde`, `async`/`tokio`) as reading —
+   the game compiles with plain `rustc` and no crates, so challenges stay std-only.
 
 ## Island chaining
 

@@ -8,7 +8,7 @@ intro = [
 ]
 outro = [
   { say = "Quatro ajudantes, uma fila e nenhum caixote no chão. Quando fechei o porto, eles terminaram e saíram em fila. Uma beleza." },
-  { say = "Baixei a passarela para a vila. O jovem Tam está lá em cima com uma geringonça que não para de dizer 'ERR'." },
+  { say = "A minha tripulação já foi assentar tábuas até a vila, que turma animada. O jovem Tam está lá em cima com uma geringonça que não para de dizer 'ERR'." },
   { say = "Aliás, Vigia: o livro oficial do Rust constrói quase exatamente este pool no projeto final. Você já fez isso!" },
 ]
 
@@ -251,9 +251,9 @@ tests = '''
 '''
 
 hints = [
-  '''`execute` é uma linha só: `self.sender.as_ref().unwrap().send(Box::new(f)).unwrap();` (`as_ref` transforma `&Option<Sender>` em `Option<&Sender>`, para você pegar emprestado sem tirá-lo de lá.)''',
-  '''O trabalhador: `let handle = thread::spawn(move || loop { let message = receiver.lock().unwrap().recv(); match message { Ok(job) => job(), Err(_) => break } });` e depois `Worker { id, handle: Some(handle) }`. Mantenha `lock()` e `recv()` na sua própria instrução `let`, para que a trava seja solta antes de `job()` rodar.''',
-  '''`impl Drop for ThreadPool { fn drop(&mut self) { drop(self.sender.take()); for worker in &mut self.workers { if let Some(handle) = worker.handle.take() { handle.join().unwrap(); } } } }`. Descarte o sender **antes** do join, senão os trabalhadores vão esperar para sempre.''',
+  '''Rode e veja quais testes falham: `runs_every_job` precisa de `execute` e do loop do trabalhador, e `drop_waits_for_slow_jobs` precisa da implementação de `Drop`. Os comentários em `Worker::new` e no fim do código inicial listam os passos.''',
+  '''`execute`: `Box::new(f)` cria um `Job`, e o sender fica dentro de um `Option`, então pegue-o emprestado com `as_ref()`. O trabalhador: `thread::spawn(move || loop { ... })`, pegando cada tarefa com `lock()` e `recv()` na sua **própria** instrução `let`, para que a trava seja solta antes de a tarefa rodar. `Drop`: faça `take()` do sender e descarte-o, depois faça `take()` de cada handle e dê `join`.''',
+  '''`execute`: `self.sender.as_ref().unwrap().send(Box::new(f)).unwrap();`. Trabalhador: `let handle = thread::spawn(move || loop { let message = receiver.lock().unwrap().recv(); match message { Ok(job) => job(), Err(_) => break } }); Worker { id, handle: Some(handle) }`. `impl Drop for ThreadPool { fn drop(&mut self) { drop(self.sender.take()); for worker in &mut self.workers { if let Some(handle) = worker.handle.take() { handle.join().unwrap(); } } } }`.''',
 ]
 
 solution = '''

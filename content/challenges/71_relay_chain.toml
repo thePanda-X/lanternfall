@@ -1,0 +1,291 @@
+id = "relay_chain"
+title = "Odo's Relay Chain"
+giver = "keeper_log"
+mode = "test"
+
+intro = [
+  { who = "Ferrous", say = "The tower Keeper's log! Keeper Odo wrote in it every single day. Let me read the last page..." },
+  { who = "Ferrous", say = "'Day 4,012. A message hops down the chain of relays, and every relay signs this one logbook as it passes. Many hands, one book. Rust won't let me write it the easy way. Will finish tomorr--'" },
+  { who = "Ferrous", say = "...That's where it stops, with the code half-written underneath. Shall we finish Odo's relay chain for them? We'll need two new tools: a box, and a book everyone can share." },
+]
+outro = [
+  { who = "Ferrous", say = "Three relays, one logbook, and every signature in the right order. Odo would be proud." },
+  { who = "Ferrous", say = "Oh! One more line, in very small writing: 'The courier keeps the tide slips in the west grove. Bridge lever is under this log.'" },
+  { who = "Ferrous", say = "*click* ...and somewhere to the west, a lot of chain rattles at once. Let's go and meet this courier." },
+]
+
+lesson = '''
+# A chain of relays: `Box<T>`
+Odo wanted each relay to hold the next one:
+
+```rust
+struct Relay {
+    name: String,
+    next: Option<Relay>,  // error E0072
+}
+```
+
+The compiler refuses: a `Relay` contains a `Relay`, which contains a `Relay`... so how big is one? Rust needs to know the size of every type, and this one has no end. ("recursive type has infinite size")
+
+The fix is a **pointer**. `Box<T>` puts a value on the heap and keeps just a pointer to it, and a pointer always has the same size:
+
+```rust
+struct Relay {
+    name: String,
+    next: Option<Box<Relay>>,  // fine
+}
+```
+
+In Java or Python every object already lives behind a pointer, so linked lists "just work". Rust makes the pointer explicit. A `Box` still has exactly **one** owner, and when the owner goes, the box and everything in it are freed. Reach through it like a normal value: `relay.next` is an `Option<Box<Relay>>`, and on a `Box<Relay>` you can call `Relay` methods directly.
+
+# One logbook, many owners: `Rc<T>`
+Every relay must write in the **same** logbook. The Warden's law says a value has one owner, and a `&mut` can't be held by three relays at once. `Rc<T>` (reference counted) bends the first rule, safely:
+
+```rust
+use std::rc::Rc;
+
+let book = Rc::new(vec![1, 2, 3]);
+let also = Rc::clone(&book);   // a second owner, not a copy
+Rc::strong_count(&book)        // 2
+```
+
+`Rc::clone` copies a pointer and bumps a counter. When the last `Rc` is dropped, the counter hits zero and the value is freed. Python does the same thing behind your back; Rust only does it when you ask.
+
+# Writing through a shared handle: `RefCell<T>`
+An `Rc` only gives shared access, so you can read through it, but not change. `RefCell<T>` moves the borrow rules from compile time to **run time**:
+
+```rust
+use std::cell::RefCell;
+
+let log = Rc::new(RefCell::new(Vec::new()));
+let relay_copy = Rc::clone(&log);
+relay_copy.borrow_mut().push("Tidewater: PING".to_string());
+log.borrow().len()   // 1: it's the same book
+```
+
+- `.borrow()` gives a `Ref<T>`, which acts like `&T`.
+- `.borrow_mut()` gives a `RefMut<T>`, which acts like `&mut T`.
+
+The rules haven't changed: many readers **or** one writer. But now they're checked while the program runs, and breaking them **panics** with `already borrowed`. This is called **interior mutability**: changing something through a shared handle.
+
+# Keep the borrow short
+A `RefMut` lives until the end of the statement that made it, or until its variable goes out of scope. This is fine:
+
+```rust
+self.log.borrow_mut().push(line);  // borrow ends at the `;`
+next.pass(message);                // next relay borrows it again
+```
+
+But keep it in a variable and then call the next relay, and the next relay's `borrow_mut()` panics: the book is still in your hands. (You'll meet the same pattern with locks in the Hive.)
+
+# When to use them
+Plain ownership and `&`/`&mut` are still the default. `Rc<RefCell<T>>` is for data that is genuinely shared **and** changed by several parts of one thread: a shared log, a graph, a cache. It doesn't work across threads (the Hive has the thread-safe version).
+'''
+
+task = '''
+Finish Odo's relay chain. `type Log = Rc<RefCell<Vec<String>>>` is the shared logbook.
+
+- Fix `Relay` so it compiles: the `next` relay must go in a `Box`.
+- `new_log()`: a new, empty logbook.
+- `build_chain(names, log)`: one relay per name, in order: the first name is the head of the chain, and each relay's `next` is the following one. Every relay gets its own `Rc` handle to `log`. No names -> `None`.
+- `Relay::pass(&self, message)`: sign the logbook with `"<name>: <message>"`, then hand the message to the next relay. Return how many relays signed (this one plus everyone after it).
+'''
+
+examples = '''
+```
+let log = new_log();
+log.borrow().len()          // 0
+Rc::strong_count(&log)      // 1
+
+let chain = build_chain(
+  &["Tidewater", "Archive", "Hive"], &log);
+// Some(Tidewater -> Archive -> Hive)
+Rc::strong_count(&log)      // 4 (you + 3)
+
+chain.unwrap().pass("PING")  // 3
+log.borrow()
+  // ["Tidewater: PING",
+  //  "Archive: PING",
+  //  "Hive: PING"]
+```
+
+```
+build_chain(&[], &log)      // None
+Rc::strong_count(&log)      // 1 (no relays)
+
+let one = build_chain(&["Hive"], &log)
+  .unwrap();
+one.pass("ACK 7")           // 1
+one.pass("")                // 1
+log.borrow()
+  // ["Hive: ACK 7", "Hive: "]
+
+drop(one);
+Rc::strong_count(&log)      // 1 again
+```
+
+Two chains on one log write in the same book, in the order the messages were passed.
+'''
+
+starter = '''
+use std::cell::RefCell;
+use std::rc::Rc;
+
+// One logbook, shared by every relay in the chain.
+type Log = Rc<RefCell<Vec<String>>>;
+
+// Odo's draft. The compiler refuses it: a Relay that holds a Relay
+// that holds a Relay... has no fixed size.
+struct Relay {
+    name: String,
+    log: Log,
+    next: Option<Relay>,
+}
+
+// A new, empty logbook.
+fn new_log() -> Log {
+    todo!()
+}
+
+// ["Tidewater", "Archive"] -> Tidewater -> Archive.
+// Every relay gets its own handle to `log`. No names -> None.
+fn build_chain(names: &[&str], log: &Log) -> Option<Box<Relay>> {
+    todo!()
+}
+
+impl Relay {
+    // Sign the logbook ("Tidewater: PING"), then pass the message on.
+    // Returns how many relays signed.
+    fn pass(&self, message: &str) -> usize {
+        todo!()
+    }
+}
+'''
+
+tests = '''
+    fn names_of(chain: &Option<Box<Relay>>) -> Vec<String> {
+        let mut names = Vec::new();
+        let mut current = chain;
+        while let Some(relay) = current {
+            names.push(relay.name.clone());
+            current = &relay.next;
+        }
+        names
+    }
+
+    #[test]
+    fn a_new_log_is_empty() {
+        let log = new_log();
+        assert!(log.borrow().is_empty(), "a new logbook has no lines");
+        assert_eq!(Rc::strong_count(&log), 1, "nobody else holds a new logbook yet");
+    }
+
+    #[test]
+    fn builds_the_chain_in_order() {
+        let log = new_log();
+        let chain = build_chain(&["Tidewater", "Archive", "Hive"], &log);
+        assert_eq!(names_of(&chain), ["Tidewater", "Archive", "Hive"], "the first name is the head of the chain");
+    }
+
+    #[test]
+    fn every_relay_shares_the_log() {
+        let log = new_log();
+        let chain = build_chain(&["Tidewater", "Archive", "Hive"], &log);
+        assert_eq!(Rc::strong_count(&log), 4, "you and 3 relays: each relay needs its own Rc::clone of the log");
+        drop(chain);
+        assert_eq!(Rc::strong_count(&log), 1, "dropping the chain drops every relay's handle");
+    }
+
+    #[test]
+    fn no_names_no_chain() {
+        let log = new_log();
+        assert!(build_chain(&[], &log).is_none(), "no names gives None");
+        assert_eq!(Rc::strong_count(&log), 1);
+    }
+
+    #[test]
+    fn a_message_travels_the_whole_chain() {
+        let log = new_log();
+        let chain = build_chain(&["Tidewater", "Archive", "Hive"], &log).unwrap();
+        assert_eq!(chain.pass("PING"), 3, "three relays signed");
+        assert_eq!(*log.borrow(), ["Tidewater: PING", "Archive: PING", "Hive: PING"]);
+    }
+
+    #[test]
+    fn a_chain_of_one() {
+        let log = new_log();
+        let one = build_chain(&["Hive"], &log).unwrap();
+        assert_eq!(one.pass("ACK 7"), 1);
+        assert_eq!(one.pass(""), 1);
+        assert_eq!(*log.borrow(), ["Hive: ACK 7", "Hive: "]);
+    }
+
+    #[test]
+    fn two_chains_one_book() {
+        let log = new_log();
+        let north = build_chain(&["Hive", "Lighthouse"], &log).unwrap();
+        let south = build_chain(&["Wreckyard"], &log).unwrap();
+        north.pass("PING");
+        south.pass("QUIT");
+        north.pass("ACK 1");
+        assert_eq!(
+            *log.borrow(),
+            ["Hive: PING", "Lighthouse: PING", "Wreckyard: QUIT", "Hive: ACK 1", "Lighthouse: ACK 1"],
+            "both chains write in the same book, in order"
+        );
+        assert_eq!(Rc::strong_count(&log), 4);
+    }
+
+    #[test]
+    fn a_long_chain() {
+        let log = new_log();
+        let names: Vec<String> = (0..50).map(|i| format!("Relay{i}")).collect();
+        let refs: Vec<&str> = names.iter().map(|n| n.as_str()).collect();
+        let chain = build_chain(&refs, &log).unwrap();
+        assert_eq!(chain.pass("PING"), 50);
+        assert_eq!(log.borrow().len(), 50);
+        assert_eq!(log.borrow()[49], "Relay49: PING");
+    }
+'''
+
+hints = [
+  '''Read the first compiler error: E0072, "recursive type `Relay` has infinite size". The compiler even suggests where to put the pointer. The lesson's first section explains why.''',
+  '''`new_log` wraps an empty `Vec` in `RefCell::new`, then in `Rc::new`. For `build_chain`, either walk the names backwards (`names.iter().rev()`) building each relay around the chain so far, or call `build_chain` on the rest of the names (`names.split_first()`). `pass` signs with `self.log.borrow_mut().push(...)` and calls `next.pass(...)` if there is a next.''',
+  '''`next: Option<Box<Relay>>`. `new_log`: `Rc::new(RefCell::new(Vec::new()))`. `build_chain`: `let mut chain = None; for name in names.iter().rev() { chain = Some(Box::new(Relay { name: name.to_string(), log: Rc::clone(log), next: chain })); } chain`. `pass`: `self.log.borrow_mut().push(format!("{}: {message}", self.name)); match &self.next { Some(next) => 1 + next.pass(message), None => 1 }`.''',
+]
+
+solution = '''
+use std::cell::RefCell;
+use std::rc::Rc;
+
+type Log = Rc<RefCell<Vec<String>>>;
+
+struct Relay {
+    name: String,
+    log: Log,
+    next: Option<Box<Relay>>,
+}
+
+fn new_log() -> Log {
+    Rc::new(RefCell::new(Vec::new()))
+}
+
+fn build_chain(names: &[&str], log: &Log) -> Option<Box<Relay>> {
+    let mut chain = None;
+    for name in names.iter().rev() {
+        chain = Some(Box::new(Relay { name: name.to_string(), log: Rc::clone(log), next: chain }));
+    }
+    chain
+}
+
+impl Relay {
+    fn pass(&self, message: &str) -> usize {
+        // The borrow ends at the `;`, before the next relay borrows the book.
+        self.log.borrow_mut().push(format!("{}: {message}", self.name));
+        match &self.next {
+            Some(next) => 1 + next.pass(message),
+            None => 1,
+        }
+    }
+}
+'''

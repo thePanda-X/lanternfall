@@ -12,7 +12,7 @@ intro = [
 
 complete = [
   { who = "Keeper Ilse", say = "The Dawn Harbor beacon is lit. Every light in the archipelago is talking again. Listen... no Static. Only the sea." },
-  { who = "Keeper Ilse", say = "The apprentices will learn from what you built: the protocol, the server, the crew. That is how Keepers have always done it." },
+  { who = "Keeper Ilse", say = "The apprentices will learn from what you built: the protocol and your new word in it, the server, the crew. That is how Keepers have always done it." },
   { who = "Apprentice Tam", say = "Can I be your apprentice? Or Ferrous's? Or... both? I already have a notebook!" },
   { who = "Ferrous", say = "Keeper, you were my hands when I had none. Now I have my own, and I'd still rather we write code together." },
   { who = "Ferrous", say = "The compiler will always be strict. But you know now that it was on your side the whole time." },
@@ -71,7 +71,7 @@ idle = [
   { who = "Captain Brine", say = "A good crew is a fixed crew. Hire them once, keep them busy, send them home together." },
 ]
 done = [
-  { who = "Captain Brine", say = "Every crate unloaded and every dockhand home for supper. I've lowered the footbridge north. Tam's in the village, scribbling." },
+  { who = "Captain Brine", say = "Every crate unloaded and every dockhand home for supper. They planked the way north on their way out. Tam's in the village, scribbling." },
 ]
 
 [[npc]]
@@ -96,7 +96,7 @@ idle = [
   { who = "Apprentice Tam", say = "The Guild let me visit! Orla says I'm here to 'learn from the apprentices'. I think she means TEACH them." },
 ]
 done = [
-  { who = "Apprentice Tam", say = "The board answers everything now! I opened the bridge to the beacon hill. Keeper Ilse is waiting up there." },
+  { who = "Apprentice Tam", say = "The board answers everything now! It even opened the beacon hill gate when I asked nicely. Keeper Ilse is waiting up there." },
 ]
 
 [[npc]]
@@ -130,7 +130,7 @@ idle = [
   { who = "Keeper Ilse", say = "I spent years in the Lighthouse keeping one ember warm. It's strange to stand in the sun again." },
 ]
 done = [
-  { who = "Keeper Ilse", say = "There is always another horizon, Keeper. Go and find yours. The beacons will keep the light on." },
+  { who = "Keeper Ilse", say = "There is always another horizon, Keeper, and always another word to add. Go and find yours. The beacons will keep the light on." },
 ]
 
 [[npc]]

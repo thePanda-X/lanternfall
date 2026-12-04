@@ -60,3 +60,13 @@ doc = "Um intervalo de tempo, de `std::time`: `Duration::from_secs(1)`, `Duratio
 doc = "`Duration::from_secs(2)`: uma duração de 2 segundos."
 ["Duration::from_millis"]
 doc = "`Duration::from_millis(500)`: uma duração de 500 milissegundos."
+["Error"]
+doc = "`std::error::Error`: o trait que todo tipo de erro implementa. Ele exige `Debug` e `Display`, então para o seu próprio erro o impl pode ficar vazio: `impl Error for ParseError {}`. `Box<dyn Error>` guarda qualquer erro, e o `?` coloca os erros na caixa para você: `fn main() -> Result<(), Box<dyn Error>>`."
+["downcast_ref"]
+doc = "`e.downcast_ref::<io::Error>()` olha dentro de um `Box<dyn Error>` procurando um tipo de erro específico: `Some(&err)` se é isso que ele guarda, `None` se não. Como capturar um tipo específico de exceção."
+["Default"]
+doc = "Trait para o valor \"vazio\" de um tipo. `#[derive(Default)]` o escreve para você quando todo campo tem um valor padrão: `0` para números, `false`, `String`/`Vec`/`HashMap` vazios, `None`. Aí `Chart::default()` constrói um."
+["default"]
+doc = "`T::default()` constrói um valor com cada campo no seu valor padrão (`0`, vazio, `None`), quando o tipo implementa `Default` (muitas vezes via `#[derive(Default)]`)."
+["else"]
+doc = "O ramo tomado quando a condição de um `if` é falsa; encadeie com `else if`. Também `let ... else`: `let Ok(stream) = stream else { continue };` faz a ligação quando o padrão casa e, se não casar, roda o bloco `else`, que precisa sair (`continue`, `break`, `return` ou pânico)."

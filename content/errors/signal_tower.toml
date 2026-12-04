@@ -13,3 +13,6 @@ say = "Type annotations needed: the compiler can't work out a type from how the 
 [E0432]
 say = "That `use` path doesn't exist. Check the spelling and capitals (`std::str::FromStr`, `std::collections::HashMap`), and that each step of the path is a real module."
 
+
+[E0072]
+say = "A recursive type has infinite size: a struct that contains itself directly would be infinitely big. Put the inner one behind a pointer, usually a `Box`: `next: Option<Box<Relay>>`. A box has a fixed size, whatever it points to."

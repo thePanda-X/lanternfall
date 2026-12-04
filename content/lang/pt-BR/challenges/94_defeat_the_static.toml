@@ -2,19 +2,14 @@ title = "Derrote a Estática"
 
 intro = [
   { say = "KSSSSHHHHHHHH. V1G1A. V0CÊ QU3R A LUZ? V3NHA P3G4R." },
-  { say = "S0U CADA L1NHA EMB4RALHADA. CADA L1GAÇÃ0 QUE CA1U. V0U ABR1R M1L C0NEXÕES E N4O D1ZER NADA." },
-  { say = "Não dá para discutir com a Estática. Só dá para responder a ela: com um servidor que nunca entra em pânico, nunca empaca e nunca para de escutar." },
-  { say = "Toda thread com dono legítimo. Toda trava segura só pelo tempo necessário. Todo erro tratado como valor. Prossiga, Vigia." },
-  { say = "A frota está pronta! Acenda essa luz e a gente entra direto!" },
-  { say = "Tudo o que você aprendeu, de uma vez só. Vou estar bem aqui. Eu sempre estou bem aqui." },
+  { say = "S0U CADA L1NHA EMB4RALHADA. V0U ABR1R C0NEXÕES ÀS CENT3NAS, E M3TADE D3LAS N4O VA1 D1ZER NADA." },
+  { say = "E cada navio da minha frota está rodando o seu código de baliza, Vigia! Acenda essa lâmpada e a gente chama todo mundo de uma vez!" },
+  { say = "Seu servidor, seu cliente e seu parser, tudo num arquivo só. Tudo o que você aprendeu, de uma vez só. Estou bem aqui." },
 ]
 outro = [
-  { say = "ERR... ERR... 3RR... v0cê... RESP0NDEU... cada... l1nha..." },
-  { say = "...k-ksh... ninguém... nunca tinha respondido... antes... ...hmmmm..." },
-  { say = "Ela está... se desfazendo. Feito neblina de manhã. Escute: agora é só um zumbido suave, como o mar dentro de uma concha." },
-  { say = "Ela nunca foi um monstro, sabe. Só ruído que ninguém respondeu." },
-  { say = "Olhe. OLHE! A lâmpada!" },
-  { say = "Vigia. Isso já não é um título de cortesia. Você ouviu cada voz e respondeu cada linha. Você é Vigia de verdade da Rede de Lanternas." },
+  { say = "ERR... ERR... 3RR... v0cê... RESP0NDEU... cada... l1nha... ...n1nguém nunca t1nha respondido antes... ...hmmmm..." },
+  { say = "Ela nunca foi um monstro, sabe. Só ruído que ninguém respondeu. ...Olhe. OLHE! A lâmpada!" },
+  { say = "Vigia. Isso já não é um título de cortesia. Você respondeu a cada voz. Você é Vigia de verdade da Rede de Lanternas." },
 ]
 
 lesson = '''
@@ -24,8 +19,9 @@ Tudo se junta aqui:
 - `TcpListener` e `incoming()` deixam as balizas entrarem.
 - Uma **thread por baliza**, que é **dona** do seu `TcpStream`.
 - `BufReader::lines()` transforma o stream de bytes em linhas.
-- O parser da Torre de Sinais transforma linhas numa `Message`, ou num `ParseError`.
+- O seu parser da Torre de Sinais transforma linhas numa `Message`, ou num `ParseError`.
 - Um `Mutex<Chart>` é compartilhado por todas as threads.
+- E lá embaixo, o seu cliente de baliza do píer. As verificações ocultas o entregam à frota inteira do Brine e a fazem navegar até o **seu** Farol.
 
 # Dois tipos de falha, duas respostas
 - **Texto de lixo** é um erro de protocolo. Responda `ERR <motivo>`, conte-o e continue escutando.
@@ -44,6 +40,18 @@ thread::spawn(move || {
 # Conexões silenciosas
 A Estática adora conectar e depois não dizer nada. Sem um timeout, aquela thread espera para sempre, e `run_lighthouse` nunca retorna. Por isso o **servidor** também define um timeout de leitura em cada baliza: `stream.set_read_timeout(Some(Duration::from_secs(1)))?`.
 
+# Um mapa novinho: `#[derive(Default)]`
+`Chart` deriva `Default`, então `Chart::default()` constrói um com cada campo no seu valor "vazio": `0` para números, um `HashMap`, `Vec` ou `String` vazio, `None` para um `Option`. É como um construtor sem argumentos que o compilador escreve por você, e dá para derivá-lo sempre que cada campo tiver um valor padrão próprio.
+
+# Pulando o que não casa: `let ... else`
+`incoming()` produz `io::Result<TcpStream>`. Um accept que falhou não deve parar o Farol, então pule-o:
+
+```rust
+let Ok(stream) = stream else { continue };
+```
+
+`let PATTERN = value else { ... };` liga os nomes do padrão quando ele casa. Quando não casa, o bloco `else` roda, e esse bloco **precisa** sair: `continue`, `break`, `return` ou um pânico. É um `match` com um só caminho feliz, e mantém o caminho feliz sem indentação.
+
 # Pegando o mapa emprestado: `&Mutex<Chart>`
 `handle_beacon` recebe `&Mutex<Chart>`. Ele não se importa com quem é **dono** do mapa. Com um `Arc`, `&chart` vira `&Mutex<Chart>` automaticamente (deref coercion). Ou dispense o `Arc` e use o `thread::scope` da Colmeia: threads com escopo podem pegar emprestado, porque todas recebem join antes de o escopo terminar.
 
@@ -51,7 +59,7 @@ A Estática adora conectar e depois não dizer nada. Sem um timeout, aquela thre
 let chart = Mutex::new(Chart::default());
 thread::scope(|s| {
     for stream in listener.incoming().take(beacons) {
-        let Ok(stream) = stream else { continue };   // pula um accept que falhou
+        let Ok(stream) = stream else { continue };
         let chart = &chart;
         s.spawn(move || { let _ = handle_beacon(stream, chart); });
     }
@@ -68,13 +76,16 @@ Construa o Farol que derrota a Estática.
 
 `handle_beacon(stream, chart)`: atenda uma baliza. Defina antes um timeout de leitura de **1 segundo**. Depois, para cada linha:
 - `REPORT`: guarde `(wind, tide)` como a entrada mais recente daquela ilha em `chart.latest`, e responda `ACK <n>`
-- `PING` ou `ACK ...`: responda `ACK <n>`
+- `PING`: responda `ACK <n>`
+- `ACK ...`: sem resposta, sem número
 - `QUIT`: desligue (sem resposta, sem número)
 - lixo (qualquer coisa que não passe no parser, **incluindo uma linha em branco**): responda `ERR <motivo>`, some um a `chart.garbage` e continue escutando
 
-`n` numera as mensagens boas de **todas** as balizas juntas (1, 2, 3...). `chart.messages` as conta.
+`n` numera os relatórios e pings de **todas** as balizas juntos (1, 2, 3...). `chart.messages` os conta.
 
 `run_lighthouse(listener, beacons)`: aceite `beacons` conexões, uma thread para cada. Uma baliza que quebra, fica em silêncio ou envia bytes que não são texto não pode afundar o Farol. Quando todas as balizas terminarem, retorne `Ok(chart)`.
+
+O seu cliente de baliza (`send_message`, `confirm`) está lá embaixo, pronto para usar: as verificações ocultas fazem a frota do Brine navegar com ele até o seu Farol.
 '''
 
 examples = '''
@@ -89,12 +100,13 @@ A> REPORT island=Bay wind=8 tide=LOW
 A< ACK 3
 B> PING
 B< ACK 4
+B> ACK 4     (sem resposta, sem número)
 A> REPORT island=Bay wind=lots tide=HIGH
-A< ERR bad number lots
+A< ERR bad number: lots
 B>           (uma linha em branco)
 B< ERR empty line
 B> KSSSHHHH
-B< ERR unknown command KSSSHHHH
+B< ERR unknown command: KSSSHHHH
 A> QUIT      (sem resposta, sem número)
 B> QUIT
 C> (não diz nada: é desligada
@@ -114,12 +126,29 @@ Ok(Chart {
   },
 })
 ```
+
+```
+// A frota do Brine: 40 navios chamam
+// confirm(addr, &report) de uma vez.
+// Cada um recebe Ok(n), e os 40 números
+// vão de 1 a 40, cada um uma única vez.
+
+// A enxurrada da Estática: 60 conexões
+// de uma vez, metade só manda lixo,
+// metade não diz nada. Cada linha de
+// lixo recebe ERR, cada silenciosa é
+// desligada após 1 segundo, e as balizas
+// boas são atendidas o tempo todo.
+```
 '''
 
 starter = '''
 use std::collections::HashMap;
+use std::error::Error;
+use std::fmt;
 use std::io::{self, BufRead, BufReader, Write};
-use std::net::{TcpListener, TcpStream};
+use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::str::FromStr;
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
@@ -127,7 +156,7 @@ use std::time::Duration;
 // O que o Farol aprendeu esta noite.
 #[derive(Debug, Default, Clone, PartialEq)]
 struct Chart {
-    // Mensagens boas respondidas (elas numeram os ACKs).
+    // Relatórios e pings respondidos (eles numeram os ACKs).
     messages: u32,
     // Linhas respondidas com ERR.
     garbage: u32,
@@ -137,10 +166,11 @@ struct Chart {
 
 // Atenda uma baliza até o QUIT, até ela desligar, ou até ela ficar em silêncio
 // por 1 segundo (a Estática adora abrir uma linha e não dizer nada).
-//   REPORT       -> registre no mapa, depois "ACK <n>"
-//   PING / ACK   -> "ACK <n>"     (n: mensagens boas de TODAS as balizas, 1, 2, 3...)
-//   QUIT         -> desligue      (sem resposta, sem número)
-//   lixo         -> "ERR <motivo>", conte-o, continue escutando
+//   REPORT   -> registre no mapa, depois "ACK <n>"
+//   PING     -> "ACK <n>"     (n: relatórios e pings de TODAS as balizas, 1, 2, 3...)
+//   ACK      -> sem resposta, sem número
+//   QUIT     -> desligue      (sem resposta, sem número)
+//   lixo     -> "ERR <motivo>", conte-o, continue escutando
 fn handle_beacon(stream: TcpStream, chart: &Mutex<Chart>) -> io::Result<()> {
     todo!()
 }
@@ -152,9 +182,45 @@ fn run_lighthouse(listener: TcpListener, beacons: usize) -> io::Result<Chart> {
 }
 
 // ==================================================================
-// Da Torre de Sinais: o Protocolo Lanterna, já funcionando. Esta é a cópia da
-// própria Torre: fique com ela em vez de colar a sua (os textos de erro são um pouco mais curtos).
-// Você não precisa mudar nada abaixo desta linha.
+// Seu cliente de baliza do píer.
+// ==================================================================
+
+// Envia uma mensagem ao Farol em `addr`, lê a resposta de uma linha,
+// diz QUIT e devolve a resposta sem a quebra de linha.
+fn send_message(addr: SocketAddr, message: &Message) -> io::Result<String> {
+    let mut stream = TcpStream::connect(addr)?;
+    stream.set_read_timeout(Some(Duration::from_secs(1)))?;
+    writeln!(stream, "{message}")?;
+
+    let mut reader = BufReader::new(stream.try_clone()?);
+    let mut reply = String::new();
+    if reader.read_line(&mut reply)? == 0 {
+        return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "o Farol desligou"));
+    }
+
+    writeln!(stream, "QUIT")?;
+    Ok(reply.trim_end().to_string())
+}
+
+// Envia um relatório: Ok(n) quando o Farol responde "ACK <n>".
+fn confirm(addr: SocketAddr, report: &Message) -> Result<u32, Box<dyn Error>> {
+    let reply = send_message(addr, report)?;
+    if let Some(reason) = reply.strip_prefix("ERR ") {
+        return Err(reason.into());
+    }
+    match reply.parse::<Message>()? {
+        Message::Ack(n) => Ok(n),
+        _ => Err(format!("unexpected reply: {reply}").into()),
+    }
+}
+
+// Permite que `?` transforme um ParseError em um Box<dyn Error>.
+impl Error for ParseError {}
+
+// ==================================================================
+// Seu parser da Torre de Sinais: o Protocolo Lanterna.
+// Prefere a sua própria cópia? Cole o seu código da Torre de Sinais
+// por cima desta parte (tudo menos as linhas `use` e os testes).
 // ==================================================================
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -181,21 +247,9 @@ enum ParseError {
     UnknownField(String),
 }
 
-impl std::fmt::Display for ParseError {
-    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        match self {
-            ParseError::Empty => write!(f, "empty line"),
-            ParseError::UnknownCommand(c) => write!(f, "unknown command {c}"),
-            ParseError::MissingField(k) => write!(f, "missing field {k}"),
-            ParseError::BadNumber(s) => write!(f, "bad number {s}"),
-            ParseError::BadTide(s) => write!(f, "bad tide {s}"),
-            ParseError::UnknownField(s) => write!(f, "unknown field {s}"),
-        }
-    }
-}
-
-impl std::str::FromStr for Tide {
+impl FromStr for Tide {
     type Err = ParseError;
+
     fn from_str(s: &str) -> Result<Tide, ParseError> {
         match s {
             "HIGH" => Ok(Tide::High),
@@ -205,8 +259,8 @@ impl std::str::FromStr for Tide {
     }
 }
 
-impl std::fmt::Display for Tide {
-    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+impl fmt::Display for Tide {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
             Tide::High => write!(f, "HIGH"),
             Tide::Low => write!(f, "LOW"),
@@ -214,48 +268,77 @@ impl std::fmt::Display for Tide {
     }
 }
 
-impl std::str::FromStr for Message {
-    type Err = ParseError;
-    fn from_str(line: &str) -> Result<Message, ParseError> {
-        let mut words = line.split_whitespace();
-        let command = words.next().ok_or(ParseError::Empty)?;
-        match command {
-            "PING" => Ok(Message::Ping),
-            "QUIT" => Ok(Message::Quit),
-            "ACK" => {
-                let n = words.next().ok_or(ParseError::MissingField("n"))?;
-                let n = n.parse().map_err(|_| ParseError::BadNumber(n.to_string()))?;
-                Ok(Message::Ack(n))
-            }
-            "REPORT" => {
-                let (mut island, mut wind, mut tide) = (None, None, None);
-                for field in words {
-                    match field.split_once('=') {
-                        Some(("island", v)) => island = Some(v.to_string()),
-                        Some(("wind", v)) => {
-                            wind = Some(v.parse().map_err(|_| ParseError::BadNumber(v.to_string()))?)
-                        }
-                        Some(("tide", v)) => tide = Some(v.parse()?),
-                        _ => return Err(ParseError::UnknownField(field.to_string())),
-                    }
-                }
-                Ok(Message::Report {
-                    island: island.ok_or(ParseError::MissingField("island"))?,
-                    wind: wind.ok_or(ParseError::MissingField("wind"))?,
-                    tide: tide.ok_or(ParseError::MissingField("tide"))?,
-                })
-            }
-            other => Err(ParseError::UnknownCommand(other.to_string())),
+// O servidor responde às linhas ruins com: ERR <este texto>
+impl fmt::Display for ParseError {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            ParseError::Empty => write!(f, "empty line"),
+            ParseError::UnknownCommand(c) => write!(f, "unknown command: {c}"),
+            ParseError::MissingField(name) => write!(f, "missing field: {name}"),
+            ParseError::BadNumber(n) => write!(f, "bad number: {n}"),
+            ParseError::BadTide(t) => write!(f, "bad tide: {t}"),
+            ParseError::UnknownField(x) => write!(f, "unknown field: {x}"),
         }
     }
 }
 
-impl std::fmt::Display for Message {
-    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        match self {
-            Message::Report { island, wind, tide } => {
-                write!(f, "REPORT island={island} wind={wind} tide={tide}")
+impl FromStr for Message {
+    type Err = ParseError;
+
+    fn from_str(line: &str) -> Result<Message, ParseError> {
+        let mut words = line.split_whitespace();
+        let command = words.next().ok_or(ParseError::Empty)?;
+        let message = match command {
+            "PING" => Message::Ping,
+            "QUIT" => Message::Quit,
+            "ACK" => {
+                let n = words.next().ok_or(ParseError::MissingField("number"))?;
+                let n: u32 = n.parse().map_err(|_| ParseError::BadNumber(n.to_string()))?;
+                Message::Ack(n)
             }
+            "REPORT" => {
+                let mut island: Option<String> = None;
+                let mut wind: Option<u32> = None;
+                let mut tide: Option<Tide> = None;
+                while let Some(word) = words.next() {
+                    let (key, value) = word
+                        .split_once('=')
+                        .ok_or_else(|| ParseError::UnknownField(word.to_string()))?;
+                    match key {
+                        "island" if island.is_none() => island = Some(value.to_string()),
+                        "wind" if wind.is_none() => {
+                            let n: u32 = value.parse().map_err(|_| ParseError::BadNumber(value.to_string()))?;
+                            wind = Some(n);
+                        }
+                        "tide" if tide.is_none() => tide = Some(value.parse()?),
+                        _ => return Err(ParseError::UnknownField(key.to_string())),
+                    }
+                }
+                // Uma ilha vazia (`island=`) conta como ilha nenhuma.
+                let island = match island {
+                    Some(name) if !name.is_empty() => name,
+                    _ => return Err(ParseError::MissingField("island")),
+                };
+                Message::Report {
+                    island,
+                    wind: wind.ok_or(ParseError::MissingField("wind"))?,
+                    tide: tide.ok_or(ParseError::MissingField("tide"))?,
+                }
+            }
+            other => return Err(ParseError::UnknownCommand(other.to_string())),
+        };
+        // PING, QUIT e ACK não levam mais nada. (REPORT já gastou todas as palavras.)
+        if let Some(extra) = words.next() {
+            return Err(ParseError::UnknownField(extra.to_string()));
+        }
+        Ok(message)
+    }
+}
+
+impl fmt::Display for Message {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            Message::Report { island, wind, tide } => write!(f, "REPORT island={island} wind={wind} tide={tide}"),
             Message::Ping => write!(f, "PING"),
             Message::Ack(n) => write!(f, "ACK {n}"),
             Message::Quit => write!(f, "QUIT"),
@@ -267,7 +350,7 @@ impl std::fmt::Display for Message {
 tests = '''
     use std::collections::HashMap;
     use std::io::{BufRead, BufReader, Write};
-    use std::net::{Shutdown, TcpListener, TcpStream};
+    use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
     use std::sync::mpsc::{self, Receiver};
     use std::thread;
     use std::time::Duration;
@@ -279,11 +362,15 @@ tests = '''
     }
 
     impl Beacon {
-        fn connect(listener: &TcpListener, name: &str) -> Beacon {
-            let stream = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        fn dial(addr: SocketAddr, name: &str) -> Beacon {
+            let stream = TcpStream::connect(addr).unwrap();
             stream.set_read_timeout(Some(Duration::from_millis(700))).unwrap();
             let reader = BufReader::new(stream.try_clone().unwrap());
             Beacon { name: name.to_string(), stream, reader }
+        }
+
+        fn connect(listener: &TcpListener, name: &str) -> Beacon {
+            Beacon::dial(listener.local_addr().unwrap(), name)
         }
 
         fn send(&mut self, raw: &[u8]) {
@@ -314,6 +401,22 @@ tests = '''
             let n = self.reader.read_line(&mut rest).unwrap_or(1);
             assert_eq!(n, 0, "depois do QUIT, o Farol deve desligar a baliza {}", self.name);
         }
+
+        // Não diz nada e espera o Farol desligar.
+        fn wait_to_be_hung_up(mut self) {
+            // (no handle de leitura: em alguns sistemas um socket clonado mantém o próprio timeout)
+            self.reader.get_ref().set_read_timeout(Some(Duration::from_millis(3000))).unwrap();
+            let mut rest = String::new();
+            match self.reader.read_line(&mut rest) {
+                Ok(0) => {}
+                Ok(_) => panic!("a baliza silenciosa {} recebeu {rest:?}", self.name),
+                Err(e) if matches!(e.kind(), std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock) => panic!(
+                    "a baliza silenciosa {} nunca foi desligada: dê a cada baliza um timeout de leitura de 1 segundo no lado do servidor",
+                    self.name
+                ),
+                Err(_) => {} // um reset também conta como desligar
+            }
+        }
     }
 
     fn ack(reply: &str) -> u32 {
@@ -323,7 +426,7 @@ tests = '''
             .unwrap_or_else(|| panic!("esperava ACK <n>, veio {reply:?}"))
     }
 
-    // Todas as balizas ligam primeiro, depois o Farol começa.
+    // Roda o seu Farol na sua própria thread.
     fn start(listener: TcpListener, beacons: usize) -> Receiver<std::io::Result<Chart>> {
         let (tx, rx) = mpsc::channel();
         thread::spawn(move || {
@@ -350,12 +453,14 @@ tests = '''
         assert_eq!(b.say("REPORT tide=LOW island=Wreckyard wind=30"), "ACK 2");
         assert_eq!(a.say("REPORT island=Tidewater wind=8 tide=LOW"), "ACK 3");
         assert_eq!(b.say("PING"), "ACK 4");
-        assert_eq!(a.say("REPORT island=Tidewater wind=lots tide=HIGH"), "ERR bad number lots");
+        b.send(b"ACK 4\n");
+        assert_eq!(b.say(""), "ERR empty line", "um ACK não recebe resposta, então a próxima resposta é para a linha em branco");
+        assert_eq!(a.say("REPORT island=Tidewater wind=lots tide=HIGH"), "ERR bad number: lots");
         a.quit();
         b.quit();
         let chart = final_chart(&rx);
-        assert_eq!(chart.messages, 4, "quatro mensagens boas");
-        assert_eq!(chart.garbage, 1, "uma linha de lixo");
+        assert_eq!(chart.messages, 4, "quatro relatórios e pings (um ACK não conta)");
+        assert_eq!(chart.garbage, 2, "duas linhas de lixo");
         let mut want = HashMap::new();
         want.insert("Tidewater".to_string(), (8, Tide::Low));
         want.insert("Wreckyard".to_string(), (30, Tide::Low));
@@ -370,55 +475,9 @@ tests = '''
         let rx = start(listener, 2);
         assert_eq!(hive.say("REPORT island=Hive wind=5 tide=HIGH"), "ACK 1", "Hive fala enquanto Quiet não diz nada");
         hive.quit();
-        quiet.quit();
+        quiet.wait_to_be_hung_up();
         let chart = final_chart(&rx);
         assert_eq!(chart.messages, 1);
-    }
-
-    #[test]
-    fn the_static_floods_the_lighthouse() {
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let islands = ["Tidewater", "Archive", "Foundry"];
-        let mut everyone = Vec::new();
-        for (i, name) in islands.iter().enumerate() {
-            everyone.push((true, Beacon::connect(&listener, name)));
-            for k in 0..2 {
-                everyone.push((false, Beacon::connect(&listener, &format!("Static-{i}{k}"))));
-            }
-        }
-        let rx = start(listener, everyone.len());
-        let talkers: Vec<_> = everyone
-            .into_iter()
-            .map(|(good, mut b)| {
-                thread::spawn(move || {
-                    if good {
-                        let island = b.name.clone();
-                        let first = b.say(&format!("REPORT island={island} wind=40 tide=HIGH"));
-                        let second = b.say(&format!("REPORT wind=2 tide=LOW island={island}"));
-                        assert!(ack(&first) < ack(&second), "os números de ACK crescem");
-                        ack(&b.say("PING"));
-                        b.quit();
-                    } else {
-                        // A Estática manda uma rajada de ruído de uma vez e some sem QUIT.
-                        b.send(b"KSSSHHHH\n\nREPORT island=Nowhere wind=-3 tide=HIGH\nREPORT island=X wind=3 tide=SIDEWAYS\n");
-                        for _ in 0..4 {
-                            let reply = b.hear("ruído");
-                            assert!(reply.starts_with("ERR "), "lixo deve receber ERR, veio {reply:?}");
-                        }
-                    }
-                })
-            })
-            .collect();
-        for t in talkers {
-            t.join().expect("uma baliza teve problemas (veja a mensagem dela acima)");
-        }
-        let chart = final_chart(&rx);
-        assert_eq!(chart.messages, 9, "3 balizas x 3 mensagens boas");
-        assert_eq!(chart.garbage, 24, "6 linhas da Estática x 4 linhas ruins");
-        assert_eq!(chart.latest.len(), 3, "três ilhas no mapa: {:?}", chart.latest);
-        for island in islands {
-            assert_eq!(chart.latest.get(island), Some(&(2, Tide::Low)), "o relatório mais recente de {island}");
-        }
     }
 
     #[test]
@@ -442,18 +501,94 @@ tests = '''
         assert_eq!(chart.messages, 1);
         assert_eq!(chart.latest.get("Signal"), Some(&(7, Tide::Low)));
     }
+
+    #[test]
+    fn the_static_floods_the_lighthouse() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let islands = ["Tidewater", "Archive", "Foundry"];
+        let noisy = 30;
+        let silent = 30;
+        let rx = start(listener, islands.len() + noisy + silent);
+        let mut talkers = Vec::new();
+        for i in 0..noisy {
+            talkers.push(thread::spawn(move || {
+                // Uma rajada de ruído de uma vez, e some sem QUIT.
+                let mut b = Beacon::dial(addr, &format!("Static-noise-{i}"));
+                b.send(b"KSSSHHHH\n\nREPORT island=Nowhere wind=-3 tide=HIGH\nREPORT island=X wind=3 tide=SIDEWAYS\n");
+                for _ in 0..4 {
+                    let reply = b.hear("ruído");
+                    assert!(reply.starts_with("ERR "), "lixo deve receber ERR, veio {reply:?}");
+                }
+            }));
+        }
+        for i in 0..silent {
+            talkers.push(thread::spawn(move || Beacon::dial(addr, &format!("Static-silence-{i}")).wait_to_be_hung_up()));
+        }
+        for island in islands {
+            talkers.push(thread::spawn(move || {
+                let mut b = Beacon::dial(addr, island);
+                let first = b.say(&format!("REPORT island={island} wind=40 tide=HIGH"));
+                let second = b.say(&format!("REPORT wind=2 tide=LOW island={island}"));
+                assert!(ack(&first) < ack(&second), "os números de ACK crescem");
+                ack(&b.say("PING"));
+                b.quit();
+            }));
+        }
+        for t in talkers {
+            t.join().expect("uma baliza teve problemas (veja a mensagem dela acima)");
+        }
+        let chart = final_chart(&rx);
+        assert_eq!(chart.messages, 9, "3 balizas x 3 mensagens boas");
+        assert_eq!(chart.garbage, 120, "30 conexões barulhentas x 4 linhas ruins");
+        assert_eq!(chart.latest.len(), 3, "três ilhas no mapa: {:?}", chart.latest);
+        for island in islands {
+            assert_eq!(chart.latest.get(island), Some(&(2, Tide::Low)), "o relatório mais recente de {island}");
+        }
+    }
+
+    #[test]
+    fn brines_fleet_sails_in() {
+        // Seu cliente de baliza (confirm) chama o seu Farol (run_lighthouse), 40 navios de uma vez.
+        let ships = 40;
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let rx = start(listener, ships);
+        let fleet: Vec<_> = (0..ships)
+            .map(|i| {
+                thread::spawn(move || {
+                    let tide = if i % 2 == 0 { Tide::High } else { Tide::Low };
+                    let report = Message::Report { island: format!("Ship{i}"), wind: i as u32, tide };
+                    match confirm(addr, &report) {
+                        Ok(n) => n,
+                        Err(e) => panic!("o navio {i} chamou o Farol com confirm() e recebeu um erro: {e}"),
+                    }
+                })
+            })
+            .collect();
+        let mut numbers: Vec<u32> = fleet.into_iter().map(|t| t.join().expect("um navio teve problemas (veja a mensagem dele acima)")).collect();
+        numbers.sort();
+        assert_eq!(numbers, (1..=ships as u32).collect::<Vec<u32>>(), "cada navio recebe o seu próprio número de ACK, de 1 a {ships}");
+        let chart = final_chart(&rx);
+        assert_eq!(chart.messages, ships as u32);
+        assert_eq!(chart.latest.len(), ships, "a ilha de cada navio está no mapa");
+        assert_eq!(chart.latest.get("Ship7"), Some(&(7, Tide::Low)));
+    }
 '''
 
 hints = [
-  '''`handle_beacon` se parece muito com `many_beacons`: defina o timeout, `try_clone` para o leitor, laço sobre `lines()`. No braço `Ok(message)`, trave uma vez: `let mut chart = chart.lock().unwrap();`, depois `if let Message::Report { island, wind, tide } = message { chart.latest.insert(island, (wind, tide)); }`, então `chart.messages += 1;` e responda com `format!("ACK {}", chart.messages)`.''',
-  '''No braço `Err(e)`: `chart.lock().unwrap().garbage += 1;` e responda `format!("ERR {e}")`. Montar a resposta dentro do `match` solta a trava antes de você escrever.''',
-  '''`run_lighthouse`: `let chart = Arc::new(Mutex::new(Chart::default()));`. Para cada stream, `let Ok(stream) = stream else { continue };`, clone o `Arc` e dispare `move || { if let Err(e) = handle_beacon(stream, &chart) { eprintln!("baliza perdida: {e}"); } }`. Faça join em cada handle com `let _ = h.join();`, depois retorne `Ok(chart.lock().unwrap().clone())`.''',
+  '''`handle_beacon` é o seu handler da portaria, já crescido: compare-o com `many_beacons`. Antes de qualquer código, leia a mensagem do teste que falha. Um teste que espera e depois diz `run_lighthouse ... nunca retornou` significa que alguma thread ainda está bloqueada em algum lugar: uma baliza silenciosa sem timeout, ou um `join` faltando.''',
+  '''Em `handle_beacon`: `set_read_timeout`, `try_clone` para o leitor, laço sobre `lines()` com `?`, e `match line.parse::<Message>()` com braços para `Quit` (break), `Ack(_)` (continue), qualquer outro `Ok` (trave o mapa, registre um relatório, conte, `ACK <n>`) e `Err` (conte o lixo, `ERR`). Monte a resposta dentro do `match` para que a trava seja solta antes de você escrever. Em `run_lighthouse`: `Arc::new(Mutex::new(Chart::default()))`, `let ... else` para pular um accept que falhou, um `thread::spawn` por baliza que trate o seu próprio `Err`, e depois `join` em todas.''',
+  '''Braços: `Ok(Message::Quit) => break, Ok(Message::Ack(_)) => continue, Ok(message) => { let mut chart = chart.lock().unwrap(); if let Message::Report { island, wind, tide } = message { chart.latest.insert(island, (wind, tide)); } chart.messages += 1; format!("ACK {}", chart.messages) }, Err(e) => { chart.lock().unwrap().garbage += 1; format!("ERR {e}") }`. `run_lighthouse`: para cada stream, `let Ok(stream) = stream else { continue };`, `let chart = Arc::clone(&chart);`, `handles.push(thread::spawn(move || { if let Err(e) = handle_beacon(stream, &chart) { eprintln!("baliza perdida: {e}"); } }));`. Faça join em cada handle, depois `Ok(chart.lock().unwrap().clone())`.''',
 ]
 
 solution = '''
 use std::collections::HashMap;
+use std::error::Error;
+use std::fmt;
 use std::io::{self, BufRead, BufReader, Write};
-use std::net::{TcpListener, TcpStream};
+use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::str::FromStr;
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
@@ -461,7 +596,7 @@ use std::time::Duration;
 // O que o Farol aprendeu esta noite.
 #[derive(Debug, Default, Clone, PartialEq)]
 struct Chart {
-    // Mensagens boas respondidas (elas numeram os ACKs).
+    // Relatórios e pings respondidos (eles numeram os ACKs).
     messages: u32,
     // Linhas respondidas com ERR.
     garbage: u32,
@@ -477,6 +612,7 @@ fn handle_beacon(stream: TcpStream, chart: &Mutex<Chart>) -> io::Result<()> {
         let line = line?;
         let reply = match line.parse::<Message>() {
             Ok(Message::Quit) => break,
+            Ok(Message::Ack(_)) => continue, // ninguém acusa o recebimento de um ACK
             Ok(message) => {
                 let mut chart = chart.lock().unwrap();
                 if let Message::Report { island, wind, tide } = message {
@@ -489,7 +625,7 @@ fn handle_beacon(stream: TcpStream, chart: &Mutex<Chart>) -> io::Result<()> {
                 chart.lock().unwrap().garbage += 1;
                 format!("ERR {e}")
             }
-        };
+        }; // aqui já não sobra nenhum guard da trava, antes de escrevermos
         writer.write_all(format!("{reply}\n").as_bytes())?;
     }
     Ok(())
@@ -515,9 +651,45 @@ fn run_lighthouse(listener: TcpListener, beacons: usize) -> io::Result<Chart> {
 }
 
 // ==================================================================
-// Da Torre de Sinais: o Protocolo Lanterna, já funcionando. Esta é a cópia da
-// própria Torre: fique com ela em vez de colar a sua (os textos de erro são um pouco mais curtos).
-// Você não precisa mudar nada abaixo desta linha.
+// Seu cliente de baliza do píer.
+// ==================================================================
+
+// Envia uma mensagem ao Farol em `addr`, lê a resposta de uma linha,
+// diz QUIT e devolve a resposta sem a quebra de linha.
+fn send_message(addr: SocketAddr, message: &Message) -> io::Result<String> {
+    let mut stream = TcpStream::connect(addr)?;
+    stream.set_read_timeout(Some(Duration::from_secs(1)))?;
+    writeln!(stream, "{message}")?;
+
+    let mut reader = BufReader::new(stream.try_clone()?);
+    let mut reply = String::new();
+    if reader.read_line(&mut reply)? == 0 {
+        return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "o Farol desligou"));
+    }
+
+    writeln!(stream, "QUIT")?;
+    Ok(reply.trim_end().to_string())
+}
+
+// Envia um relatório: Ok(n) quando o Farol responde "ACK <n>".
+fn confirm(addr: SocketAddr, report: &Message) -> Result<u32, Box<dyn Error>> {
+    let reply = send_message(addr, report)?;
+    if let Some(reason) = reply.strip_prefix("ERR ") {
+        return Err(reason.into());
+    }
+    match reply.parse::<Message>()? {
+        Message::Ack(n) => Ok(n),
+        _ => Err(format!("unexpected reply: {reply}").into()),
+    }
+}
+
+// Permite que `?` transforme um ParseError em um Box<dyn Error>.
+impl Error for ParseError {}
+
+// ==================================================================
+// Seu parser da Torre de Sinais: o Protocolo Lanterna.
+// Prefere a sua própria cópia? Cole o seu código da Torre de Sinais
+// por cima desta parte (tudo menos as linhas `use` e os testes).
 // ==================================================================
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -544,21 +716,9 @@ enum ParseError {
     UnknownField(String),
 }
 
-impl std::fmt::Display for ParseError {
-    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        match self {
-            ParseError::Empty => write!(f, "empty line"),
-            ParseError::UnknownCommand(c) => write!(f, "unknown command {c}"),
-            ParseError::MissingField(k) => write!(f, "missing field {k}"),
-            ParseError::BadNumber(s) => write!(f, "bad number {s}"),
-            ParseError::BadTide(s) => write!(f, "bad tide {s}"),
-            ParseError::UnknownField(s) => write!(f, "unknown field {s}"),
-        }
-    }
-}
-
-impl std::str::FromStr for Tide {
+impl FromStr for Tide {
     type Err = ParseError;
+
     fn from_str(s: &str) -> Result<Tide, ParseError> {
         match s {
             "HIGH" => Ok(Tide::High),
@@ -568,8 +728,8 @@ impl std::str::FromStr for Tide {
     }
 }
 
-impl std::fmt::Display for Tide {
-    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+impl fmt::Display for Tide {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
             Tide::High => write!(f, "HIGH"),
             Tide::Low => write!(f, "LOW"),
@@ -577,48 +737,77 @@ impl std::fmt::Display for Tide {
     }
 }
 
-impl std::str::FromStr for Message {
-    type Err = ParseError;
-    fn from_str(line: &str) -> Result<Message, ParseError> {
-        let mut words = line.split_whitespace();
-        let command = words.next().ok_or(ParseError::Empty)?;
-        match command {
-            "PING" => Ok(Message::Ping),
-            "QUIT" => Ok(Message::Quit),
-            "ACK" => {
-                let n = words.next().ok_or(ParseError::MissingField("n"))?;
-                let n = n.parse().map_err(|_| ParseError::BadNumber(n.to_string()))?;
-                Ok(Message::Ack(n))
-            }
-            "REPORT" => {
-                let (mut island, mut wind, mut tide) = (None, None, None);
-                for field in words {
-                    match field.split_once('=') {
-                        Some(("island", v)) => island = Some(v.to_string()),
-                        Some(("wind", v)) => {
-                            wind = Some(v.parse().map_err(|_| ParseError::BadNumber(v.to_string()))?)
-                        }
-                        Some(("tide", v)) => tide = Some(v.parse()?),
-                        _ => return Err(ParseError::UnknownField(field.to_string())),
-                    }
-                }
-                Ok(Message::Report {
-                    island: island.ok_or(ParseError::MissingField("island"))?,
-                    wind: wind.ok_or(ParseError::MissingField("wind"))?,
-                    tide: tide.ok_or(ParseError::MissingField("tide"))?,
-                })
-            }
-            other => Err(ParseError::UnknownCommand(other.to_string())),
+// O servidor responde às linhas ruins com: ERR <este texto>
+impl fmt::Display for ParseError {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            ParseError::Empty => write!(f, "empty line"),
+            ParseError::UnknownCommand(c) => write!(f, "unknown command: {c}"),
+            ParseError::MissingField(name) => write!(f, "missing field: {name}"),
+            ParseError::BadNumber(n) => write!(f, "bad number: {n}"),
+            ParseError::BadTide(t) => write!(f, "bad tide: {t}"),
+            ParseError::UnknownField(x) => write!(f, "unknown field: {x}"),
         }
     }
 }
 
-impl std::fmt::Display for Message {
-    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        match self {
-            Message::Report { island, wind, tide } => {
-                write!(f, "REPORT island={island} wind={wind} tide={tide}")
+impl FromStr for Message {
+    type Err = ParseError;
+
+    fn from_str(line: &str) -> Result<Message, ParseError> {
+        let mut words = line.split_whitespace();
+        let command = words.next().ok_or(ParseError::Empty)?;
+        let message = match command {
+            "PING" => Message::Ping,
+            "QUIT" => Message::Quit,
+            "ACK" => {
+                let n = words.next().ok_or(ParseError::MissingField("number"))?;
+                let n: u32 = n.parse().map_err(|_| ParseError::BadNumber(n.to_string()))?;
+                Message::Ack(n)
             }
+            "REPORT" => {
+                let mut island: Option<String> = None;
+                let mut wind: Option<u32> = None;
+                let mut tide: Option<Tide> = None;
+                while let Some(word) = words.next() {
+                    let (key, value) = word
+                        .split_once('=')
+                        .ok_or_else(|| ParseError::UnknownField(word.to_string()))?;
+                    match key {
+                        "island" if island.is_none() => island = Some(value.to_string()),
+                        "wind" if wind.is_none() => {
+                            let n: u32 = value.parse().map_err(|_| ParseError::BadNumber(value.to_string()))?;
+                            wind = Some(n);
+                        }
+                        "tide" if tide.is_none() => tide = Some(value.parse()?),
+                        _ => return Err(ParseError::UnknownField(key.to_string())),
+                    }
+                }
+                // Uma ilha vazia (`island=`) conta como ilha nenhuma.
+                let island = match island {
+                    Some(name) if !name.is_empty() => name,
+                    _ => return Err(ParseError::MissingField("island")),
+                };
+                Message::Report {
+                    island,
+                    wind: wind.ok_or(ParseError::MissingField("wind"))?,
+                    tide: tide.ok_or(ParseError::MissingField("tide"))?,
+                }
+            }
+            other => return Err(ParseError::UnknownCommand(other.to_string())),
+        };
+        // PING, QUIT e ACK não levam mais nada. (REPORT já gastou todas as palavras.)
+        if let Some(extra) = words.next() {
+            return Err(ParseError::UnknownField(extra.to_string()));
+        }
+        Ok(message)
+    }
+}
+
+impl fmt::Display for Message {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            Message::Report { island, wind, tide } => write!(f, "REPORT island={island} wind={wind} tide={tide}"),
             Message::Ping => write!(f, "PING"),
             Message::Ack(n) => write!(f, "ACK {n}"),
             Message::Quit => write!(f, "QUIT"),

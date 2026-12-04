@@ -7,7 +7,7 @@ intro = [
 ]
 outro = [
   { say = "LIGHTHOUSE READY. ¡Dos palabritas y todo el embarcadero se ha puesto a zumbar!" },
-  { say = "Escucha... la pasarela del oeste está bajando. Y hay alguien en la vieja garita. Reconocería esa silueta en cualquier parte." },
+  { say = "Escucha... la pasarela del oeste está emergiendo del oleaje entre crujidos. Y hay alguien en la vieja garita. Reconocería esa silueta en cualquier parte." },
 ]
 
 lesson = '''
@@ -142,9 +142,9 @@ tests = '''
 '''
 
 hints = [
-  '''`open_lighthouse` cabe en una línea: `TcpListener::bind("127.0.0.1:0")` ya devuelve un `io::Result<TcpListener>`. No hace falta ni `?` ni `Ok`.''',
-  '''`lighthouse_port`: `listener.local_addr()?` te da un `SocketAddr`, y `.port()` te da su puerto. Envuelve el resultado en `Ok(...)`.''',
-  '''`serve_one`: `let (mut stream, _addr) = listener.accept()?;`, luego `stream.write_all(b"LIGHTHOUSE READY\n")?;` y por último `Ok(())`.''',
+  '''Lee el tipo de retorno de cada función: `open_lighthouse` promete un `io::Result<TcpListener>`. La primera sección de la lección muestra una llamada que ya devuelve exactamente eso. Si un test se queja del puerto 0, mira `local_addr`.''',
+  '''`lighthouse_port`: `local_addr()?` te da un `SocketAddr`, y `.port()` su puerto; envuélvelo en `Ok`. `serve_one`: `accept()?` te da `(stream, addr)`, y `write_all` envía bytes (necesita un stream `mut` y el trait `Write`, que ya está importado).''',
+  '''`open_lighthouse`: `TcpListener::bind("127.0.0.1:0")`. `lighthouse_port`: `Ok(listener.local_addr()?.port())`. `serve_one`: `let (mut stream, _addr) = listener.accept()?; stream.write_all(b"LIGHTHOUSE READY\n")?; Ok(())`.''',
 ]
 
 solution = '''

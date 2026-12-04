@@ -1,0 +1,288 @@
+title = "La cadena de relés de Odo"
+
+intro = [
+  { say = "¡La bitácora del Vigía de la torre! El Vigía Odo escribía en ella todos los días. A ver la última página..." },
+  { say = "'Día 4.012. Un mensaje baja saltando por la cadena de relés, y cada relé firma esta única bitácora al pasar. Muchas manos, un libro. Rust no me deja escribirlo por las buenas. Lo acabo mañan--'" },
+  { say = "...Ahí se acaba, con el código a medio escribir debajo. ¿Terminamos la cadena de relés de Odo? Nos harán falta dos herramientas nuevas: una caja y un libro que todos puedan compartir." },
+]
+outro = [
+  { say = "Tres relés, una bitácora y todas las firmas en el orden correcto. Odo estaría orgulloso." },
+  { say = "¡Oh! Una línea más, con letra muy pequeñita: 'El mensajero guarda las notas de mareas en la arboleda del oeste. La palanca del puente está bajo esta bitácora.'" },
+  { say = "*clic* ...y en algún lugar al oeste, un montón de cadenas traquetean a la vez. Vamos a conocer a ese mensajero." },
+]
+
+lesson = '''
+# Una cadena de relés: `Box<T>`
+Odo quería que cada relé contuviera al siguiente:
+
+```rust
+struct Relay {
+    name: String,
+    next: Option<Relay>,  // error E0072
+}
+```
+
+El compilador se niega: un `Relay` contiene un `Relay`, que contiene un `Relay`... así que, ¿cuánto ocupa uno? Rust necesita saber el tamaño de cada tipo, y este no tiene fin. ("recursive type has infinite size")
+
+La solución es un **puntero**. `Box<T>` pone un valor en el heap y guarda solo un puntero a él, y un puntero siempre tiene el mismo tamaño:
+
+```rust
+struct Relay {
+    name: String,
+    next: Option<Box<Relay>>,  // bien
+}
+```
+
+En Java o Python todo objeto ya vive detrás de un puntero, así que las listas enlazadas "funcionan sin más". Rust hace explícito el puntero. Un `Box` sigue teniendo exactamente **un** propietario, y cuando el propietario desaparece, se liberan la caja y todo lo que contiene. Atraviésalo como si fuera un valor normal: `relay.next` es un `Option<Box<Relay>>`, y sobre un `Box<Relay>` puedes llamar directamente a los métodos de `Relay`.
+
+# Una bitácora, muchos propietarios: `Rc<T>`
+Cada relé tiene que escribir en la **misma** bitácora. La ley del Guardián dice que un valor tiene un solo propietario, y tres relés no pueden tener un `&mut` a la vez. `Rc<T>` (reference counted, con recuento de referencias) dobla la primera regla, de forma segura:
+
+```rust
+use std::rc::Rc;
+
+let book = Rc::new(vec![1, 2, 3]);
+let also = Rc::clone(&book);   // un segundo propietario, no una copia
+Rc::strong_count(&book)        // 2
+```
+
+`Rc::clone` copia un puntero y sube un contador. Cuando se suelta el último `Rc`, el contador llega a cero y el valor se libera. Python hace lo mismo a tus espaldas; Rust solo lo hace cuando se lo pides.
+
+# Escribir a través de un acceso compartido: `RefCell<T>`
+Un `Rc` solo da acceso compartido, así que puedes leer a través de él, pero no cambiar nada. `RefCell<T>` traslada las reglas de préstamo del momento de compilar al de **ejecutar**:
+
+```rust
+use std::cell::RefCell;
+
+let log = Rc::new(RefCell::new(Vec::new()));
+let relay_copy = Rc::clone(&log);
+relay_copy.borrow_mut().push("Tidewater: PING".to_string());
+log.borrow().len()   // 1: es el mismo libro
+```
+
+- `.borrow()` da un `Ref<T>`, que se comporta como `&T`.
+- `.borrow_mut()` da un `RefMut<T>`, que se comporta como `&mut T`.
+
+Las reglas no han cambiado: muchos lectores **o** un escritor. Pero ahora se comprueban mientras el programa se ejecuta, y saltárselas provoca un **pánico** con `already borrowed`. Esto se llama **mutabilidad interior**: cambiar algo a través de un acceso compartido.
+
+# Que el préstamo sea corto
+Un `RefMut` vive hasta el final de la sentencia que lo creó, o hasta que su variable sale de ámbito. Esto está bien:
+
+```rust
+self.log.borrow_mut().push(line);  // el préstamo acaba en el `;`
+next.pass(message);                // el siguiente relé lo vuelve a tomar prestado
+```
+
+Pero guárdalo en una variable y luego llama al siguiente relé, y el `borrow_mut()` del siguiente relé entra en pánico: el libro sigue en tus manos. (Verás el mismo patrón con los cerrojos en la Colmena.)
+
+# Cuándo usarlos
+La propiedad normal y `&`/`&mut` siguen siendo lo habitual. `Rc<RefCell<T>>` es para datos que de verdad se comparten **y** se modifican desde varias partes de un mismo hilo: una bitácora compartida, un grafo, una caché. No funciona entre hilos (la Colmena tiene la versión segura para hilos).
+'''
+
+task = '''
+Termina la cadena de relés de Odo. `type Log = Rc<RefCell<Vec<String>>>` es la bitácora compartida.
+
+- Arregla `Relay` para que compile: el relé `next` tiene que ir en un `Box`.
+- `new_log()`: una bitácora nueva y vacía.
+- `build_chain(names, log)`: un relé por nombre, en orden: el primer nombre es la cabeza de la cadena, y el `next` de cada relé es el siguiente. Cada relé recibe su propio `Rc` de `log`. Sin nombres -> `None`.
+- `Relay::pass(&self, message)`: firma la bitácora con `"<name>: <message>"` y pasa el mensaje al siguiente relé. Devuelve cuántos relés han firmado (este más todos los que vienen detrás).
+'''
+
+examples = '''
+```
+let log = new_log();
+log.borrow().len()          // 0
+Rc::strong_count(&log)      // 1
+
+let chain = build_chain(
+  &["Tidewater", "Archive", "Hive"], &log);
+// Some(Tidewater -> Archive -> Hive)
+Rc::strong_count(&log)      // 4 (tú + 3)
+
+chain.unwrap().pass("PING")  // 3
+log.borrow()
+  // ["Tidewater: PING",
+  //  "Archive: PING",
+  //  "Hive: PING"]
+```
+
+```
+build_chain(&[], &log)      // None
+Rc::strong_count(&log)      // 1 (sin relés)
+
+let one = build_chain(&["Hive"], &log)
+  .unwrap();
+one.pass("ACK 7")           // 1
+one.pass("")                // 1
+log.borrow()
+  // ["Hive: ACK 7", "Hive: "]
+
+drop(one);
+Rc::strong_count(&log)      // 1 otra vez
+```
+
+Dos cadenas sobre una misma bitácora escriben en el mismo libro, en el orden en que se pasaron los mensajes.
+'''
+
+starter = '''
+use std::cell::RefCell;
+use std::rc::Rc;
+
+// Una bitácora, compartida por todos los relés de la cadena.
+type Log = Rc<RefCell<Vec<String>>>;
+
+// El borrador de Odo. El compilador lo rechaza: un Relay que contiene un Relay
+// que contiene un Relay... no tiene un tamaño fijo.
+struct Relay {
+    name: String,
+    log: Log,
+    next: Option<Relay>,
+}
+
+// Una bitácora nueva y vacía.
+fn new_log() -> Log {
+    todo!()
+}
+
+// ["Tidewater", "Archive"] -> Tidewater -> Archive.
+// Cada relé recibe su propio acceso a `log`. Sin nombres -> None.
+fn build_chain(names: &[&str], log: &Log) -> Option<Box<Relay>> {
+    todo!()
+}
+
+impl Relay {
+    // Firma la bitácora ("Tidewater: PING") y luego pasa el mensaje.
+    // Devuelve cuántos relés han firmado.
+    fn pass(&self, message: &str) -> usize {
+        todo!()
+    }
+}
+'''
+
+tests = '''
+    fn names_of(chain: &Option<Box<Relay>>) -> Vec<String> {
+        let mut names = Vec::new();
+        let mut current = chain;
+        while let Some(relay) = current {
+            names.push(relay.name.clone());
+            current = &relay.next;
+        }
+        names
+    }
+
+    #[test]
+    fn a_new_log_is_empty() {
+        let log = new_log();
+        assert!(log.borrow().is_empty(), "una bitácora nueva no tiene líneas");
+        assert_eq!(Rc::strong_count(&log), 1, "nadie más tiene todavía una bitácora nueva");
+    }
+
+    #[test]
+    fn builds_the_chain_in_order() {
+        let log = new_log();
+        let chain = build_chain(&["Tidewater", "Archive", "Hive"], &log);
+        assert_eq!(names_of(&chain), ["Tidewater", "Archive", "Hive"], "el primer nombre es la cabeza de la cadena");
+    }
+
+    #[test]
+    fn every_relay_shares_the_log() {
+        let log = new_log();
+        let chain = build_chain(&["Tidewater", "Archive", "Hive"], &log);
+        assert_eq!(Rc::strong_count(&log), 4, "tú y 3 relés: cada relé necesita su propio Rc::clone de la bitácora");
+        drop(chain);
+        assert_eq!(Rc::strong_count(&log), 1, "al soltar la cadena se sueltan los accesos de todos los relés");
+    }
+
+    #[test]
+    fn no_names_no_chain() {
+        let log = new_log();
+        assert!(build_chain(&[], &log).is_none(), "sin nombres da None");
+        assert_eq!(Rc::strong_count(&log), 1);
+    }
+
+    #[test]
+    fn a_message_travels_the_whole_chain() {
+        let log = new_log();
+        let chain = build_chain(&["Tidewater", "Archive", "Hive"], &log).unwrap();
+        assert_eq!(chain.pass("PING"), 3, "han firmado tres relés");
+        assert_eq!(*log.borrow(), ["Tidewater: PING", "Archive: PING", "Hive: PING"]);
+    }
+
+    #[test]
+    fn a_chain_of_one() {
+        let log = new_log();
+        let one = build_chain(&["Hive"], &log).unwrap();
+        assert_eq!(one.pass("ACK 7"), 1);
+        assert_eq!(one.pass(""), 1);
+        assert_eq!(*log.borrow(), ["Hive: ACK 7", "Hive: "]);
+    }
+
+    #[test]
+    fn two_chains_one_book() {
+        let log = new_log();
+        let north = build_chain(&["Hive", "Lighthouse"], &log).unwrap();
+        let south = build_chain(&["Wreckyard"], &log).unwrap();
+        north.pass("PING");
+        south.pass("QUIT");
+        north.pass("ACK 1");
+        assert_eq!(
+            *log.borrow(),
+            ["Hive: PING", "Lighthouse: PING", "Wreckyard: QUIT", "Hive: ACK 1", "Lighthouse: ACK 1"],
+            "las dos cadenas escriben en el mismo libro, en orden"
+        );
+        assert_eq!(Rc::strong_count(&log), 4);
+    }
+
+    #[test]
+    fn a_long_chain() {
+        let log = new_log();
+        let names: Vec<String> = (0..50).map(|i| format!("Relay{i}")).collect();
+        let refs: Vec<&str> = names.iter().map(|n| n.as_str()).collect();
+        let chain = build_chain(&refs, &log).unwrap();
+        assert_eq!(chain.pass("PING"), 50);
+        assert_eq!(log.borrow().len(), 50);
+        assert_eq!(log.borrow()[49], "Relay49: PING");
+    }
+'''
+
+hints = [
+  '''Lee el primer error del compilador: E0072, "recursive type `Relay` has infinite size". El compilador hasta te sugiere dónde poner el puntero. La primera sección de la lección explica por qué.''',
+  '''`new_log` envuelve un `Vec` vacío en `RefCell::new` y luego en `Rc::new`. Para `build_chain`, o recorres los nombres al revés (`names.iter().rev()`) construyendo cada relé alrededor de la cadena que llevas, o llamas a `build_chain` con el resto de nombres (`names.split_first()`). `pass` firma con `self.log.borrow_mut().push(...)` y llama a `next.pass(...)` si hay un siguiente.''',
+  '''`next: Option<Box<Relay>>`. `new_log`: `Rc::new(RefCell::new(Vec::new()))`. `build_chain`: `let mut chain = None; for name in names.iter().rev() { chain = Some(Box::new(Relay { name: name.to_string(), log: Rc::clone(log), next: chain })); } chain`. `pass`: `self.log.borrow_mut().push(format!("{}: {message}", self.name)); match &self.next { Some(next) => 1 + next.pass(message), None => 1 }`.''',
+]
+
+solution = '''
+use std::cell::RefCell;
+use std::rc::Rc;
+
+type Log = Rc<RefCell<Vec<String>>>;
+
+struct Relay {
+    name: String,
+    log: Log,
+    next: Option<Box<Relay>>,
+}
+
+fn new_log() -> Log {
+    Rc::new(RefCell::new(Vec::new()))
+}
+
+fn build_chain(names: &[&str], log: &Log) -> Option<Box<Relay>> {
+    let mut chain = None;
+    for name in names.iter().rev() {
+        chain = Some(Box::new(Relay { name: name.to_string(), log: Rc::clone(log), next: chain }));
+    }
+    chain
+}
+
+impl Relay {
+    fn pass(&self, message: &str) -> usize {
+        // El préstamo acaba en el `;`, antes de que el siguiente relé tome prestado el libro.
+        self.log.borrow_mut().push(format!("{}: {message}", self.name));
+        match &self.next {
+            Some(next) => 1 + next.pass(message),
+            None => 1,
+        }
+    }
+}
+'''

@@ -4,13 +4,13 @@ intro = [
   { say = "É agora. O retransmissor principal da torre. Toda linha de toda baliza passa por aqui." },
   { say = "`REPORT`, `PING`, `ACK`, `QUIT`. Quatro comandos, um por linha. Leia qualquer um deles para uma `Message`, e escreva qualquer `Message` de volta." },
   { say = "E a Estática vai jogar de tudo em cima dele. Lixo, meias-linhas, gritaria. O retransmissor nunca pode cair. Linha ruim ganha um erro decente, e a gente segue em frente." },
-  { say = "Tudo o que construímos se junta aqui: sua `Message` da Guilda, seus erros do Ferro-Velho, o parser de marés, a ida e volta..." },
-  { say = "E o grande servidor do Farol vai rodar neste mesmíssimo parser. Sem pressão!" },
+  { say = "Tudo se junta aqui: sua `Message` da Guilda, seus erros do Ferro-Velho, o parser de marés do Pip, a ida e volta..." },
+  { say = "E o grande servidor do Farol vai rodar neste mesmíssimo parser. O seu. Sem pressão!" },
 ]
 outro = [
   { say = "Todo comando lido, todo lixo recusado, e toda mensagem volta exatamente como saiu." },
   { say = "Escute... `PING`. `PING`. `REPORT island=Hive wind=31 tide=LOW`. As ilhas estão conversando de novo!" },
-  { say = "Guarde bem este parser, Vigia. Quando chegarmos ao Farol, é ele que vai ficar entre a rede e a Estática." },
+  { say = "Guarde bem este parser, Vigia. Daqui até o Farol, é ele que vamos levar: o seu, exatamente como você escreveu." },
 ]
 
 lesson = '''
@@ -36,7 +36,7 @@ enum Message {
 # O formato do parser
 Todo parser de protocolo tem mais ou menos a mesma cara, seja qual for a linguagem:
 
-1. **Separar em tokens**: aparar, destacar a palavra do comando.
+1. **Separar em tokens**: destacar a palavra do comando.
 2. **Despachar**: `match` no comando.
 3. **Fazer o parse dos argumentos** daquele comando, falhando com um erro preciso.
 4. **Conferir que nada sobrou** e que nada está faltando.
@@ -54,20 +54,45 @@ let number = words.next();   // Some("42")
 let extra = words.next();    // None, ótimo!
 ```
 
-Como `words` guarda sua posição, você pode passar o restante dele para uma função auxiliar, ou percorrer o que sobrou com `for word in words`.
+`words` lembra a posição dele. Um laço `for word in words` **move** o iterador para dentro do laço, então depois você não pode mais mexer em `words`. `while let Some(word) = words.next() { ... }` só o pega emprestado, então ele continua sendo seu depois do laço.
 
-# Preenchendo campos em qualquer ordem
-Para `REPORT`, comece com três `Option`s valendo `None`, preencha cada um quando o campo dele chegar, e recuse um campo que você já preencheu. No final, `ok_or` transforma um que faltou em `MissingField`:
+# Campos key=value, em qualquer ordem
+Corte cada palavra **uma vez**, no primeiro `=`. As duas metades são fatias da linha, então nada é copiado:
 
 ```rust
-let mut wind: Option<u32> = None;
-// ...para cada palavra...
-// no final:
+"wind=12".split_once('=')  // Some(("wind", "12"))
+"wind".split_once('=')     // None: nenhum `=`
+```
+
+Tenha um `Option` por campo, todos começando em `None`. Preencha cada um quando a palavra dele chegar. Uma guarda no match recusa um campo que você já preencheu, então `island=A island=B` é um erro, e não uma sobrescrita silenciosa:
+
+```rust
+match key {
+    "island" if island.is_none() => island = Some(value.to_string()),
+    // ... wind, tide ...
+    _ => return Err(ParseError::UnknownField(key.to_string())),
+}
+```
+
+No final, `ok_or` transforma um campo que nunca chegou em `MissingField`:
+
+```rust
 let wind = wind.ok_or(ParseError::MissingField("wind"))?;
 ```
 
+# `ok_or` ou `ok_or_else`?
+`ok_or(err)` constrói `err` **antes** de ser chamado, toda vez, mesmo quando o valor está lá. Para `MissingField("wind")` tudo bem, não custa nada. Mas `ParseError::UnknownField(word.to_string())` aloca uma `String`, então a cada palavra boa você construiria um erro só para jogá-lo fora. `ok_or_else` recebe uma closure em vez disso, e só a executa quando dá `None`:
+
+```rust
+let (key, value) = word
+    .split_once('=')
+    .ok_or_else(|| ParseError::UnknownField(word.to_string()))?;
+```
+
+Os dois dão o mesmo resultado. `ok_or_else` só é preguiçoso. (Mesmo par: `unwrap_or` / `unwrap_or_else`.)
+
 # Erros fazem parte do protocolo
-O servidor vai responder a uma linha ruim com `ERR <motivo>`, usando o `Display` de `ParseError`. Então o erro precisa dizer **o que** estava errado, não só "linha ruim". É por isso que toda variante carrega o texto problemático, e é por isso que o parser precisa parar no **primeiro** problema em vez de tentar adivinhar.
+O servidor vai responder a uma linha ruim com `ERR <motivo>`, usando o `Display` de `ParseError`. Então o erro precisa dizer **o que** estava errado, não só "linha ruim". É por isso que toda variante carrega o texto problemático, e é por isso que o parser para no **primeiro** problema em vez de tentar adivinhar.
 '''
 
 task = '''
@@ -81,7 +106,7 @@ Implemente `FromStr` e `Display` para `Message`. Regras do parse (espaços em vo
   - uma palavra sem `=` -> `UnknownField(word)`;
   - uma chave que não seja `island`, `wind`, `tide`, ou uma chave já vista -> `UnknownField(key)`;
   - um `wind` ruim -> `BadNumber(value)`, um `tide` ruim -> `BadTide(value)`.
-  - Depois verifique `island`, `wind`, `tide` nessa ordem: um que faltou -> `MissingField("island")` (ou `"wind"`, `"tide"`).
+  - Depois verifique `island`, `wind`, `tide` nessa ordem: um que faltou -> `MissingField("island")` (ou `"wind"`, `"tide"`). Uma ilha vazia (`island=`) conta como faltando.
 
 `Display` escreve a linha canônica: `REPORT island=Tidewater wind=12 tide=HIGH`, `PING`, `ACK 42`, `QUIT`.
 '''
@@ -135,6 +160,8 @@ parse("REPORT wind=3 island=Hive")
   // Err(MissingField("tide"))
 parse("REPORT wind=3 tide=LOW")
   // Err(MissingField("island"))
+parse("REPORT island= wind=3 tide=LOW")
+  // Err(MissingField("island")) (vazia)
 
 // REPORT, palavras ruins:
 parse("REPORT island=A wind=gale tide=LOW")
@@ -163,6 +190,8 @@ parse("REPORT tide=MID wind=x")
   // Err(BadTide("MID"))
 parse("REPORT junk wind=3")
   // Err(UnknownField("junk"))
+parse("REPORT island= wind=x")
+  // Err(BadNumber("x"))
 
 // Display:
 Message::Ping.to_string()     // "PING"
@@ -170,6 +199,10 @@ Message::Ack(42).to_string()  // "ACK 42"
 parse("REPORT tide=LOW wind=007 island=Hive")
   .unwrap().to_string()
   // "REPORT island=Hive wind=7 tide=LOW"
+
+// E o texto ERR do servidor:
+ParseError::UnknownField("now".into())
+  .to_string()  // "unknown field: now"
 ```
 '''
 
@@ -201,7 +234,7 @@ enum ParseError {
     UnknownField(String),
 }
 
-// ---- Das fichas do Pip e da torre da Wren. Prontos para usar. ----
+// ---- Das fichas do Pip e do Ferro-Velho. Prontos para usar. ----
 
 impl FromStr for Tide {
     type Err = ParseError;
@@ -224,7 +257,7 @@ impl fmt::Display for Tide {
     }
 }
 
-// O servidor vai responder às linhas ruins com: ERR <este texto>
+// O servidor responde às linhas ruins com: ERR <este texto>
 impl fmt::Display for ParseError {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
@@ -233,7 +266,7 @@ impl fmt::Display for ParseError {
             ParseError::MissingField(name) => write!(f, "missing field: {name}"),
             ParseError::BadNumber(n) => write!(f, "bad number: {n}"),
             ParseError::BadTide(t) => write!(f, "bad tide: {t}"),
-            ParseError::UnknownField(x) => write!(f, "unexpected field: {x}"),
+            ParseError::UnknownField(x) => write!(f, "unknown field: {x}"),
         }
     }
 }
@@ -344,6 +377,13 @@ tests = '''
     }
 
     #[test]
+    fn an_empty_island_is_no_island() {
+        assert_eq!(parse("REPORT island= wind=3 tide=LOW"), Err(ParseError::MissingField("island")));
+        assert_eq!(parse("REPORT wind=3 tide=LOW island="), Err(ParseError::MissingField("island")));
+        assert_eq!(parse("REPORT island= wind=x"), Err(ParseError::BadNumber("x".to_string())), "os erros nas palavras vêm primeiro");
+    }
+
+    #[test]
     fn bad_report_values() {
         assert_eq!(parse("REPORT island=Hive wind=gale tide=LOW"), Err(ParseError::BadNumber("gale".to_string())));
         assert_eq!(parse("REPORT island=Hive wind= tide=LOW"), Err(ParseError::BadNumber("".to_string())));
@@ -353,7 +393,7 @@ tests = '''
     }
 
     #[test]
-    fn unexpected_report_fields() {
+    fn unknown_report_fields() {
         assert_eq!(parse("REPORT island=Hive wind=3 tide=LOW color=red"), Err(ParseError::UnknownField("color".to_string())));
         assert_eq!(parse("REPORT island=Hive wind tide=LOW"), Err(ParseError::UnknownField("wind".to_string())), "uma palavra sem =");
         assert_eq!(
@@ -386,7 +426,7 @@ tests = '''
         for n in [0, 1, 42, 65535, u32::MAX] {
             messages.push(Message::Ack(n));
         }
-        for island in ["Tidewater", "Archive", "Signal_Tower", "Warden's"] {
+        for island in ["Tidewater", "Archive", "Signal_Tower", "Warden's", "a=b"] {
             for wind in [0, 7, 120, u32::MAX] {
                 for tide in [Tide::High, Tide::Low] {
                     messages.push(report(island, wind, tide));
@@ -424,7 +464,7 @@ tests = '''
                 "ERR unknown command: #~#~#~",
                 "OK ACK 3",
                 "ERR bad number: x",
-                "ERR unexpected field: now",
+                "ERR unknown field: now",
                 "OK QUIT",
             ]
         );
@@ -432,9 +472,9 @@ tests = '''
 '''
 
 hints = [
-  '''Comece com `let mut words = line.split_whitespace();` e `let command = words.next().ok_or(ParseError::Empty)?;`. Depois, `match command { "PING" => ..., "QUIT" => ..., "ACK" => ..., "REPORT" => ..., other => Err(ParseError::UnknownCommand(other.to_string())) }`. Para PING/QUIT, `if let Some(extra) = words.next()` quer dizer que veio uma palavra a mais.''',
-  '''Para ACK: `let n = words.next().ok_or(ParseError::MissingField("number"))?;`, faça o parse com `.map_err(|_| ParseError::BadNumber(n.to_string()))?` e depois confira que `words.next()` é `None`. Para REPORT, uma função auxiliar `fn parse_report<'a>(words: impl Iterator<Item = &'a str>) -> Result<Message, ParseError>` deixa tudo arrumado, ou simplesmente faça o laço `for word in words` ali mesmo.''',
-  '''Laço do REPORT: `let (key, value) = word.split_once('=').ok_or(ParseError::UnknownField(word.to_string()))?;` e depois `match key { "island" if island.is_none() => island = Some(value.to_string()), "wind" if wind.is_none() => ..., "tide" if tide.is_none() => tide = Some(value.parse()?), _ => return Err(ParseError::UnknownField(key.to_string())) }`. Display: `Message::Report { island, wind, tide } => write!(f, "REPORT island={island} wind={wind} tide={tide}")`.''',
+  '''Rode e leia os testes que falham de cima para baixo: cada um mostra a linha que analisou, o que queria (`right`) e o que voltou (`left`). Depois siga os quatro passos da lição: separar em tokens, despachar, fazer o parse dos argumentos, conferir que nada sobrou.''',
+  '''`words.next()` dá o comando (ou `None`: isso é `Empty`). Faça `match` nele, com um braço `other =>` para comandos desconhecidos. Para REPORT, `split_once('=')` corta cada palavra, e três `Option`s com guardas no match (`"wind" if wind.is_none() =>`) cuidam da ordem e das repetições. Faça o laço com `while let Some(word) = words.next()` para que `words` continue utilizável depois.''',
+  '''Um jeito: monte `let message = match command { "PING" => Message::Ping, "ACK" => { ... Message::Ack(n) } ..., other => return Err(ParseError::UnknownCommand(other.to_string())) };`, depois `if let Some(extra) = words.next() { return Err(ParseError::UnknownField(extra.to_string())); }` e `Ok(message)`. A ilha vazia: `let island = match island { Some(name) if !name.is_empty() => name, _ => return Err(ParseError::MissingField("island")) };`. Display: `Message::Report { island, wind, tide } => write!(f, "REPORT island={island} wind={wind} tide={tide}")`.''',
 ]
 
 solution = '''
@@ -486,6 +526,7 @@ impl fmt::Display for Tide {
     }
 }
 
+// O servidor responde às linhas ruins com: ERR <este texto>
 impl fmt::Display for ParseError {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
@@ -494,39 +535,9 @@ impl fmt::Display for ParseError {
             ParseError::MissingField(name) => write!(f, "missing field: {name}"),
             ParseError::BadNumber(n) => write!(f, "bad number: {n}"),
             ParseError::BadTide(t) => write!(f, "bad tide: {t}"),
-            ParseError::UnknownField(x) => write!(f, "unexpected field: {x}"),
+            ParseError::UnknownField(x) => write!(f, "unknown field: {x}"),
         }
     }
-}
-
-fn no_more<'a>(mut words: impl Iterator<Item = &'a str>) -> Result<(), ParseError> {
-    match words.next() {
-        Some(extra) => Err(ParseError::UnknownField(extra.to_string())),
-        None => Ok(()),
-    }
-}
-
-fn parse_report<'a>(words: impl Iterator<Item = &'a str>) -> Result<Message, ParseError> {
-    let mut island: Option<String> = None;
-    let mut wind: Option<u32> = None;
-    let mut tide: Option<Tide> = None;
-    for word in words {
-        let (key, value) = word.split_once('=').ok_or(ParseError::UnknownField(word.to_string()))?;
-        match key {
-            "island" if island.is_none() => island = Some(value.to_string()),
-            "wind" if wind.is_none() => {
-                let n: u32 = value.parse().map_err(|_| ParseError::BadNumber(value.to_string()))?;
-                wind = Some(n);
-            }
-            "tide" if tide.is_none() => tide = Some(value.parse()?),
-            _ => return Err(ParseError::UnknownField(key.to_string())),
-        }
-    }
-    Ok(Message::Report {
-        island: island.ok_or(ParseError::MissingField("island"))?,
-        wind: wind.ok_or(ParseError::MissingField("wind"))?,
-        tide: tide.ok_or(ParseError::MissingField("tide"))?,
-    })
 }
 
 impl FromStr for Message {
@@ -535,24 +546,50 @@ impl FromStr for Message {
     fn from_str(line: &str) -> Result<Message, ParseError> {
         let mut words = line.split_whitespace();
         let command = words.next().ok_or(ParseError::Empty)?;
-        match command {
-            "PING" => {
-                no_more(words)?;
-                Ok(Message::Ping)
-            }
-            "QUIT" => {
-                no_more(words)?;
-                Ok(Message::Quit)
-            }
+        let message = match command {
+            "PING" => Message::Ping,
+            "QUIT" => Message::Quit,
             "ACK" => {
                 let n = words.next().ok_or(ParseError::MissingField("number"))?;
                 let n: u32 = n.parse().map_err(|_| ParseError::BadNumber(n.to_string()))?;
-                no_more(words)?;
-                Ok(Message::Ack(n))
+                Message::Ack(n)
             }
-            "REPORT" => parse_report(words),
-            other => Err(ParseError::UnknownCommand(other.to_string())),
+            "REPORT" => {
+                let mut island: Option<String> = None;
+                let mut wind: Option<u32> = None;
+                let mut tide: Option<Tide> = None;
+                while let Some(word) = words.next() {
+                    let (key, value) = word
+                        .split_once('=')
+                        .ok_or_else(|| ParseError::UnknownField(word.to_string()))?;
+                    match key {
+                        "island" if island.is_none() => island = Some(value.to_string()),
+                        "wind" if wind.is_none() => {
+                            let n: u32 = value.parse().map_err(|_| ParseError::BadNumber(value.to_string()))?;
+                            wind = Some(n);
+                        }
+                        "tide" if tide.is_none() => tide = Some(value.parse()?),
+                        _ => return Err(ParseError::UnknownField(key.to_string())),
+                    }
+                }
+                // Uma ilha vazia (`island=`) conta como ilha nenhuma.
+                let island = match island {
+                    Some(name) if !name.is_empty() => name,
+                    _ => return Err(ParseError::MissingField("island")),
+                };
+                Message::Report {
+                    island,
+                    wind: wind.ok_or(ParseError::MissingField("wind"))?,
+                    tide: tide.ok_or(ParseError::MissingField("tide"))?,
+                }
+            }
+            other => return Err(ParseError::UnknownCommand(other.to_string())),
+        };
+        // PING, QUIT e ACK não levam mais nada. (REPORT já gastou todas as palavras.)
+        if let Some(extra) = words.next() {
+            return Err(ParseError::UnknownField(extra.to_string()));
         }
+        Ok(message)
     }
 }
 

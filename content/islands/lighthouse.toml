@@ -17,12 +17,9 @@ intro = [
 ]
 
 complete = [
-  { who = "Ferrous", say = "Keeper... Keeper, look. My claws." },
-  { who = "Ferrous", say = "*click* ...*click click* They OPEN! The light shook the rust right off them!", sound = "sfx_item" },
-  { who = "Ferrous", say = "Do you know what this means? I could hold a pen. Type my own code. Fix my own borrow errors!" },
-  { who = "Ferrous", say = "...although. I think I'd rather keep pair-programming. You type, I point at things and get excited. It's tradition now." },
-  { who = "Captain Brine", say = "FLEET'S COMING IN! Every ship's beacon is blinking back at the tower! Calmest sea I've seen in years. Almost calm enough." },
-  { who = "The Borrow Warden", say = "Every beacon answered. Every thread lawfully owned. I told you, Keeper: the law protects your threads too." },
+  { who = "Ferrous", say = "Keeper, look. My claws. *click* ...*click click* They OPEN! The light shook the rust right off them!", sound = "sfx_item" },
+  { who = "Ferrous", say = "I could hold a pen now. ...But I think I'd rather keep pair-programming. You type, I point at things and get excited. It's tradition." },
+  { who = "Captain Brine", say = "FLEET'S COMING IN! Every ship called your Lighthouse with your beacon code, and every one got its ACK!" },
   { who = "Keeper Ilse", say = "The Lantern Network is whole again. Rest now, Keeper. Tonight, the Lighthouse keeps the watch." },
 ]
 
@@ -99,7 +96,7 @@ idle = [
   { who = "Captain Brine", say = "Twenty ships at anchor and not one of them can raise the tower. The sea is never calm enough, Keeper. Never." },
 ]
 done = [
-  { who = "Captain Brine", say = "Every ship has your beacon code now. The moment that lamp burns, my fleet sails in. All of it." },
+  { who = "Captain Brine", say = "Every ship has your beacon code now. The moment that lamp burns, my whole fleet calls in at once." },
 ]
 
 [[npc]]
@@ -118,10 +115,13 @@ sprite = "elder"
 tint = "#d9a441"
 pos = [19, 13]
 idle = [
-  { who = "Keeper Ilse", say = "Shh. The others are resting in the lamp room, keeping the ember warm. They'll wake when it burns again." },
+  { who = "Keeper Ilse", say = "Shh. Can you feel it? The ember, under the floor. Still warm. Still waiting." },
 ]
 done = [
-  { who = "Keeper Ilse", say = "Two voices at once, then four, then twenty. I'd almost forgotten what a busy network sounds like." },
+  { who = "Keeper Ilse", say = "You want to know where the Keepers went. When the Static came, we sealed ourselves in here to keep the last ember alive." },
+  { who = "Keeper Ilse", say = "The others are resting in the lamp room, giving it their warmth. Odo is in there too, still muttering about gulls. I'm the last one awake." },
+  { who = "Ferrous", say = "So nobody vanished. They've been keeping the light, all this time. They'll wake when it burns again, won't they?" },
+  { who = "Keeper Ilse", say = "They will. Two voices at once, then four, then twenty... I'd almost forgotten what a busy network sounds like." },
 ]
 
 [[npc]]

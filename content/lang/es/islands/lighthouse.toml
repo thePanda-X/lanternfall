@@ -10,12 +10,9 @@ intro = [
 ]
 
 complete = [
-  { say = "Vigía... Vigía, mira. Mis pinzas." },
-  { say = "*clic* ...*clic clic* ¡Se ABREN! ¡La luz les ha sacudido todo el óxido!" },
-  { say = "¿Sabes lo que significa esto? Podría sujetar una pluma. Escribir mi propio código. ¡Arreglar mis propios errores de préstamo!" },
-  { say = "...aunque, pensándolo bien, prefiero seguir programando en pareja. Tú escribes, yo señalo cosas y me emociono. Ya es tradición." },
-  { say = "¡LLEGA LA FLOTA! ¡Las balizas de todos los barcos parpadean hacia la torre! El mar más tranquilo en años. Casi lo bastante tranquilo." },
-  { say = "Cada baliza ha respondido. Cada hilo, poseído conforme a la ley. Te lo dije, Vigía: la ley también protege tus hilos." },
+  { say = "Vigía, mira. Mis pinzas. *clic* ...*clic clic* ¡Se ABREN! ¡La luz les ha sacudido todo el óxido!" },
+  { say = "Ahora podría sujetar una pluma. ...Pero creo que prefiero seguir programando en pareja. Tú escribes, yo señalo cosas y me emociono. Es tradición." },
+  { say = "¡LLEGA LA FLOTA! ¡Todos los barcos han llamado a tu Faro con tu código de baliza, y todos han recibido su ACK!" },
   { say = "La Red de Linternas vuelve a estar completa. Descansa, Vigía. Esta noche, el Faro hace la guardia." },
 ]
 
@@ -40,7 +37,7 @@ idle = [
   { say = "Veinte barcos fondeados y ni uno consigue contactar con la torre. El mar nunca está lo bastante tranquilo, Vigía. Nunca." },
 ]
 done = [
-  { say = "Todos los barcos tienen ya tu código de baliza. En cuanto arda esa lámpara, mi flota entra a puerto. Entera." },
+  { say = "Todos los barcos tienen ya tu código de baliza. En cuanto arda esa lámpara, toda mi flota llamará a la vez." },
 ]
 
 [[npc]]
@@ -52,10 +49,13 @@ idle = [
 [[npc]]
 name = "Vigía Ilse"
 idle = [
-  { say = "Chis. Los demás descansan en la sala de la lámpara, manteniendo viva la brasa. Despertarán cuando vuelva a arder." },
+  { say = "Chis. ¿Lo notas? La brasa, bajo el suelo. Todavía caliente. Todavía esperando." },
 ]
 done = [
-  { say = "Dos voces a la vez, luego cuatro, luego veinte. Casi había olvidado cómo suena una red con ajetreo." },
+  { say = "Quieres saber adónde fueron los Vigías. Cuando llegó la Estática, nos encerramos aquí para mantener viva la última brasa." },
+  { say = "Los demás descansan en la sala de la lámpara, dándole su calor. Odo también está ahí dentro, todavía refunfuñando sobre las gaviotas. Yo soy la última despierta." },
+  { say = "Así que nadie desapareció. Han estado guardando la luz todo este tiempo. Despertarán cuando vuelva a arder, ¿verdad?" },
+  { say = "Despertarán. Dos voces a la vez, luego cuatro, luego veinte... Casi había olvidado cómo suena una red con ajetreo." },
 ]
 
 [[npc]]

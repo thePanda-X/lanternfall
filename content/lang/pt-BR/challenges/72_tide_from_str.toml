@@ -217,9 +217,9 @@ tests = '''
 '''
 
 hints = [
-  '''Dentro de `impl FromStr for Tide` você precisa de duas coisas: `type Err = ParseError;` e `fn from_str(s: &str) -> Result<Tide, ParseError> { match s { ... } }`. A lição tem o formato completo.''',
-  '''Para a ficha: `let (island, tide) = s.split_once(':').ok_or(ParseError::MissingField("tide"))?;` e depois apare os dois. Se `island` estiver vazio, retorne `Err(ParseError::MissingField("island"))`. Por fim, `let tide: Tide = tide.parse()?;`''',
-  '''`tide_counts`: dois contadores, depois `for line in slips.lines()`, pule as linhas em que `line.trim().is_empty()`, e `match line.parse::<TideSlip>()?.tide { Tide::High => highs += 1, Tide::Low => lows += 1 }`.''',
+  '''Leia o primeiro erro do compilador: E0046 diz que faltam itens em `impl FromStr for Tide`, e lista quais. Todo `FromStr` precisa dos dois. A seção "Transformando texto nos seus próprios tipos" da lição mostra o formato completo.''',
+  '''Para a ficha, `split_once(':')` dá as duas metades, ou `None` (é a maré faltando). `ok_or` transforma esse `None` no seu erro. Apare as duas metades, confira a ilha com `is_empty()` e faça o parse da metade da maré com `.parse()` e `?`.''',
+  '''`let (island, tide) = s.split_once(':').ok_or(ParseError::MissingField("tide"))?;`, apare os dois, `if island.is_empty() { return Err(ParseError::MissingField("island")); }` e depois `let tide: Tide = tide.parse()?;`. `tide_counts`: dois contadores, `for line in slips.lines()`, pule as linhas em branco, e `match line.parse::<TideSlip>()?.tide { Tide::High => highs += 1, Tide::Low => lows += 1 }`.''',
 ]
 
 solution = '''

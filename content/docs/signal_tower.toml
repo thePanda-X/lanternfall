@@ -30,3 +30,15 @@ doc = "`#[test]` marks a function as a unit test. It passes if it returns normal
 doc = "Panics if the two values are **equal**, printing both: `assert_ne!(parse(\"ACK x\"), Ok(Message::Ack(0)));`. The opposite of `assert_eq!`."
 ["pad"]
 doc = "`f.pad(\"LOW\")` writes a string inside a `Display` impl **and** honors width and alignment flags, so `format!(\"{:>5}\", tide)` gives `\"  LOW\"`. Plain `write!` ignores them."
+["RefCell"]
+doc = "`RefCell<T>` from `std::cell`: lets you change a value through a shared handle (interior mutability). `.borrow()` reads, `.borrow_mut()` writes. The borrow rules still hold (many readers or one writer) but are checked at run time: breaking them panics with `already borrowed`. Single-threaded; often paired with `Rc` as `Rc<RefCell<T>>`."
+["RefCell::new"]
+doc = "Wraps a value in a `RefCell`: `RefCell::new(Vec::new())`. Shared with `Rc`: `Rc::new(RefCell::new(Vec::new()))`."
+["borrow"]
+doc = "`cell.borrow()` on a `RefCell<T>` gives a `Ref<T>`, which reads like `&T`. Any number may exist at once, but not while a `borrow_mut` is active (that panics)."
+["borrow_mut"]
+doc = "`cell.borrow_mut()` on a `RefCell<T>` gives a `RefMut<T>`, which acts like `&mut T`. Only one at a time, and no `borrow()`s meanwhile, or it panics with `already borrowed`. Keep it short: `log.borrow_mut().push(line);` ends the borrow at the `;`."
+["Rc::strong_count"]
+doc = "`Rc::strong_count(&rc)`: how many `Rc` owners share this value right now. Each `Rc::clone` adds one, each drop takes one away; at zero the value is freed."
+["strong_count"]
+doc = "`Rc::strong_count(&rc)` (or `Arc::strong_count`): how many owners share the value right now."
