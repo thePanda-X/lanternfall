@@ -45,13 +45,13 @@ relighting beacons, and finally rebuild the Lighthouse (server) so every beacon
 | 1 | Tidewater | shadowing, `&str` parsing, `format!`, arrays, tuples, `loop` with break value | Launch Captain Brine's fleet |
 | 2 | Warden's Isle | ownership, moves, `clone`, `&`/`&mut`, `String` vs `&str`, slices, scopes, NLL | Stand trial before the Warden |
 | 3 | Cartographers' Guild | structs, enums, `impl`, `match`, patterns | Model the Lantern `Message` enum |
-| 4 | The Wreckyard | `Option`, `Result`, `?`, custom error types, `panic!` vs recoverable | Salvage with fallible operations |
-| 5 | The Archive | `Vec`, `HashMap`, iterators, closures | Index Keeper records |
-| 6 | Clockwork Foundry | traits, generics, lifetimes, modules, crates | Interchangeable machine parts |
-| 7 | Signal Tower | parsing, `FromStr`, `split`/`trim`/`parse`, protocol design | The Lantern Protocol parser |
+| 4 | The Wreckyard | `Option`, `Result`, `?`, `ok_or`/`ok_or_else`, custom error types, `panic!` vs recoverable | Salvage with fallible operations |
+| 5 | The Archive | `Vec`, `HashMap`, `HashSet`, iterators (`zip`, `fold`), closures, `Fn`/`FnMut`/`FnOnce` | Index Keeper records |
+| 6 | Clockwork Foundry | traits, generics, lifetimes, `Copy` rules, checked/saturating arithmetic, modules, crates | Interchangeable machine parts |
+| 7 | Signal Tower | parsing, `FromStr`, `split`/`trim`/`parse`, `Box<T>`, `Rc<RefCell<T>>`, protocol design | The Lantern Protocol parser |
 | 8 | The Hive | threads, `move`, channels, `Arc<Mutex<T>>` | Coordinate worker automatons |
-| 9 | The Lighthouse | `TcpListener`, `TcpStream`, `BufReader`, concurrent server + client | Defeat the Static |
-| ★ | Dawn Harbor (epilogue) | worker pools + `Drop`, `Box<dyn Fn>`; what's next: Cargo, `serde`, `async`/`tokio` | The new Keepers |
+| 9 | The Lighthouse | `TcpListener`, `TcpStream`, `BufReader`, `Box<dyn Error>`, `main() -> Result`, concurrent server + your own client | Defeat the Static |
+| ★ | Dawn Harbor (epilogue) | worker pools + `Drop`, `Box<dyn Fn>`, extending the protocol (`ASK`); what's next: Cargo, `serde`, `async`/`tokio` | The new Keepers |
 
 All chapters are implemented (50 challenges). The per-chapter bible — cast, challenge ids,
 the canonical `Message`/`Tide`/`ParseError` model and continuity — is `content/STORY.md`.

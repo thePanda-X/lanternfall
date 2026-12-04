@@ -75,10 +75,11 @@ An NPC with no text keys still needs an (empty) `[[npc]]` entry to keep the orde
 Keep exactly as in English:
 
 - every identifier: functions, variables, types, fields, enum variants, modules, `#[test]` names
-- the **Lantern Protocol** wire format: `REPORT`/`PING`/`ACK`/`QUIT`/`ERR`, `key=value` fields,
-  `HIGH`/`LOW`, island values (`island=Tidewater`) **and the protocol's error reasons**
-  (`ParseError`'s `Display` text such as `empty line`, `unknown command {c}`, `bad tide {s}`,
-  `missing field {k}`, `unknown field {s}`, `bad number {s}` -- they travel as `ERR <reason>`)
+- the **Lantern Protocol** wire format: `REPORT`/`PING`/`ACK`/`QUIT`/`ASK`/`ERR`, `key=value`
+  fields, `HIGH`/`LOW`, island values (`island=Tidewater`) **and the protocol's error reasons**
+  (`ParseError`'s `Display` text: `empty line`, `unknown command: {c}`, `bad tide: {s}`,
+  `missing field: {k}`, `unknown field: {s}`, `bad number: {s}`, plus `unknown island: {s}` and
+  `unexpected reply: {s}` -- they travel as `ERR <reason>`)
 - data strings that code parses or compares structurally (`"crate:12"`, `"cog x3"`,
   `" ship bell : 40 "`), unless you change them consistently everywhere they're used
 - text produced by Rust itself (`invalid digit found in string`, panic messages, `{:?}` output)
