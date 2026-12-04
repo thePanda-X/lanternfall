@@ -64,6 +64,15 @@ pub struct Assets {
     sprites: HashMap<String, Sheet>,
     pub ground: Option<Atlas>,
     pub props: Option<Atlas>,
+    /// Studio logos shown first on the splash: every PNG in `splash/`, in filename order.
+    pub logos: Vec<Logo>,
+}
+
+/// A full-screen logo image and the color around it (its top-left pixel), used to fill
+/// the rest of the window.
+pub struct Logo {
+    pub texture: Texture2D,
+    pub background: Color,
 }
 
 thread_local! {
@@ -101,6 +110,40 @@ fn find_root() -> Option<PathBuf> {
 fn load_png(path: &Path) -> Result<Image, String> {
     let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
     Image::from_file_with_format(&bytes, Some(ImageFormat::Png)).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// Logos larger than this (on either side) are shrunk: some GPUs can't hold textures over 4096
+/// px, and a full-screen logo never needs more than this.
+const MAX_LOGO_SIZE: u16 = 2048;
+
+/// Shrink `image` by a whole factor (averaging each block of pixels) until it fits in `max`.
+fn shrink_to(image: Image, max: u16) -> Image {
+    let (w, h) = (image.width as usize, image.height as usize);
+    let f = w.max(h).div_ceil(max as usize);
+    if f <= 1 {
+        return image;
+    }
+    let (nw, nh) = (w / f, h / f);
+    let mut bytes = vec![0u8; nw * nh * 4];
+    for y in 0..nh {
+        for x in 0..nw {
+            let mut sum = [0u32; 4];
+            for sy in y * f..(y + 1) * f {
+                let row = &image.bytes[(sy * w + x * f) * 4..(sy * w + (x + 1) * f) * 4];
+                for px in row.chunks_exact(4) {
+                    for c in 0..4 {
+                        sum[c] += px[c] as u32;
+                    }
+                }
+            }
+            let n = (f * f) as u32;
+            let o = (y * nw + x) * 4;
+            for c in 0..4 {
+                bytes[o + c] = ((sum[c] + n / 2) / n) as u8;
+            }
+        }
+    }
+    Image { bytes, width: nw as u16, height: nh as u16 }
 }
 
 fn texture(image: &Image) -> Texture2D {
@@ -177,6 +220,23 @@ impl Assets {
                     Ok(a) => *slot = Some(a),
                     Err(err) => crate::log::warn(&format!("[assets] tiles {name}: {err}")),
                 }
+            }
+        }
+        let mut logos: Vec<PathBuf> = std::fs::read_dir(root.join("splash"))
+            .map(|d| d.flatten().map(|e| e.path()).collect())
+            .unwrap_or_default();
+        logos.retain(|p| p.extension().and_then(|x| x.to_str()).is_some_and(|x| x.eq_ignore_ascii_case("png")));
+        logos.sort();
+        for path in logos {
+            match load_png(&path) {
+                Ok(image) => {
+                    let background = image.get_pixel(0, 0);
+                    let texture = Texture2D::from_image(&shrink_to(image, MAX_LOGO_SIZE));
+                    // Smooth art, not pixel art.
+                    texture.set_filter(FilterMode::Linear);
+                    assets.logos.push(Logo { texture, background });
+                }
+                Err(err) => crate::log::warn(&format!("[assets] splash logo: {err}")),
             }
         }
         assets
