@@ -2,7 +2,7 @@ id = "signal_tower"
 name = "Signal Tower"
 chapter = "Chapter 7: Parsing & Protocols"
 next = "hive"
-challenges = ["split_signals", "key_values", "tide_from_str", "round_trip", "lantern_protocol"]
+challenges = ["split_signals", "relay_chain", "tide_from_str", "round_trip", "lantern_protocol"]
 spawn = [22, 19]
 
 intro = [
@@ -51,7 +51,7 @@ map = '''
 # Gate 3: the bridge to the beacon rock swings out once messages round-trip.
 [gates]
 "1" = "split_signals"
-"2" = "key_values"
+"2" = "relay_chain"
 "3" = "round_trip"
 
 [[npc]]

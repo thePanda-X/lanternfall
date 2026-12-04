@@ -8,7 +8,7 @@ intro = [
 ]
 outro = [
   { say = "Cuatro manos, una cola y ni una caja por el suelo. Cuando cerré el puerto, acabaron lo suyo y salieron en fila. Precioso." },
-  { say = "He bajado la pasarela hacia la aldea. El joven Tam está allí arriba con un cacharro que no para de decir «ERR»." },
+  { say = "Mi tripulación ya ha salido a poner tablones hasta la aldea, qué impacientes. El joven Tam está allí arriba con un cacharro que no para de decir «ERR»." },
   { say = "Por cierto, Vigía: el libro oficial de Rust construye casi exactamente este pool en su proyecto final. ¡Tú ya lo has hecho!" },
 ]
 
@@ -252,9 +252,9 @@ tests = '''
 '''
 
 hints = [
-  '''`execute` cabe en una línea: `self.sender.as_ref().unwrap().send(Box::new(f)).unwrap();` (`as_ref` convierte `&Option<Sender>` en `Option<&Sender>`, para tomarlo prestado sin quitárselo.)''',
-  '''El trabajador: `let handle = thread::spawn(move || loop { let message = receiver.lock().unwrap().recv(); match message { Ok(job) => job(), Err(_) => break } });` y luego `Worker { id, handle: Some(handle) }`. Deja `lock()` y `recv()` en su propia sentencia `let`, para que el cerrojo se suelte antes de que se ejecute `job()`.''',
-  '''`impl Drop for ThreadPool { fn drop(&mut self) { drop(self.sender.take()); for worker in &mut self.workers { if let Some(handle) = worker.handle.take() { handle.join().unwrap(); } } } }`. Suelta el emisor **antes** de hacer join, o los trabajadores esperarán para siempre.''',
+  '''Ejecútalo y mira qué tests fallan: `runs_every_job` necesita `execute` y el bucle del trabajador, y `drop_waits_for_slow_jobs` necesita la implementación de `Drop`. Los comentarios de `Worker::new` y del final del código inicial enumeran los pasos.''',
+  '''`execute`: `Box::new(f)` crea un `Job`, y el emisor está dentro de un `Option`, así que tómalo prestado con `as_ref()`. El trabajador: `thread::spawn(move || loop { ... })`, cogiendo cada trabajo con `lock()` y `recv()` en su **propia** sentencia `let`, para que el cerrojo se suelte antes de que se ejecute el trabajo. `Drop`: haz `take()` del emisor y suéltalo, luego haz `take()` de cada handle y haz `join`.''',
+  '''`execute`: `self.sender.as_ref().unwrap().send(Box::new(f)).unwrap();`. Trabajador: `let handle = thread::spawn(move || loop { let message = receiver.lock().unwrap().recv(); match message { Ok(job) => job(), Err(_) => break } }); Worker { id, handle: Some(handle) }`. `impl Drop for ThreadPool { fn drop(&mut self) { drop(self.sender.take()); for worker in &mut self.workers { if let Some(handle) = worker.handle.take() { handle.join().unwrap(); } } } }`.''',
 ]
 
 solution = '''

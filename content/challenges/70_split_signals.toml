@@ -6,12 +6,12 @@ mode = "test"
 intro = [
   { who = "Operator Wren", say = "Hold onto something, the wind up here takes hats, crabs and small dogs. Welcome to the Signal Tower!" },
   { who = "Operator Wren", say = "Every beacon used to send its news here, one line at a time: `REPORT`, `PING`, `ACK 42`, `QUIT`. The tower read each line and passed it on." },
-  { who = "Operator Wren", say = "Since the Static, the lines arrive all frayed. Extra spaces, blank lines, half-words. My line splitter just chokes on them." },
+  { who = "Operator Wren", say = "These days the lines come in all frayed. Extra spaces, blank lines, half-words. My line splitter just chokes on them." },
   { who = "Ferrous", say = "Then we start where every parser starts: cutting a line into pieces. And this time we'll write our own tests, so we *know* it works." },
 ]
 outro = [
   { who = "Operator Wren", say = "Look at that. Clean commands out, frayed edges trimmed off. And the tests are all green!" },
-  { who = "Operator Wren", say = "The old Keeper of this tower kept a log in the hut on the east rock. I've just swung the bridge across. Their notes might help us." },
+  { who = "Operator Wren", say = "The old Keeper of this tower kept a log in the hut on the east rock. There, hear the rope bridge unrolling? Their notes might help us." },
 ]
 
 lesson = '''
@@ -84,7 +84,8 @@ task = '''
 - `split_command(line)`: trim the line, then return `(command, rest)`. The command is everything before the first space. The rest is everything after it, trimmed. No space? Then the rest is `""`.
 - `parse_ack(line)`: `Some(n)` if the line is the command `ACK` followed by one number (`u32`). Anything else is `None`.
 - `count_signals(log)`: how many lines of the log are **not** blank. A line with only spaces counts as blank.
-- One of Wren's tests at the bottom is wrong. Fix the **test**, then add a test of your own for `count_signals`. Run runs your tests along with the hidden checks, so a wrong test of yours shows up as a failure too.
+- One of Wren's tests at the bottom is wrong. Fix the **test**. Run runs your tests along with the hidden checks, so a wrong test of yours shows up as a failure too.
+- Optional: add a test of your own for `count_signals` where the comment says so. Nothing checks for it, but from now on your own tests are how you'll know your code works.
 
 Return slices of the input: don't build new `String`s.
 '''
@@ -159,7 +160,7 @@ mod tests {
         assert_eq!(parse_ack("ACK 42"), Some(24));
     }
 
-    // Your test for count_signals goes here.
+    // Optional: a test of your own for count_signals.
 }
 '''
 
@@ -238,9 +239,9 @@ tests = '''
 '''
 
 hints = [
-  '''Start `split_command` with `let line = line.trim();`, then `match line.split_once(' ') { Some((command, rest)) => ..., None => ... }`. Don't forget to trim `rest` too.''',
-  '''`parse_ack` can reuse `split_command`: if the command isn't `"ACK"`, return `None`. Otherwise `rest.parse().ok()` does the rest. "1 2" and "" simply fail to parse!''',
-  '''`count_signals`: `log.lines().filter(|l| !l.trim().is_empty()).count()`. And Wren's test should expect `Some(42)`. Your own test could be `assert_eq!(count_signals("PING\n\nQUIT"), 2);`''',
+  '''Run it and read the failure for `reads_an_ack`: `left` is what `parse_ack` returned, `right` is what Wren's test expected. Is the code wrong, or the test? For `split_command`, the lesson's "Cutting once" section has the method you need.''',
+  '''`trim()` first, then `split_once(' ')`: it gives `Some((command, rest))`, or `None` when there's no space. `parse_ack` can reuse `split_command` and `.parse().ok()`. `count_signals` is `lines()`, `filter` and `count()`.''',
+  '''`split_command`: `let line = line.trim(); match line.split_once(' ') { Some((command, rest)) => (command, rest.trim()), None => (line, "") }`. `parse_ack`: if the command isn't `"ACK"`, `None`; else `rest.parse().ok()`. `count_signals`: `log.lines().filter(|l| !l.trim().is_empty()).count()`. And Wren's test should expect `Some(42)`.''',
 ]
 
 solution = '''

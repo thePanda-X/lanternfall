@@ -9,7 +9,7 @@ intro = [
 
 complete = [
   { say = "La baliza del Puerto del Alba está encendida. Todas las luces del archipiélago vuelven a hablar. Escucha... ni rastro de la Estática. Solo el mar." },
-  { say = "Los aprendices aprenderán de lo que has construido: el protocolo, el servidor, la tripulación. Así lo han hecho siempre los Vigías." },
+  { say = "Los aprendices aprenderán de lo que has construido: el protocolo y tu nueva palabra en él, el servidor, la tripulación. Así lo han hecho siempre los Vigías." },
   { say = "¿Puedo ser tu aprendiz? ¿O el de Ferrous? ¿O... de los dos? ¡Ya tengo una libreta!" },
   { say = "Vigía, fuiste mis manos cuando yo no tenía. Ahora tengo las mías, y aun así prefiero que escribamos código juntos." },
   { say = "El compilador siempre será estricto. Pero ahora sabes que estuvo de tu parte todo el tiempo." },
@@ -29,7 +29,7 @@ idle = [
   { say = "Una buena tripulación es una tripulación fija. Se contrata una vez, se la mantiene ocupada y se la manda a casa toda junta." },
 ]
 done = [
-  { say = "Todas las cajas descargadas y todos los estibadores en casa para la cena. He bajado la pasarela del norte. Tam está en la aldea, garabateando." },
+  { say = "Todas las cajas descargadas y todos los estibadores en casa para la cena. Al irse, entablaron el camino al norte. Tam está en la aldea, garabateando." },
 ]
 
 [[npc]]
@@ -45,7 +45,7 @@ idle = [
   { say = "¡El Gremio me ha dejado venir! Orla dice que estoy aquí para «aprender de los aprendices». Yo creo que quiere decir ENSEÑARLES." },
 ]
 done = [
-  { say = "¡El tablón ya lo responde todo! He abierto el puente a la colina de la baliza. La Vigía Ilse te espera allí arriba." },
+  { say = "¡El tablón ya lo responde todo! Hasta abrió la verja de la colina de la baliza cuando se lo pedí con educación. La Vigía Ilse te espera allí arriba." },
 ]
 
 [[npc]]
@@ -67,7 +67,7 @@ idle = [
   { say = "Pasé años en el Faro manteniendo viva una brasa. Se hace raro volver a estar al sol." },
 ]
 done = [
-  { say = "Siempre hay otro horizonte, Vigía. Ve a buscar el tuyo. Las balizas dejarán la luz encendida." },
+  { say = "Siempre hay otro horizonte, Vigía, y siempre otra palabra que añadir. Ve a buscar el tuyo. Las balizas dejarán la luz encendida." },
 ]
 
 [[npc]]

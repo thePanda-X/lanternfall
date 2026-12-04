@@ -8,3 +8,6 @@ say = "Faltam anotações de tipo: o compilador não consegue deduzir um tipo pe
 
 [E0432]
 say = "Esse caminho do `use` não existe. Confira a grafia e as maiúsculas (`std::str::FromStr`, `std::collections::HashMap`), e se cada passo do caminho é mesmo um módulo."
+
+[E0072]
+say = "Um tipo recursivo tem tamanho infinito: uma struct que contém a si mesma diretamente seria infinitamente grande. Coloque a de dentro atrás de um ponteiro, normalmente um `Box`: `next: Option<Box<Relay>>`. Uma caixa tem tamanho fixo, não importa para onde aponte."

@@ -7,7 +7,7 @@ intro = [
 ]
 outro = [
   { say = "Ele CUMPRIMENTA! Ele GRITA! E quando os aprendizes digitam bobagem, ele diz ERR, mas com educação." },
-  { say = "A Orla vai me fazer refazer todos os mapas da Guilda desse jeito. Vale a pena. Abri a ponte para o morro da baliza para você!" },
+  { say = "A Orla vai me fazer refazer todos os mapas da Guilda desse jeito. Vale a pena. Ah, e eu mandei o quadro abrir (OPEN) o portão do morro da baliza. E ele abriu!" },
   { say = "Uma tabela de closures em caixas é como muitos roteadores e shells de comando de verdade funcionam. Frameworks web fazem algo bem parecido com URLs." },
 ]
 
@@ -52,6 +52,8 @@ Um roteador chama os seus handlers de novo e de novo através de `&self`, então
 # `'static` e `move`
 Um handler guardado na tabela pode viver mais que a função que o criou. Por isso a caixa é `Box<dyn Fn(&str) -> String>`, o que por padrão significa `+ 'static`: a closure precisa ser **dona** do que captura. Escreva `move |...|` para mover os valores capturados para dentro da closure.
 
+(O quadro do Tam não é o Protocolo Lanterna: é um brinquedo com os seus próprios comandos, como `PING` respondendo `PONG`. Mas ele responde a lixo do mesmo jeito que o Farol.)
+
 # Separando o comando
 ```rust
 let (cmd, rest) = line.split_once(' ').unwrap_or((line, ""));
@@ -66,7 +68,7 @@ Melhore o quadro de comandos do Tam:
 - `handle(line)`:
   - Apare a linha (trim). Se estiver vazia, responda `ERR empty line`.
   - O comando é tudo antes do primeiro espaço. O resto (aparado, ou `""` se não houver) vai para o handler.
-  - Se não houver rota para o comando, responda `ERR unknown command <comando>`. Os comandos diferenciam maiúsculas de minúsculas.
+  - Se não houver rota para o comando, responda `ERR unknown command: <comando>`. Os comandos diferenciam maiúsculas de minúsculas.
 - `commands()`: os nomes de todas as rotas, em ordem.
 
 `harbor_router()` deve manter as suas quatro rotas: `PING`, `ECHO`, `SHOUT` e `GREET`.
@@ -89,9 +91,9 @@ r.handle("GREET   Ilse  ")
   // "Boas-vindas ao Porto da Aurora, Ilse!"
 
 r.handle("DANCE now")
-  // "ERR unknown command DANCE"
+  // "ERR unknown command: DANCE"
 r.handle("ping")  // diferencia maiúsculas:
-  // "ERR unknown command ping"
+  // "ERR unknown command: ping"
 r.handle("")               // "ERR empty line"
 r.handle("    ")           // "ERR empty line"
 
@@ -187,8 +189,8 @@ tests = '''
 
     #[test]
     fn unknown_commands_get_err() {
-        assert_eq!(harbor_router().handle("DANCE now"), "ERR unknown command DANCE");
-        assert_eq!(harbor_router().handle("ping"), "ERR unknown command ping", "os comandos diferenciam maiúsculas de minúsculas");
+        assert_eq!(harbor_router().handle("DANCE now"), "ERR unknown command: DANCE");
+        assert_eq!(harbor_router().handle("ping"), "ERR unknown command: ping", "os comandos diferenciam maiúsculas de minúsculas");
     }
 
     #[test]
@@ -229,9 +231,9 @@ tests = '''
 '''
 
 hints = [
-  '''O campo passa a ser `routes: HashMap<String, Box<dyn Fn(&str) -> String>>`. Em `add`, use a assinatura genérica da tarefa e guarde `Box::new(handler)`.''',
-  '''Em `handle`: `let line = line.trim();`, retorne cedo para uma linha vazia, depois `let (command, rest) = line.split_once(' ').unwrap_or((line, ""));`. Então `match self.routes.get(command) { Some(handler) => handler(rest.trim()), None => format!(...) }`.''',
-  '''`commands`: `let mut names: Vec<&str> = self.routes.keys().map(|k| k.as_str()).collect(); names.sort(); names`''',
+  '''Leia o erro do compilador na linha do GREET: E0308, "expected fn pointer, found closure". Essa closure captura `harbor`, e um ponteiro `fn` simples não tem onde guardá-lo. A maneira número 3 da lição é a saída.''',
+  '''O campo passa a ser `HashMap<String, Box<dyn Fn(&str) -> String>>`, e `add` recebe o `F` genérico da tarefa e guarda `Box::new(handler)`. Em `handle`, `split_once(' ')` com `unwrap_or((line, ""))` separa o comando, e `self.routes.get(command)` encontra o handler dele. `commands` coleta as `keys()` e as ordena.''',
+  '''`handle`: `let line = line.trim(); if line.is_empty() { return "ERR empty line".to_string(); } let (command, rest) = line.split_once(' ').unwrap_or((line, "")); match self.routes.get(command) { Some(handler) => handler(rest.trim()), None => format!("ERR unknown command: {command}") }`. `commands`: `let mut names: Vec<&str> = self.routes.keys().map(|k| k.as_str()).collect(); names.sort(); names`.''',
 ]
 
 solution = '''
@@ -263,7 +265,7 @@ impl Router {
         let (command, rest) = line.split_once(' ').unwrap_or((line, ""));
         match self.routes.get(command) {
             Some(handler) => handler(rest.trim()),
-            None => format!("ERR unknown command {command}"),
+            None => format!("ERR unknown command: {command}"),
         }
     }
 

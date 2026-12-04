@@ -3,12 +3,12 @@ title = "Dividindo Sinais"
 intro = [
   { say = "Segure em alguma coisa, o vento aqui em cima leva chapéus, caranguejos e cachorros pequenos. Boas-vindas à Torre de Sinais!" },
   { say = "Toda baliza mandava suas notícias para cá, uma linha por vez: `REPORT`, `PING`, `ACK 42`, `QUIT`. A torre lia cada linha e passava adiante." },
-  { say = "Desde a Estática, as linhas chegam todas desfiadas. Espaços sobrando, linhas em branco, meias-palavras. Meu divisor de linhas engasga com elas." },
+  { say = "Hoje em dia as linhas chegam todas desfiadas. Espaços sobrando, linhas em branco, meias-palavras. Meu divisor de linhas engasga com elas." },
   { say = "Então começamos por onde todo parser começa: cortando uma linha em pedaços. E desta vez vamos escrever nossos próprios testes, para *saber* que funciona." },
 ]
 outro = [
   { say = "Olha só. Comandos limpos saindo, pontas desfiadas aparadas. E os testes estão todos verdes!" },
-  { say = "O antigo Vigia desta torre mantinha um diário na cabana da rocha a leste. Acabei de baixar a ponte. As anotações podem nos ajudar." },
+  { say = "O antigo Vigia desta torre mantinha um diário na cabana da rocha a leste. Ouviu a ponte de corda se desenrolando? As anotações podem nos ajudar." },
 ]
 
 lesson = '''
@@ -81,7 +81,8 @@ task = '''
 - `split_command(line)`: apare a linha e retorne `(command, rest)`. O comando é tudo antes do primeiro espaço. O resto é tudo depois dele, aparado. Não tem espaço? Então o resto é `""`.
 - `parse_ack(line)`: `Some(n)` se a linha for o comando `ACK` seguido de um número (`u32`). Qualquer outra coisa é `None`.
 - `count_signals(log)`: quantas linhas do registro **não** estão em branco. Uma linha só com espaços conta como em branco.
-- Um dos testes da Wren lá embaixo está errado. Conserte o **teste** e depois adicione um teste seu para `count_signals`. Executar roda seus testes junto com as verificações ocultas, então um teste seu errado também aparece como falha.
+- Um dos testes da Wren lá embaixo está errado. Conserte o **teste**. Executar roda seus testes junto com as verificações ocultas, então um teste seu errado também aparece como falha.
+- Opcional: adicione um teste seu para `count_signals` onde o comentário indica. Nada verifica isso, mas daqui em diante seus próprios testes são como você vai saber que seu código funciona.
 
 Retorne slices da entrada: não crie `String`s novas.
 '''
@@ -156,7 +157,7 @@ mod tests {
         assert_eq!(parse_ack("ACK 42"), Some(24));
     }
 
-    // Seu teste para count_signals vai aqui.
+    // Opcional: um teste seu para count_signals.
 }
 '''
 
@@ -235,9 +236,9 @@ tests = '''
 '''
 
 hints = [
-  '''Comece `split_command` com `let line = line.trim();` e depois `match line.split_once(' ') { Some((command, rest)) => ..., None => ... }`. Não esqueça de aparar `rest` também.''',
-  '''`parse_ack` pode reaproveitar `split_command`: se o comando não for `"ACK"`, retorne `None`. Senão, `rest.parse().ok()` faz o resto. "1 2" e "" simplesmente não passam no parse!''',
-  '''`count_signals`: `log.lines().filter(|l| !l.trim().is_empty()).count()`. E o teste da Wren deveria esperar `Some(42)`. Seu próprio teste pode ser `assert_eq!(count_signals("PING\n\nQUIT"), 2);`''',
+  '''Execute e leia a falha de `reads_an_ack`: `left` é o que `parse_ack` retornou, `right` é o que o teste da Wren esperava. O código está errado, ou o teste? Para `split_command`, a seção "Cortando uma vez só" da lição tem o método de que você precisa.''',
+  '''Primeiro `trim()`, depois `split_once(' ')`: ele dá `Some((command, rest))`, ou `None` quando não há espaço. `parse_ack` pode reaproveitar `split_command` e `.parse().ok()`. `count_signals` é `lines()`, `filter` e `count()`.''',
+  '''`split_command`: `let line = line.trim(); match line.split_once(' ') { Some((command, rest)) => (command, rest.trim()), None => (line, "") }`. `parse_ack`: se o comando não for `"ACK"`, `None`; senão, `rest.parse().ok()`. `count_signals`: `log.lines().filter(|l| !l.trim().is_empty()).count()`. E o teste da Wren deveria esperar `Some(42)`.''',
 ]
 
 solution = '''

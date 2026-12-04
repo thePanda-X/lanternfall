@@ -10,12 +10,9 @@ intro = [
 ]
 
 complete = [
-  { say = "Vigia... Vigia, olhe. Minhas garras." },
-  { say = "*clique* ...*clique clique* Elas ABREM! A luz arrancou toda a ferrugem delas!" },
-  { say = "Sabe o que isso significa? Eu poderia segurar uma caneta. Digitar meu próprio código. Consertar meus próprios erros de empréstimo!" },
-  { say = "...se bem que. Acho que prefiro continuar programando em dupla. Você digita, eu aponto e fico empolgado. Agora é tradição." },
-  { say = "A FROTA ESTÁ CHEGANDO! A baliza de cada navio está piscando de volta para a torre! O mar mais calmo que vejo em anos. Quase calmo o suficiente." },
-  { say = "Todas as balizas responderam. Toda thread com dono legítimo. Eu avisei, Vigia: a lei protege as suas threads também." },
+  { say = "Vigia, olhe. Minhas garras. *clique* ...*clique clique* Elas ABREM! A luz arrancou toda a ferrugem delas!" },
+  { say = "Agora eu poderia segurar uma caneta. ...Mas acho que prefiro continuar programando em dupla. Você digita, eu aponto e fico empolgado. É tradição." },
+  { say = "A FROTA ESTÁ CHEGANDO! Cada navio chamou o seu Farol com o seu código de baliza, e cada um recebeu o seu ACK!" },
   { say = "A Rede de Lanternas está inteira de novo. Descanse agora, Vigia. Esta noite, o Farol fica de vigia." },
 ]
 
@@ -40,7 +37,7 @@ idle = [
   { say = "Vinte navios ancorados e nenhum consegue chamar a torre. O mar nunca está calmo o suficiente, Vigia. Nunca." },
 ]
 done = [
-  { say = "Todo navio já tem o seu código de baliza. No instante em que aquela lâmpada acender, minha frota entra. Inteirinha." },
+  { say = "Todo navio já tem o seu código de baliza. No instante em que aquela lâmpada acender, minha frota inteira chama de uma vez." },
 ]
 
 [[npc]]
@@ -52,10 +49,13 @@ idle = [
 [[npc]]
 name = "Vigia Ilse"
 idle = [
-  { say = "Psiu. Os outros estão descansando na sala da lâmpada, mantendo a brasa quente. Vão acordar quando ela queimar de novo." },
+  { say = "Psiu. Está sentindo? A brasa, debaixo do chão. Ainda quente. Ainda esperando." },
 ]
 done = [
-  { say = "Duas vozes ao mesmo tempo, depois quatro, depois vinte. Eu quase tinha esquecido como soa uma rede movimentada." },
+  { say = "Você quer saber para onde foram os Vigias. Quando a Estática chegou, nós nos trancamos aqui para manter viva a última brasa." },
+  { say = "Os outros estão descansando na sala da lâmpada, dando a ela o seu calor. O Odo também está lá dentro, ainda resmungando sobre gaivotas. Sou a última acordada." },
+  { say = "Então ninguém sumiu. Eles estavam guardando a luz esse tempo todo. Vão acordar quando ela queimar de novo, não vão?" },
+  { say = "Vão. Duas vozes ao mesmo tempo, depois quatro, depois vinte... Eu quase tinha esquecido como soa uma rede movimentada." },
 ]
 
 [[npc]]

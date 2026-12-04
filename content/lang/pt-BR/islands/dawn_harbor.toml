@@ -9,7 +9,7 @@ intro = [
 
 complete = [
   { say = "A baliza do Porto da Aurora está acesa. Cada luz do arquipélago voltou a conversar. Escute... nada de Estática. Só o mar." },
-  { say = "Os aprendizes vão aprender com o que você construiu: o protocolo, o servidor, a tripulação. É assim que os Vigias sempre fizeram." },
+  { say = "Os aprendizes vão aprender com o que você construiu: o protocolo e a sua palavra nova nele, o servidor, a tripulação. É assim que os Vigias sempre fizeram." },
   { say = "Posso ser seu aprendiz? Ou do Ferrous? Ou... dos dois? Eu já tenho um caderno!" },
   { say = "Vigia, você foi as minhas mãos quando eu não tinha nenhuma. Agora tenho as minhas, e ainda prefiro que a gente programe junto." },
   { say = "O compilador sempre vai ser rigoroso. Mas agora você sabe que ele esteve do seu lado o tempo todo." },
@@ -29,7 +29,7 @@ idle = [
   { say = "Uma boa tripulação é uma tripulação fixa. Contrate uma vez, mantenha ocupada, mande todo mundo pra casa junto." },
 ]
 done = [
-  { say = "Todo caixote descarregado e todo estivador em casa para o jantar. Baixei a passarela ao norte. O Tam está na vila, rabiscando." },
+  { say = "Todo caixote descarregado e todo estivador em casa para o jantar. Na saída, eles assentaram tábuas no caminho para o norte. O Tam está na vila, rabiscando." },
 ]
 
 [[npc]]
@@ -45,7 +45,7 @@ idle = [
   { say = "A Guilda me deixou vir! A Orla diz que estou aqui para 'aprender com os aprendizes'. Acho que ela quis dizer ENSINAR." },
 ]
 done = [
-  { say = "O quadro responde tudo agora! Abri a ponte para o morro da baliza. A Vigia Ilse está esperando lá em cima." },
+  { say = "O quadro responde tudo agora! Ele até abriu o portão do morro da baliza quando eu pedi com educação. A Vigia Ilse está esperando lá em cima." },
 ]
 
 [[npc]]
@@ -67,7 +67,7 @@ idle = [
   { say = "Passei anos no Farol mantendo uma brasa acesa. É estranho estar no sol de novo." },
 ]
 done = [
-  { say = "Sempre há outro horizonte, Vigia. Vá encontrar o seu. As balizas vão deixar a luz acesa." },
+  { say = "Sempre há outro horizonte, Vigia, e sempre outra palavra para acrescentar. Vá encontrar o seu. As balizas vão deixar a luz acesa." },
 ]
 
 [[npc]]

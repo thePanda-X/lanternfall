@@ -7,10 +7,9 @@ intro = [
 ]
 outro = [
   { say = "¡ACK! ¿Lo has oído? ¡Mi barco ha recibido respuesta! La primera desde la tormenta." },
-  { say = "Mandaré tu código a todos los barcos de la flota. Cuando esa torre se encienda, todos estaremos mirando." },
-  { say = "La pasarela a la Sala de los Vigías está bajando. Nadie ha pisado ese lugar desde la noche en que llegó la Estática..." },
+  { say = "Copiaré tu código en todos los barcos de la flota. Cuando esa torre se encienda, llamaremos todos a la vez." },
+  { say = "Mira, los faroles de la pasarela hacia la Sala de los Vigías se van encendiendo uno a uno. Nadie ha pisado ese lugar desde la noche en que llegó la Estática..." },
 ]
-
 lesson = '''
 # El extremo que llama: `TcpStream::connect`
 ```rust
@@ -27,52 +26,78 @@ use std::time::Duration;
 stream.set_read_timeout(Some(Duration::from_secs(1)))?;
 ```
 
-A partir de ahí, una lectura que espere demasiado devuelve un `Err` (de tipo `WouldBlock` o `TimedOut`, según el sistema operativo) en lugar de quedarse colgada. Pasar `None` vuelve a significar «espera para siempre».
+A partir de ahí, una lectura que espere demasiado devuelve un `Err` (de tipo `WouldBlock` o `TimedOut`, según el sistema operativo) en lugar de quedarse colgada.
 
-# `writeln!` funciona con sockets
-`write!` y `writeln!` funcionan con cualquier cosa que implemente `Write`: ficheros, `Vec<u8>` y sockets por igual. Usan el `Display` de tu tipo:
+# `writeln!` y `read_line`
+`writeln!` funciona con cualquier cosa que implemente `Write`, sockets incluidos, y usa el `Display` de tu tipo: `writeln!(stream, "{message}")?;`.
 
-```rust
-writeln!(stream, "{report}")?;   // "REPORT island=... wind=... tide=...\n"
-```
-
-# `read_line` y el fin del fichero
 ```rust
 let mut reply = String::new();
-let n = reader.read_line(&mut reply)?;   // añade al final de `reply`, conserva el '\n'
+let n = reader.read_line(&mut reply)?;   // añade al final, conserva el '\n'
 if n == 0 {
     // 0 bytes: el otro lado ha colgado
 }
 ```
 
-`read_line` (de `BufRead`) devuelve cuántos bytes ha leído. **0 significa fin del fichero.** A diferencia de `lines()`, conserva el salto de línea, así que usa `trim_end()`.
+`read_line` (de `BufRead`) devuelve cuántos bytes ha leído. **0 significa fin del fichero.** A diferencia de `lines()`, conserva el salto de línea, así que usa `trim_end()`. Para avisar de que han colgado, crea tu propio `io::Error`: `io::Error::new(io::ErrorKind::UnexpectedEof, "el Faro colgó")`.
 
-# Crear tu propio `io::Error`
-Los errores son valores normales, así que puedes crear los tuyos:
+# Dos tipos de errores en una función: `Box<dyn Error>`
+`confirm` puede fallar de maneras muy distintas: la conexión se rompe (`io::Error`), la respuesta es basura (tu `ParseError`) o el Faro dice `ERR ...`. Un único tipo `Result` tiene que poder con todos. La respuesta de Rust es un **objeto trait**, como el `Box<dyn Part>` de la Fundición de Relojería:
 
 ```rust
-return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "el Faro ha colgado"));
+use std::error::Error;
+
+fn confirm(addr: SocketAddr, report: &Message) -> Result<u32, Box<dyn Error>> {
+    let reply = send_message(addr, report)?;  // io::Error -> Box<dyn Error>
+    let message: Message = reply.parse()?;    // ParseError -> Box<dyn Error>
+    // ...
+}
 ```
 
-Donde Java haría `throw new EOFException()`, Rust simplemente **devuelve** el error.
+`std::error::Error` es el trait que implementan todos los tipos de error. `?` convierte **cualquier** error de esos en un `Box<dyn Error>` por ti. El texto también vale: `Err("perdido en el mar".into())` o `Err(format!("...").into())`.
 
-# Las respuestas también son mensajes Linterna
-El `ACK 7` del Faro es una línea normal del protocolo, así que el parser de la Torre de Señales también funciona en el lado del cliente: `reply.parse::<Message>()`.
+`io::Error` ya implementa `Error`. Tu `ParseError` todavía no, pero tiene `Debug` y `Display`, que es todo lo que el trait necesita, así que el impl va vacío:
+
+```rust
+impl Error for ParseError {}
+```
+
+Es como capturar `Exception` en Java en lugar de `IOException`: fácil y flexible, pero quien llama solo sabe que «algo ha ido mal». Si necesita recuperar los detalles, puede preguntar por un tipo concreto: `e.downcast_ref::<io::Error>()` da `Some(&io_error)` o `None`.
+
+# `main` también puede devolver un `Result`
+Así es como los programas pequeños de Rust usan `?` hasta arriba del todo:
+
+```rust
+fn main() -> Result<(), Box<dyn Error>> {
+    let addr = "127.0.0.1:7878".parse()?;
+    let n = confirm(addr, &Message::Ping)?;
+    println!("el Faro dice ACK {n}");
+    Ok(())
+}
+```
+
+Si `main` devuelve un `Err`, el programa lo imprime y termina con un código de fallo. No hace falta ningún `unwrap`.
 '''
 
 task = '''
-- `send_report(addr, report)`:
+- `send_message(addr, message)`:
   1. conéctate a `addr` y pon un tiempo de espera de lectura de **1 segundo**
-  2. envía `report` como una línea (`Message` implementa `Display`)
+  2. envía `message` como una línea (`Message` implementa `Display`)
   3. lee la respuesta de una línea del Faro. Si cuelga sin responder, devuelve un error `io::ErrorKind::UnexpectedEof`.
   4. envía `QUIT` y devuelve la respuesta sin su salto de línea. Una respuesta `ERR ...` sigue siendo una respuesta: devuélvela como `Ok`.
-- `ack_number(reply)`: `"ACK 7"` da `Some(7)`. Cualquier otra cosa da `None`. ¡Usa el parser!
+- `impl Error for ParseError`, para que `?` pueda meterlo en un Box.
+- `confirm(addr, report)`: envía el informe con `send_message` y convierte la respuesta en un resultado:
+  - `ACK <n>` -> `Ok(n)`
+  - `ERR <motivo>` -> un error cuyo texto es el motivo
+  - una respuesta que no se puede parsear -> ese `ParseError` (en un Box gracias a `?`)
+  - cualquier otro mensaje -> un error `unexpected reply: <respuesta>`
+  - los errores de E/S de `send_message` pasan tal cual con `?`.
 
 Las comprobaciones ocultas hacen de Faro, incluido uno que no responde nunca.
 '''
 
 examples = '''
-`send_report(addr, &report)`, donde `>` es lo que envía tu baliza y `<` es el Faro:
+`send_message(addr, &report)`, donde `>` es lo que envía tu baliza y `<` es el Faro:
 
 ```
 > REPORT island=Tidewater wind=12 tide=HIGH
@@ -81,9 +106,9 @@ examples = '''
 // devuelve Ok("ACK 7")
 
 > REPORT island=Hive wind=3 tide=LOW
-< ERR bad tide SIDEWAYS
+< ERR bad tide: SIDEWAYS
 > QUIT
-// devuelve Ok("ERR bad tide SIDEWAYS")
+// devuelve Ok("ERR bad tide: SIDEWAYS")
 
 > REPORT island=Hive wind=3 tide=LOW
 (el Faro cuelga sin responder)
@@ -95,43 +120,59 @@ examples = '''
 // (de tipo TimedOut o WouldBlock)
 ```
 
+`confirm(addr, &report)`, según la respuesta del Faro:
+
 ```
-ack_number("ACK 7")        // Some(7)
-ack_number("ACK 4000000")  // Some(4000000)
-ack_number("ACK seven")    // None
-ack_number("ACK -1")       // None
-ack_number("ACK")          // None
-ack_number("PING")         // None
-ack_number("")             // None
-ack_number("ERR bad tide SIDEWAYS")
-                           // None
+"ACK 7"        // Ok(7)
+"ACK 4000000"  // Ok(4000000)
+"ERR bad tide: SIDEWAYS"
+  // Err: "bad tide: SIDEWAYS"
+"KSSHHH"
+  // Err: "unknown command: KSSHHH"
+  // (es el ParseError, en un Box)
+"ACK seven"
+  // Err: "bad number: seven"
+"PING"
+  // Err: "unexpected reply: PING"
+(cuelga)
+  // Err: el io::Error, de tipo
+  //      UnexpectedEof
 ```
 '''
 
 starter = '''
+use std::error::Error;
+use std::fmt;
 use std::io::{self, BufRead, BufReader, Write};
 use std::net::{SocketAddr, TcpStream};
+use std::str::FromStr;
 use std::time::Duration;
 
 // Llama al Faro en `addr`:
 //   1. conéctate y pon un tiempo de espera de lectura de 1 segundo
-//   2. envía `report` como una línea (Message implementa Display)
+//   2. envía `message` como una línea (Message implementa Display)
 //   3. lee la respuesta de una línea del Faro
 //      (si cuelga sin responder, devuelve un error UnexpectedEof)
 //   4. di "QUIT" y devuelve la respuesta, sin su salto de línea
-fn send_report(addr: SocketAddr, report: &Message) -> io::Result<String> {
+fn send_message(addr: SocketAddr, message: &Message) -> io::Result<String> {
     todo!()
 }
 
-// "ACK 7" -> Some(7). Cualquier otra cosa (un ERR, basura) -> None.
-fn ack_number(reply: &str) -> Option<u32> {
+// TODO: impl Error for ParseError, para que `?` pueda meterlo en un Box.
+
+// Envía un informe y lee la respuesta:
+//   "ACK <n>"       -> Ok(n)
+//   "ERR <motivo>"  -> un error que diga <motivo>
+//   basura          -> el ParseError
+//   otra cosa       -> un error "unexpected reply: <respuesta>"
+fn confirm(addr: SocketAddr, report: &Message) -> Result<u32, Box<dyn Error>> {
     todo!()
 }
 
 // ==================================================================
-// De la Torre de Señales: el Protocolo Linterna, ya funcionando. Es la copia de la
-// propia Torre: quédate con esta en vez de pegar la tuya (sus textos de error son algo más cortos).
-// No hace falta que cambies nada por debajo de esta línea.
+// Tu parser de la Torre de Señales: el Protocolo Linterna.
+// ¿Prefieres tu propia copia? Pega tu código de la Torre de Señales
+// sobre esta parte (todo menos sus líneas `use` y sus tests).
 // ==================================================================
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -158,21 +199,9 @@ enum ParseError {
     UnknownField(String),
 }
 
-impl std::fmt::Display for ParseError {
-    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        match self {
-            ParseError::Empty => write!(f, "empty line"),
-            ParseError::UnknownCommand(c) => write!(f, "unknown command {c}"),
-            ParseError::MissingField(k) => write!(f, "missing field {k}"),
-            ParseError::BadNumber(s) => write!(f, "bad number {s}"),
-            ParseError::BadTide(s) => write!(f, "bad tide {s}"),
-            ParseError::UnknownField(s) => write!(f, "unknown field {s}"),
-        }
-    }
-}
-
-impl std::str::FromStr for Tide {
+impl FromStr for Tide {
     type Err = ParseError;
+
     fn from_str(s: &str) -> Result<Tide, ParseError> {
         match s {
             "HIGH" => Ok(Tide::High),
@@ -182,8 +211,8 @@ impl std::str::FromStr for Tide {
     }
 }
 
-impl std::fmt::Display for Tide {
-    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+impl fmt::Display for Tide {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
             Tide::High => write!(f, "HIGH"),
             Tide::Low => write!(f, "LOW"),
@@ -191,48 +220,77 @@ impl std::fmt::Display for Tide {
     }
 }
 
-impl std::str::FromStr for Message {
-    type Err = ParseError;
-    fn from_str(line: &str) -> Result<Message, ParseError> {
-        let mut words = line.split_whitespace();
-        let command = words.next().ok_or(ParseError::Empty)?;
-        match command {
-            "PING" => Ok(Message::Ping),
-            "QUIT" => Ok(Message::Quit),
-            "ACK" => {
-                let n = words.next().ok_or(ParseError::MissingField("n"))?;
-                let n = n.parse().map_err(|_| ParseError::BadNumber(n.to_string()))?;
-                Ok(Message::Ack(n))
-            }
-            "REPORT" => {
-                let (mut island, mut wind, mut tide) = (None, None, None);
-                for field in words {
-                    match field.split_once('=') {
-                        Some(("island", v)) => island = Some(v.to_string()),
-                        Some(("wind", v)) => {
-                            wind = Some(v.parse().map_err(|_| ParseError::BadNumber(v.to_string()))?)
-                        }
-                        Some(("tide", v)) => tide = Some(v.parse()?),
-                        _ => return Err(ParseError::UnknownField(field.to_string())),
-                    }
-                }
-                Ok(Message::Report {
-                    island: island.ok_or(ParseError::MissingField("island"))?,
-                    wind: wind.ok_or(ParseError::MissingField("wind"))?,
-                    tide: tide.ok_or(ParseError::MissingField("tide"))?,
-                })
-            }
-            other => Err(ParseError::UnknownCommand(other.to_string())),
+// El servidor responde a las líneas malas con: ERR <este texto>
+impl fmt::Display for ParseError {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            ParseError::Empty => write!(f, "empty line"),
+            ParseError::UnknownCommand(c) => write!(f, "unknown command: {c}"),
+            ParseError::MissingField(name) => write!(f, "missing field: {name}"),
+            ParseError::BadNumber(n) => write!(f, "bad number: {n}"),
+            ParseError::BadTide(t) => write!(f, "bad tide: {t}"),
+            ParseError::UnknownField(x) => write!(f, "unknown field: {x}"),
         }
     }
 }
 
-impl std::fmt::Display for Message {
-    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        match self {
-            Message::Report { island, wind, tide } => {
-                write!(f, "REPORT island={island} wind={wind} tide={tide}")
+impl FromStr for Message {
+    type Err = ParseError;
+
+    fn from_str(line: &str) -> Result<Message, ParseError> {
+        let mut words = line.split_whitespace();
+        let command = words.next().ok_or(ParseError::Empty)?;
+        let message = match command {
+            "PING" => Message::Ping,
+            "QUIT" => Message::Quit,
+            "ACK" => {
+                let n = words.next().ok_or(ParseError::MissingField("number"))?;
+                let n: u32 = n.parse().map_err(|_| ParseError::BadNumber(n.to_string()))?;
+                Message::Ack(n)
             }
+            "REPORT" => {
+                let mut island: Option<String> = None;
+                let mut wind: Option<u32> = None;
+                let mut tide: Option<Tide> = None;
+                while let Some(word) = words.next() {
+                    let (key, value) = word
+                        .split_once('=')
+                        .ok_or_else(|| ParseError::UnknownField(word.to_string()))?;
+                    match key {
+                        "island" if island.is_none() => island = Some(value.to_string()),
+                        "wind" if wind.is_none() => {
+                            let n: u32 = value.parse().map_err(|_| ParseError::BadNumber(value.to_string()))?;
+                            wind = Some(n);
+                        }
+                        "tide" if tide.is_none() => tide = Some(value.parse()?),
+                        _ => return Err(ParseError::UnknownField(key.to_string())),
+                    }
+                }
+                // Una isla vacía (`island=`) cuenta como si no hubiera isla.
+                let island = match island {
+                    Some(name) if !name.is_empty() => name,
+                    _ => return Err(ParseError::MissingField("island")),
+                };
+                Message::Report {
+                    island,
+                    wind: wind.ok_or(ParseError::MissingField("wind"))?,
+                    tide: tide.ok_or(ParseError::MissingField("tide"))?,
+                }
+            }
+            other => return Err(ParseError::UnknownCommand(other.to_string())),
+        };
+        // PING, QUIT y ACK no llevan nada más. (REPORT ya gastó todas las palabras.)
+        if let Some(extra) = words.next() {
+            return Err(ParseError::UnknownField(extra.to_string()));
+        }
+        Ok(message)
+    }
+}
+
+impl fmt::Display for Message {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            Message::Report { island, wind, tide } => write!(f, "REPORT island={island} wind={wind} tide={tide}"),
             Message::Ping => write!(f, "PING"),
             Message::Ack(n) => write!(f, "ACK {n}"),
             Message::Quit => write!(f, "QUIT"),
@@ -249,7 +307,7 @@ tests = '''
     use std::time::{Duration, Instant};
 
     // Un Faro de mentira: lee una línea, envía `answer` (None = colgar)
-    // y luego apunta todo lo demás que diga la baliza. Devuelve todas las líneas que ha oído.
+    // y luego apunta todo lo demás que diga la baliza. Devuelve todas las líneas que oyó.
     fn fake_lighthouse(answer: Option<&'static str>) -> (std::net::SocketAddr, Receiver<Vec<String>>) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = listener.local_addr().unwrap();
@@ -289,22 +347,17 @@ tests = '''
         Message::Report { island: "Tidewater".to_string(), wind: 12, tide: Tide::High }
     }
 
-    #[test]
-    fn reads_an_ack_number() {
-        assert_eq!(ack_number("ACK 7"), Some(7));
-        assert_eq!(ack_number("ACK 4000000"), Some(4000000));
-        assert_eq!(ack_number("ACK seven"), None);
-        assert_eq!(ack_number("ERR bad tide SIDEWAYS"), None);
-        assert_eq!(ack_number("PING"), None);
-        assert_eq!(ack_number(""), None);
+    fn confirm_with(answer: &'static str) -> Result<u32, Box<dyn Error>> {
+        let (addr, _heard) = fake_lighthouse(Some(answer));
+        confirm(addr, &tidewater())
     }
 
     #[test]
     fn reports_and_says_goodbye() {
         let (addr, heard) = fake_lighthouse(Some("ACK 7"));
-        let reply = send_report(addr, &tidewater()).expect("send_report ha devuelto un error");
-        assert_eq!(reply, "ACK 7", "send_report debería devolver la línea de respuesta sin su salto de línea");
-        let heard = heard.recv_timeout(Duration::from_millis(2000)).expect("el Faro no ha terminado nunca de escuchar");
+        let reply = send_message(addr, &tidewater()).expect("send_message ha devuelto un error");
+        assert_eq!(reply, "ACK 7", "send_message debería devolver la línea de respuesta sin su salto de línea");
+        let heard = heard.recv_timeout(Duration::from_millis(2000)).expect("el Faro no terminó nunca de escuchar");
         assert!(!heard.is_empty(), "el Faro no ha oído nada de la baliza");
         assert_eq!(heard[0].parse::<Message>(), Ok(tidewater()), "la primera línea debería ser el informe");
         assert_eq!(heard.get(1).map(|s| s.as_str()), Some("QUIT"), "después de la respuesta, di QUIT");
@@ -312,29 +365,28 @@ tests = '''
     }
 
     #[test]
-    fn passes_errors_back() {
-        let (addr, _heard) = fake_lighthouse(Some("ERR bad tide SIDEWAYS"));
+    fn an_err_reply_is_still_a_reply() {
+        let (addr, _heard) = fake_lighthouse(Some("ERR bad tide: SIDEWAYS"));
         let report = Message::Report { island: "Hive".to_string(), wind: 3, tide: Tide::Low };
-        let reply = send_report(addr, &report).expect("una respuesta ERR sigue siendo una respuesta, no un io::Error");
-        assert_eq!(reply, "ERR bad tide SIDEWAYS");
+        let reply = send_message(addr, &report).expect("una respuesta ERR sigue siendo una respuesta, no un io::Error");
+        assert_eq!(reply, "ERR bad tide: SIDEWAYS");
     }
 
     #[test]
     fn a_hang_up_is_an_error() {
         let (addr, _heard) = fake_lighthouse(None);
-        let result = send_report(addr, &tidewater());
-        match result {
+        match send_message(addr, &tidewater()) {
             Err(e) if matches!(e.kind(), std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock) => panic!(
-                "se ha agotado el tiempo de tu lectura en vez de ver que han colgado. ¿Terminaba tu línea de informe con \\n? El Faro solo responde (o cuelga) tras una línea completa"
+                "tu lectura agotó el tiempo de espera en vez de ver que el Faro colgaba. ¿Terminaba tu línea con \\n? El Faro solo responde (o cuelga) después de una línea completa"
             ),
             Err(e) => assert_eq!(e.kind(), std::io::ErrorKind::UnexpectedEof, "usa io::ErrorKind::UnexpectedEof"),
-            Ok(reply) => panic!("el Faro ha colgado sin responder, pero send_report ha devuelto Ok({reply:?})"),
+            Ok(reply) => panic!("el Faro colgó sin responder, pero send_message ha devuelto Ok({reply:?})"),
         }
     }
 
     #[test]
     fn does_not_wait_forever() {
-        // Este Faro escucha pero no responde nunca.
+        // Este Faro escucha, pero no responde nunca.
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = listener.local_addr().unwrap();
         thread::spawn(move || {
@@ -343,50 +395,102 @@ tests = '''
             drop(stream);
         });
         let start = Instant::now();
-        let result = send_report(addr, &tidewater());
+        let result = send_message(addr, &tidewater());
         let waited = start.elapsed();
-        assert!(result.is_err(), "no ha llegado respuesta, así que send_report debería devolver el error del tiempo de espera");
-        assert!(waited < Duration::from_millis(1800), "send_report ha esperado {waited:?}: pon un tiempo de espera de lectura de 1 segundo");
+        assert!(result.is_err(), "no ha llegado ninguna respuesta, así que send_message debería devolver el error de tiempo de espera");
+        assert!(waited < Duration::from_millis(1800), "send_message ha esperado {waited:?}: pon un tiempo de espera de lectura de 1 segundo");
+    }
+
+    #[test]
+    fn parse_errors_are_errors() {
+        let e: Box<dyn Error> = Box::new(ParseError::Empty);
+        assert_eq!(e.to_string(), "empty line", "un ParseError dentro de un Box sigue mostrando su texto de Display");
+    }
+
+    #[test]
+    fn confirm_reads_the_ack() {
+        assert_eq!(confirm_with("ACK 7").expect("ACK 7 debería dar Ok(7)"), 7);
+        assert_eq!(confirm_with("ACK 4000000").expect("ACK 4000000 debería dar Ok(4000000)"), 4000000);
+    }
+
+    #[test]
+    fn confirm_passes_on_the_reason() {
+        let e = confirm_with("ERR bad tide: SIDEWAYS").expect_err("una respuesta ERR debería ser un Err");
+        assert_eq!(e.to_string(), "bad tide: SIDEWAYS", "el texto del error es el motivo que va después de ERR");
+    }
+
+    #[test]
+    fn confirm_boxes_parse_errors() {
+        let e = confirm_with("KSSHHH").expect_err("la basura debería ser un Err");
+        assert_eq!(
+            e.downcast_ref::<ParseError>(),
+            Some(&ParseError::UnknownCommand("KSSHHH".to_string())),
+            "una respuesta que no se puede parsear debería dar el propio ParseError (usa ? en el parse)"
+        );
+        let e = confirm_with("ACK seven").expect_err("ACK seven debería ser un Err");
+        assert_eq!(e.to_string(), "bad number: seven");
+    }
+
+    #[test]
+    fn confirm_refuses_other_messages() {
+        let e = confirm_with("PING").expect_err("un PING no es una respuesta");
+        assert_eq!(e.to_string(), "unexpected reply: PING");
+    }
+
+    #[test]
+    fn confirm_passes_io_errors_through() {
+        let (addr, _heard) = fake_lighthouse(None);
+        let e = confirm(addr, &tidewater()).expect_err("colgar debería ser un Err");
+        let io_error = e.downcast_ref::<std::io::Error>().expect("colgar debería dar el propio io::Error (usa ? en send_message)");
+        assert_eq!(io_error.kind(), std::io::ErrorKind::UnexpectedEof);
     }
 '''
 
 hints = [
-  '''Empieza con `let mut stream = TcpStream::connect(addr)?;`, luego `stream.set_read_timeout(Some(Duration::from_secs(1)))?;` y `writeln!(stream, "{report}")?;`.''',
-  '''Para la respuesta: `let mut reader = BufReader::new(stream.try_clone()?);`, `let mut reply = String::new();` y luego `if reader.read_line(&mut reply)? == 0 { return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "ha colgado")); }`.''',
-  '''Termina con `writeln!(stream, "QUIT")?;` y `Ok(reply.trim_end().to_string())`. Para `ack_number`: `match reply.parse::<Message>() { Ok(Message::Ack(n)) => Some(n), _ => None }`.''',
+  '''Empieza por `send_message` y sigue sus cuatro comentarios numerados; cada uno es una o dos líneas. Las tres primeras secciones de la lección los explican en orden. Si un test dice que tu lectura agotó el tiempo de espera, comprueba que la línea que envías termina con un salto de línea.''',
+  '''`TcpStream::connect`, `set_read_timeout`, `writeln!`, luego `BufReader::new(stream.try_clone()?)` y `read_line` (0 bytes significa que han colgado). Para `confirm`: `strip_prefix("ERR ")` detecta una respuesta de error, `reply.parse::<Message>()?` mete un `ParseError` en un Box, y `.into()` convierte texto en un `Box<dyn Error>`. El impl de `Error` tiene el cuerpo vacío.''',
+  '''`send_message`: `let mut stream = TcpStream::connect(addr)?; stream.set_read_timeout(Some(Duration::from_secs(1)))?; writeln!(stream, "{message}")?; let mut reader = BufReader::new(stream.try_clone()?); let mut reply = String::new(); if reader.read_line(&mut reply)? == 0 { return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "ha colgado")); } writeln!(stream, "QUIT")?; Ok(reply.trim_end().to_string())`. `confirm`: `let reply = send_message(addr, report)?; if let Some(reason) = reply.strip_prefix("ERR ") { return Err(reason.into()); } match reply.parse::<Message>()? { Message::Ack(n) => Ok(n), _ => Err(format!("unexpected reply: {reply}").into()) }`.''',
 ]
-
 solution = '''
+use std::error::Error;
+use std::fmt;
 use std::io::{self, BufRead, BufReader, Write};
 use std::net::{SocketAddr, TcpStream};
+use std::str::FromStr;
 use std::time::Duration;
 
-fn send_report(addr: SocketAddr, report: &Message) -> io::Result<String> {
+fn send_message(addr: SocketAddr, message: &Message) -> io::Result<String> {
     let mut stream = TcpStream::connect(addr)?;
     stream.set_read_timeout(Some(Duration::from_secs(1)))?;
-    writeln!(stream, "{report}")?;
+    writeln!(stream, "{message}")?;
 
     let mut reader = BufReader::new(stream.try_clone()?);
     let mut reply = String::new();
     if reader.read_line(&mut reply)? == 0 {
-        return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "el Faro ha colgado"));
+        return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "el Faro colgó"));
     }
 
     writeln!(stream, "QUIT")?;
     Ok(reply.trim_end().to_string())
 }
 
-fn ack_number(reply: &str) -> Option<u32> {
-    match reply.parse::<Message>() {
-        Ok(Message::Ack(n)) => Some(n),
-        _ => None,
+impl Error for ParseError {}
+
+fn confirm(addr: SocketAddr, report: &Message) -> Result<u32, Box<dyn Error>> {
+    let reply = send_message(addr, report)?;
+    if let Some(reason) = reply.strip_prefix("ERR ") {
+        return Err(reason.into());
+    }
+    match reply.parse::<Message>()? {
+        Message::Ack(n) => Ok(n),
+        _ => Err(format!("unexpected reply: {reply}").into()),
     }
 }
 
 // ==================================================================
-// De la Torre de Señales: el Protocolo Linterna, ya funcionando. Es la copia de la
-// propia Torre: quédate con esta en vez de pegar la tuya (sus textos de error son algo más cortos).
-// No hace falta que cambies nada por debajo de esta línea.
+// Tu parser de la Torre de Señales: el Protocolo Linterna.
+// ¿Prefieres tu propia copia? Pega tu código de la Torre de Señales
+// sobre esta parte (todo menos sus líneas `use` y sus tests).
 // ==================================================================
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -413,21 +517,9 @@ enum ParseError {
     UnknownField(String),
 }
 
-impl std::fmt::Display for ParseError {
-    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        match self {
-            ParseError::Empty => write!(f, "empty line"),
-            ParseError::UnknownCommand(c) => write!(f, "unknown command {c}"),
-            ParseError::MissingField(k) => write!(f, "missing field {k}"),
-            ParseError::BadNumber(s) => write!(f, "bad number {s}"),
-            ParseError::BadTide(s) => write!(f, "bad tide {s}"),
-            ParseError::UnknownField(s) => write!(f, "unknown field {s}"),
-        }
-    }
-}
-
-impl std::str::FromStr for Tide {
+impl FromStr for Tide {
     type Err = ParseError;
+
     fn from_str(s: &str) -> Result<Tide, ParseError> {
         match s {
             "HIGH" => Ok(Tide::High),
@@ -437,8 +529,8 @@ impl std::str::FromStr for Tide {
     }
 }
 
-impl std::fmt::Display for Tide {
-    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+impl fmt::Display for Tide {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
             Tide::High => write!(f, "HIGH"),
             Tide::Low => write!(f, "LOW"),
@@ -446,48 +538,77 @@ impl std::fmt::Display for Tide {
     }
 }
 
-impl std::str::FromStr for Message {
-    type Err = ParseError;
-    fn from_str(line: &str) -> Result<Message, ParseError> {
-        let mut words = line.split_whitespace();
-        let command = words.next().ok_or(ParseError::Empty)?;
-        match command {
-            "PING" => Ok(Message::Ping),
-            "QUIT" => Ok(Message::Quit),
-            "ACK" => {
-                let n = words.next().ok_or(ParseError::MissingField("n"))?;
-                let n = n.parse().map_err(|_| ParseError::BadNumber(n.to_string()))?;
-                Ok(Message::Ack(n))
-            }
-            "REPORT" => {
-                let (mut island, mut wind, mut tide) = (None, None, None);
-                for field in words {
-                    match field.split_once('=') {
-                        Some(("island", v)) => island = Some(v.to_string()),
-                        Some(("wind", v)) => {
-                            wind = Some(v.parse().map_err(|_| ParseError::BadNumber(v.to_string()))?)
-                        }
-                        Some(("tide", v)) => tide = Some(v.parse()?),
-                        _ => return Err(ParseError::UnknownField(field.to_string())),
-                    }
-                }
-                Ok(Message::Report {
-                    island: island.ok_or(ParseError::MissingField("island"))?,
-                    wind: wind.ok_or(ParseError::MissingField("wind"))?,
-                    tide: tide.ok_or(ParseError::MissingField("tide"))?,
-                })
-            }
-            other => Err(ParseError::UnknownCommand(other.to_string())),
+// El servidor responde a las líneas malas con: ERR <este texto>
+impl fmt::Display for ParseError {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            ParseError::Empty => write!(f, "empty line"),
+            ParseError::UnknownCommand(c) => write!(f, "unknown command: {c}"),
+            ParseError::MissingField(name) => write!(f, "missing field: {name}"),
+            ParseError::BadNumber(n) => write!(f, "bad number: {n}"),
+            ParseError::BadTide(t) => write!(f, "bad tide: {t}"),
+            ParseError::UnknownField(x) => write!(f, "unknown field: {x}"),
         }
     }
 }
 
-impl std::fmt::Display for Message {
-    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        match self {
-            Message::Report { island, wind, tide } => {
-                write!(f, "REPORT island={island} wind={wind} tide={tide}")
+impl FromStr for Message {
+    type Err = ParseError;
+
+    fn from_str(line: &str) -> Result<Message, ParseError> {
+        let mut words = line.split_whitespace();
+        let command = words.next().ok_or(ParseError::Empty)?;
+        let message = match command {
+            "PING" => Message::Ping,
+            "QUIT" => Message::Quit,
+            "ACK" => {
+                let n = words.next().ok_or(ParseError::MissingField("number"))?;
+                let n: u32 = n.parse().map_err(|_| ParseError::BadNumber(n.to_string()))?;
+                Message::Ack(n)
             }
+            "REPORT" => {
+                let mut island: Option<String> = None;
+                let mut wind: Option<u32> = None;
+                let mut tide: Option<Tide> = None;
+                while let Some(word) = words.next() {
+                    let (key, value) = word
+                        .split_once('=')
+                        .ok_or_else(|| ParseError::UnknownField(word.to_string()))?;
+                    match key {
+                        "island" if island.is_none() => island = Some(value.to_string()),
+                        "wind" if wind.is_none() => {
+                            let n: u32 = value.parse().map_err(|_| ParseError::BadNumber(value.to_string()))?;
+                            wind = Some(n);
+                        }
+                        "tide" if tide.is_none() => tide = Some(value.parse()?),
+                        _ => return Err(ParseError::UnknownField(key.to_string())),
+                    }
+                }
+                // Una isla vacía (`island=`) cuenta como si no hubiera isla.
+                let island = match island {
+                    Some(name) if !name.is_empty() => name,
+                    _ => return Err(ParseError::MissingField("island")),
+                };
+                Message::Report {
+                    island,
+                    wind: wind.ok_or(ParseError::MissingField("wind"))?,
+                    tide: tide.ok_or(ParseError::MissingField("tide"))?,
+                }
+            }
+            other => return Err(ParseError::UnknownCommand(other.to_string())),
+        };
+        // PING, QUIT y ACK no llevan nada más. (REPORT ya gastó todas las palabras.)
+        if let Some(extra) = words.next() {
+            return Err(ParseError::UnknownField(extra.to_string()));
+        }
+        Ok(message)
+    }
+}
+
+impl fmt::Display for Message {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            Message::Report { island, wind, tide } => write!(f, "REPORT island={island} wind={wind} tide={tide}"),
             Message::Ping => write!(f, "PING"),
             Message::Ack(n) => write!(f, "ACK {n}"),
             Message::Quit => write!(f, "QUIT"),

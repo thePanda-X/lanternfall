@@ -60,3 +60,13 @@ doc = "Un intervalo de tiempo, de `std::time`: `Duration::from_secs(1)`, `Durati
 doc = "`Duration::from_secs(2)`: una duración de 2 segundos."
 ["Duration::from_millis"]
 doc = "`Duration::from_millis(500)`: una duración de 500 milisegundos."
+["Error"]
+doc = "`std::error::Error`: el trait que implementa todo tipo de error. Necesita `Debug` y `Display`, así que para tu propio error el impl puede estar vacío: `impl Error for ParseError {}`. `Box<dyn Error>` guarda cualquier error, y `?` mete los errores en la caja por ti: `fn main() -> Result<(), Box<dyn Error>>`."
+["downcast_ref"]
+doc = "`e.downcast_ref::<io::Error>()` mira dentro de un `Box<dyn Error>` buscando un tipo de error concreto: `Some(&err)` si es eso lo que guarda, `None` si no. Como capturar un tipo de excepción concreto."
+["Default"]
+doc = "Trait para el valor \"vacío\" de un tipo. `#[derive(Default)]` lo escribe por ti cuando cada campo tiene un valor por defecto: `0` para los números, `false`, `String`/`Vec`/`HashMap` vacíos, `None`. Luego `Chart::default()` construye uno."
+["default"]
+doc = "`T::default()` construye un valor con cada campo en su valor por defecto (`0`, vacío, `None`), cuando el tipo implementa `Default` (a menudo con `#[derive(Default)]`)."
+["else"]
+doc = "La rama que se toma cuando la condición de un `if` es falsa; encadénala con `else if`. También `let ... else`: `let Ok(stream) = stream else { continue };` enlaza cuando el patrón encaja y, si no, ejecuta el bloque `else`, que tiene que salir (`continue`, `break`, `return` o un pánico)."

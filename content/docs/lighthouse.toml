@@ -60,3 +60,13 @@ doc = "A span of time, from `std::time`: `Duration::from_secs(1)`, `Duration::fr
 doc = "`Duration::from_secs(2)`: a duration of 2 seconds."
 ["Duration::from_millis"]
 doc = "`Duration::from_millis(500)`: a duration of 500 milliseconds."
+["Error"]
+doc = "`std::error::Error`: the trait every error type implements. It needs `Debug` and `Display`, so for your own error the impl can be empty: `impl Error for ParseError {}`. `Box<dyn Error>` holds any error at all, and `?` boxes errors for you: `fn main() -> Result<(), Box<dyn Error>>`."
+["downcast_ref"]
+doc = "`e.downcast_ref::<io::Error>()` looks inside a `Box<dyn Error>` for a specific error type: `Some(&err)` if that's what it holds, `None` otherwise. Like catching one specific exception type."
+["Default"]
+doc = "Trait for a type's \"empty\" value. `#[derive(Default)]` writes it for you when every field has a default: `0` for numbers, `false`, empty `String`/`Vec`/`HashMap`, `None`. Then `Chart::default()` builds one."
+["default"]
+doc = "`T::default()` builds a value with every field at its default (`0`, empty, `None`), when the type implements `Default` (often via `#[derive(Default)]`)."
+["else"]
+doc = "The branch taken when an `if` condition is false; chain with `else if`. Also `let ... else`: `let Ok(stream) = stream else { continue };` binds when the pattern matches, and otherwise runs the `else` block, which must leave (`continue`, `break`, `return` or panic)."

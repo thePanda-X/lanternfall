@@ -2,16 +2,15 @@ title = "Linha por Linha"
 
 intro = [
   { say = "Náufrago. Não... Vigia, agora, pelo que me disseram. Naveguei na sua frente para defender esta portaria contra o ruído." },
-  { say = "Uma saudação não é uma conversa. As balizas vão falar linha após linha, e toda linha merece uma resposta. Devido processo legal." },
-  { say = "Mensagens boas recebem confirmação. Lixo é rejeitado, com o motivo declarado. QUIT encerra a audiência. E o tribunal NÃO suspende a sessão só porque uma testemunha balbucia." },
+  { say = "Uma saudação não é uma conversa. As balizas vão falar linha após linha, e toda linha merece um julgamento justo. Devido processo legal." },
+  { say = "Relatórios e pings recebem confirmação. Uma confirmação não é confirmada de volta: esse é o caminho da loucura. Lixo é rejeitado, com motivos. QUIT encerra a audiência." },
   { say = "O seu parser da Torre de Sinais já está no código, lá embaixo. Agora vamos alimentá-lo com um stream de verdade, ao vivo." },
 ]
 outro = [
-  { say = "Toda linha ouvida, toda linha respondida. O tribunal está satisfeito." },
+  { say = "Toda linha ouvida, toda linha respondida como manda a lei. O tribunal está satisfeito." },
   { say = "E você não brigou comigo por causa de quem é dono daquele stream. Pediu um segundo handle, e a lei concordou. A lei protege as suas threads também, Vigia. Você vai ver." },
-  { say = "A ponte norte baixou! Dá para ouvir as buzinas de nevoeiro lá do píer." },
+  { say = "O Guardião está saindo da frente do portão norte! Dá para ouvir as buzinas de nevoeiro lá do píer." },
 ]
-
 lesson = '''
 # TCP é um stream, não mensagens
 O TCP entrega **bytes**, não linhas. Um `read` pode retornar meia linha, ou três linhas e um pedaço da quarta. Isso vale em qualquer linguagem: `recv()` em C ou Python se comporta exatamente igual. Para trabalhar com linhas, coloque um buffer na frente:
@@ -41,6 +40,24 @@ let mut writer = stream;                            // o original, para escrever
 
 `try_clone` pede ao sistema para duplicar o handle do socket, e isso pode falhar, então retorna um `io::Result`. (Outra opção: `&TcpStream` também implementa `Read` e `Write`, então `BufReader::new(&stream)` também funciona.)
 
+# Quem recebe resposta?
+A Guilda já deixou isso mapeado no Capítulo 3 (`needs_reply`): relatórios e pings esperam resposta; acks e quits não.
+
+- `REPORT ...` ou `PING`: o Farol responde `ACK <number>`.
+- `ACK <n>`: nada de nada. Ninguém confirma um ACK, senão duas máquinas educadas ficariam se agradecendo para sempre.
+- `QUIT`: o Farol desliga.
+- lixo: `ERR <motivo>`.
+
+Três resultados diferentes são trabalho para um enum, não para `Option`:
+
+```rust
+enum Reply {
+    Line(String),  // devolve esta linha
+    Silence,       // não diz nada, continua escutando
+    HangUp,        // para
+}
+```
+
 # Respostas também são linhas
 ```rust
 writer.write_all(format!("{reply}\n").as_bytes())?;
@@ -57,44 +74,40 @@ O Rust mantém os dois separados nos tipos, então você não consegue misturá-
 '''
 
 task = '''
-- `reply_to(number, line)`: responda a uma linha. `number` conta as linhas desta conexão, começando em 1 (linhas de lixo também contam).
-  - uma mensagem boa: `Some("ACK <number>")`
-  - `QUIT`: `None`
-  - lixo: `Some("ERR <motivo>")`, onde o motivo é o texto do Display do `ParseError`
-- `handle_client(stream)`: leia as linhas da baliza uma a uma e envie cada resposta na sua própria linha. Pare no `QUIT` (sem resposta) ou quando a baliza desligar. Retorne `Ok(())`.
-
-```
-baliza: PING                                farol: ACK 1
-baliza: KSSHHH                              farol: ERR unknown command KSSHHH
-baliza: REPORT island=Hive wind=3 tide=LOW  farol: ACK 3
-baliza: QUIT                                (o farol desliga)
-```
+- `reply_to(number, line)`: decida o que fazer com uma linha. `number` conta as linhas desta conexão, começando em 1 (toda linha conta, inclusive lixo e ACKs).
+  - `REPORT` ou `PING`: `Reply::Line("ACK <number>")`
+  - `ACK`: `Reply::Silence` (sem resposta)
+  - `QUIT`: `Reply::HangUp`
+  - lixo: `Reply::Line("ERR <motivo>")`, onde o motivo é o texto do Display do `ParseError`
+- `handle_client(stream)`: leia as linhas da baliza uma a uma e aja conforme cada resposta: envie um `Line` (terminando em `\n`), não envie nada para `Silence`, pare no `HangUp`. Pare também quando a baliza desligar. Retorne `Ok(())`.
 '''
 
 examples = '''
 ```
-reply_to(1, "PING")      // Some("ACK 1")
-reply_to(2, "ACK 41")    // Some("ACK 2")
-reply_to(4, "  PING  ")  // Some("ACK 4")
+reply_to(1, "PING")      // Line("ACK 1")
+reply_to(4, "  PING  ")  // Line("ACK 4")
 reply_to(3,
   "REPORT tide=LOW island=Hive wind=0")
-                         // Some("ACK 3")
+                         // Line("ACK 3")
                          // (campos em qualquer ordem)
-reply_to(5, "QUIT")      // None
+reply_to(2, "ACK 41")    // Silence
+reply_to(5, "QUIT")      // HangUp
 
 reply_to(1, "STATIC STATIC")
-  // Some("ERR unknown command STATIC")
+  // Line("ERR unknown command: STATIC")
 reply_to(6, "ping")
-  // Some("ERR unknown command ping")
+  // Line("ERR unknown command: ping")
 reply_to(2, "")
-  // Some("ERR empty line")
+  // Line("ERR empty line")
 reply_to(6, "ACK")
-  // Some("ERR missing field n")
+  // Line("ERR missing field: number")
+reply_to(7, "PING now")
+  // Line("ERR unknown field: now")
 reply_to(3,
   "REPORT island=Hive wind=lots tide=HIGH")
-  // Some("ERR bad number lots")
+  // Line("ERR bad number: lots")
 reply_to(4, "REPORT island=Hive wind=3")
-  // Some("ERR missing field tide")
+  // Line("ERR missing field: tide")
 ```
 
 `>` é o que a baliza envia, `<` é a resposta:
@@ -103,26 +116,38 @@ reply_to(4, "REPORT island=Hive wind=3")
 > PING
 < ACK 1
 > ping
-< ERR unknown command ping
+< ERR unknown command: ping
 >                  (uma linha em branco)
 < ERR empty line
-> ACK 7
-< ACK 4            (a contagem de linhas, não 7)
+> ACK 1            (sem resposta)
+> REPORT island=Hive wind=3 tide=LOW
+< ACK 5            (a contagem de linhas)
 (a baliza desliga sem QUIT:
  handle_client retorna Ok(()))
 ```
 '''
 
 starter = '''
+use std::fmt;
 use std::io::{self, BufRead, BufReader, Write};
 use std::net::TcpStream;
+use std::str::FromStr;
 
-// Responda a UMA linha de uma baliza. `number` conta as linhas desta
-// conexão: 1, 2, 3... (linhas de lixo também contam).
-//   uma mensagem boa -> Some("ACK <number>")
-//   QUIT             -> None (hora de desligar)
-//   lixo             -> Some("ERR <motivo>")   (o ParseError explica o porquê)
-fn reply_to(number: u32, line: &str) -> Option<String> {
+// O que o Farol faz com uma linha.
+#[derive(Debug, PartialEq)]
+enum Reply {
+    Line(String), // devolve esta linha
+    Silence,      // não diz nada, continua escutando
+    HangUp,       // para
+}
+
+// Decide o que fazer com UMA linha de uma baliza. `number` conta as linhas
+// desta conexão: 1, 2, 3... (toda linha conta).
+//   REPORT ou PING -> Line("ACK <number>")
+//   ACK            -> Silence  (ninguém confirma um ACK)
+//   QUIT           -> HangUp
+//   lixo           -> Line("ERR <motivo>")  (o ParseError explica por quê)
+fn reply_to(number: u32, line: &str) -> Reply {
     todo!()
 }
 
@@ -133,9 +158,9 @@ fn handle_client(stream: TcpStream) -> io::Result<()> {
 }
 
 // ==================================================================
-// Da Torre de Sinais: o Protocolo Lanterna, já funcionando. Esta é a cópia da
-// própria Torre: fique com ela em vez de colar a sua (os textos de erro são um pouco mais curtos).
-// Você não precisa mudar nada abaixo desta linha.
+// Seu parser da Torre de Sinais: o Protocolo Lanterna.
+// Prefere a sua própria cópia? Cole o seu código da Torre de Sinais
+// por cima desta parte (tudo menos as linhas `use` e os testes).
 // ==================================================================
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -162,21 +187,9 @@ enum ParseError {
     UnknownField(String),
 }
 
-impl std::fmt::Display for ParseError {
-    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        match self {
-            ParseError::Empty => write!(f, "empty line"),
-            ParseError::UnknownCommand(c) => write!(f, "unknown command {c}"),
-            ParseError::MissingField(k) => write!(f, "missing field {k}"),
-            ParseError::BadNumber(s) => write!(f, "bad number {s}"),
-            ParseError::BadTide(s) => write!(f, "bad tide {s}"),
-            ParseError::UnknownField(s) => write!(f, "unknown field {s}"),
-        }
-    }
-}
-
-impl std::str::FromStr for Tide {
+impl FromStr for Tide {
     type Err = ParseError;
+
     fn from_str(s: &str) -> Result<Tide, ParseError> {
         match s {
             "HIGH" => Ok(Tide::High),
@@ -186,8 +199,8 @@ impl std::str::FromStr for Tide {
     }
 }
 
-impl std::fmt::Display for Tide {
-    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+impl fmt::Display for Tide {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
             Tide::High => write!(f, "HIGH"),
             Tide::Low => write!(f, "LOW"),
@@ -195,48 +208,77 @@ impl std::fmt::Display for Tide {
     }
 }
 
-impl std::str::FromStr for Message {
-    type Err = ParseError;
-    fn from_str(line: &str) -> Result<Message, ParseError> {
-        let mut words = line.split_whitespace();
-        let command = words.next().ok_or(ParseError::Empty)?;
-        match command {
-            "PING" => Ok(Message::Ping),
-            "QUIT" => Ok(Message::Quit),
-            "ACK" => {
-                let n = words.next().ok_or(ParseError::MissingField("n"))?;
-                let n = n.parse().map_err(|_| ParseError::BadNumber(n.to_string()))?;
-                Ok(Message::Ack(n))
-            }
-            "REPORT" => {
-                let (mut island, mut wind, mut tide) = (None, None, None);
-                for field in words {
-                    match field.split_once('=') {
-                        Some(("island", v)) => island = Some(v.to_string()),
-                        Some(("wind", v)) => {
-                            wind = Some(v.parse().map_err(|_| ParseError::BadNumber(v.to_string()))?)
-                        }
-                        Some(("tide", v)) => tide = Some(v.parse()?),
-                        _ => return Err(ParseError::UnknownField(field.to_string())),
-                    }
-                }
-                Ok(Message::Report {
-                    island: island.ok_or(ParseError::MissingField("island"))?,
-                    wind: wind.ok_or(ParseError::MissingField("wind"))?,
-                    tide: tide.ok_or(ParseError::MissingField("tide"))?,
-                })
-            }
-            other => Err(ParseError::UnknownCommand(other.to_string())),
+// O servidor responde às linhas ruins com: ERR <este texto>
+impl fmt::Display for ParseError {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            ParseError::Empty => write!(f, "empty line"),
+            ParseError::UnknownCommand(c) => write!(f, "unknown command: {c}"),
+            ParseError::MissingField(name) => write!(f, "missing field: {name}"),
+            ParseError::BadNumber(n) => write!(f, "bad number: {n}"),
+            ParseError::BadTide(t) => write!(f, "bad tide: {t}"),
+            ParseError::UnknownField(x) => write!(f, "unknown field: {x}"),
         }
     }
 }
 
-impl std::fmt::Display for Message {
-    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        match self {
-            Message::Report { island, wind, tide } => {
-                write!(f, "REPORT island={island} wind={wind} tide={tide}")
+impl FromStr for Message {
+    type Err = ParseError;
+
+    fn from_str(line: &str) -> Result<Message, ParseError> {
+        let mut words = line.split_whitespace();
+        let command = words.next().ok_or(ParseError::Empty)?;
+        let message = match command {
+            "PING" => Message::Ping,
+            "QUIT" => Message::Quit,
+            "ACK" => {
+                let n = words.next().ok_or(ParseError::MissingField("number"))?;
+                let n: u32 = n.parse().map_err(|_| ParseError::BadNumber(n.to_string()))?;
+                Message::Ack(n)
             }
+            "REPORT" => {
+                let mut island: Option<String> = None;
+                let mut wind: Option<u32> = None;
+                let mut tide: Option<Tide> = None;
+                while let Some(word) = words.next() {
+                    let (key, value) = word
+                        .split_once('=')
+                        .ok_or_else(|| ParseError::UnknownField(word.to_string()))?;
+                    match key {
+                        "island" if island.is_none() => island = Some(value.to_string()),
+                        "wind" if wind.is_none() => {
+                            let n: u32 = value.parse().map_err(|_| ParseError::BadNumber(value.to_string()))?;
+                            wind = Some(n);
+                        }
+                        "tide" if tide.is_none() => tide = Some(value.parse()?),
+                        _ => return Err(ParseError::UnknownField(key.to_string())),
+                    }
+                }
+                // Uma ilha vazia (`island=`) conta como ilha nenhuma.
+                let island = match island {
+                    Some(name) if !name.is_empty() => name,
+                    _ => return Err(ParseError::MissingField("island")),
+                };
+                Message::Report {
+                    island,
+                    wind: wind.ok_or(ParseError::MissingField("wind"))?,
+                    tide: tide.ok_or(ParseError::MissingField("tide"))?,
+                }
+            }
+            other => return Err(ParseError::UnknownCommand(other.to_string())),
+        };
+        // PING, QUIT e ACK não levam mais nada. (REPORT já gastou todas as palavras.)
+        if let Some(extra) = words.next() {
+            return Err(ParseError::UnknownField(extra.to_string()));
+        }
+        Ok(message)
+    }
+}
+
+impl fmt::Display for Message {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            Message::Report { island, wind, tide } => write!(f, "REPORT island={island} wind={wind} tide={tide}"),
             Message::Ping => write!(f, "PING"),
             Message::Ack(n) => write!(f, "ACK {n}"),
             Message::Quit => write!(f, "QUIT"),
@@ -282,37 +324,48 @@ tests = '''
         }
     }
 
+    fn line(s: &str) -> Reply {
+        Reply::Line(s.to_string())
+    }
+
     #[test]
-    fn replies_to_good_lines() {
-        assert_eq!(reply_to(1, "PING"), Some("ACK 1".to_string()));
-        assert_eq!(reply_to(7, "REPORT island=Tidewater wind=12 tide=HIGH"), Some("ACK 7".to_string()));
-        assert_eq!(reply_to(3, "REPORT tide=LOW island=Wreckyard wind=0"), Some("ACK 3".to_string()), "a ordem dos campos pode variar");
-        assert_eq!(reply_to(2, "ACK 41"), Some("ACK 2".to_string()));
+    fn acknowledges_reports_and_pings() {
+        assert_eq!(reply_to(1, "PING"), line("ACK 1"));
+        assert_eq!(reply_to(7, "REPORT island=Tidewater wind=12 tide=HIGH"), line("ACK 7"));
+        assert_eq!(reply_to(3, "REPORT tide=LOW island=Wreckyard wind=0"), line("ACK 3"), "a ordem dos campos pode variar");
+    }
+
+    #[test]
+    fn nobody_acknowledges_an_ack() {
+        assert_eq!(reply_to(2, "ACK 41"), Reply::Silence);
+        assert_eq!(reply_to(9, "  ACK 0 "), Reply::Silence);
     }
 
     #[test]
     fn quit_means_hang_up() {
-        assert_eq!(reply_to(5, "QUIT"), None);
+        assert_eq!(reply_to(5, "QUIT"), Reply::HangUp);
     }
 
     #[test]
     fn replies_to_garbage() {
-        assert_eq!(reply_to(1, "STATIC STATIC"), Some("ERR unknown command STATIC".to_string()));
-        assert_eq!(reply_to(2, ""), Some("ERR empty line".to_string()));
-        assert_eq!(reply_to(3, "REPORT island=Hive wind=lots tide=HIGH"), Some("ERR bad number lots".to_string()));
+        assert_eq!(reply_to(1, "STATIC STATIC"), line("ERR unknown command: STATIC"));
+        assert_eq!(reply_to(2, ""), line("ERR empty line"));
+        assert_eq!(reply_to(3, "REPORT island=Hive wind=lots tide=HIGH"), line("ERR bad number: lots"));
+        assert_eq!(reply_to(4, "ACK"), line("ERR missing field: number"));
+        assert_eq!(reply_to(5, "PING now"), line("ERR unknown field: now"));
     }
 
     #[test]
     fn answers_line_by_line_until_quit() {
         let (mut beacon, mut reader, rx) = connect();
-        for (line, want) in [
+        for (said, want) in [
             ("PING", "ACK 1"),
             ("REPORT island=Tidewater wind=12 tide=HIGH", "ACK 2"),
-            ("KSSHHH static static", "ERR unknown command KSSHHH"),
+            ("KSSHHH static static", "ERR unknown command: KSSHHH"),
             ("PING", "ACK 4"),
         ] {
-            beacon.write_all(format!("{line}\n").as_bytes()).unwrap();
-            assert_eq!(hear(&mut reader, line), want, "a resposta para {line:?}");
+            beacon.write_all(format!("{said}\n").as_bytes()).unwrap();
+            assert_eq!(hear(&mut reader, said), want, "a resposta para {said:?}");
         }
         beacon.write_all(b"QUIT\n").unwrap();
         let mut rest = String::new();
@@ -322,13 +375,25 @@ tests = '''
     }
 
     #[test]
+    fn an_ack_gets_no_answer() {
+        let (mut beacon, mut reader, rx) = connect();
+        beacon.write_all(b"ACK 1\nPING\n").unwrap();
+        assert_eq!(
+            hear(&mut reader, "ACK 1, depois PING"),
+            "ACK 2",
+            "a primeira resposta deveria ser a do PING (linha 2): um ACK não recebe resposta nenhuma"
+        );
+        beacon.write_all(b"QUIT\n").unwrap();
+        finished(&rx);
+    }
+
+    #[test]
     fn handles_lines_that_arrive_together() {
         let (mut beacon, mut reader, rx) = connect();
         // Quatro linhas num só pacote: um único read() poderia ver todas de uma vez.
         beacon.write_all(b"PING\nACK 1\nREPORT wind=3 tide=LOW island=Hive\nQUIT\n").unwrap();
         assert_eq!(hear(&mut reader, "PING"), "ACK 1");
-        assert_eq!(hear(&mut reader, "ACK 1"), "ACK 2");
-        assert_eq!(hear(&mut reader, "REPORT wind=3 tide=LOW island=Hive"), "ACK 3");
+        assert_eq!(hear(&mut reader, "REPORT wind=3 tide=LOW island=Hive"), "ACK 3", "a linha ACK conta, mas não é respondida");
         finished(&rx);
     }
 
@@ -344,20 +409,29 @@ tests = '''
 '''
 
 hints = [
-  '''`reply_to` é um único `match line.parse::<Message>()` com três braços: `Ok(Message::Quit) => None`, `Ok(_) => Some(format!("ACK {number}"))` e `Err(e) => Some(format!("ERR {e}"))`. `ParseError` implementa `Display`, então `{e}` simplesmente funciona.''',
-  '''Comece o `handle_client` com `let reader = BufReader::new(stream.try_clone()?);` e `let mut writer = stream;`, depois `let mut number = 0;` e `for line in reader.lines() { let line = line?; number += 1; ... }`.''',
-  '''Dentro do laço: `match reply_to(number, &line) { Some(reply) => writer.write_all(format!("{reply}\n").as_bytes())?, None => break }`. Depois do laço, `Ok(())`.''',
+  '''Comece pelo `reply_to` e seus quatro casos. Qual método transforma `line` em um `Message` (ou em um `ParseError`)? Depois faça `match` no resultado: cada caso da tarefa vira um braço.''',
+  '''`line.parse::<Message>()` dá um `Result`, então os braços ficam assim: `Ok(Message::Ack(_)) => ...`, `Ok(Message::Quit) => ...`, `Ok(_) => ...`, `Err(e) => ...`. `ParseError` implementa `Display`, então `format!("ERR {e}")` simplesmente funciona. No `handle_client`, `try_clone` dá um leitor e um escritor, e `reader.lines()` percorre as linhas.''',
+  '''`reply_to`: `match line.parse::<Message>() { Ok(Message::Quit) => Reply::HangUp, Ok(Message::Ack(_)) => Reply::Silence, Ok(_) => Reply::Line(format!("ACK {number}")), Err(e) => Reply::Line(format!("ERR {e}")) }`. `handle_client`: `let reader = BufReader::new(stream.try_clone()?); let mut writer = stream; let mut number = 0; for line in reader.lines() { let line = line?; number += 1; match reply_to(number, &line) { Reply::Line(reply) => writer.write_all(format!("{reply}\n").as_bytes())?, Reply::Silence => {} Reply::HangUp => break } } Ok(())`.''',
 ]
-
 solution = '''
+use std::fmt;
 use std::io::{self, BufRead, BufReader, Write};
 use std::net::TcpStream;
+use std::str::FromStr;
 
-fn reply_to(number: u32, line: &str) -> Option<String> {
+#[derive(Debug, PartialEq)]
+enum Reply {
+    Line(String),
+    Silence,
+    HangUp,
+}
+
+fn reply_to(number: u32, line: &str) -> Reply {
     match line.parse::<Message>() {
-        Ok(Message::Quit) => None,
-        Ok(_) => Some(format!("ACK {number}")),
-        Err(e) => Some(format!("ERR {e}")),
+        Ok(Message::Quit) => Reply::HangUp,
+        Ok(Message::Ack(_)) => Reply::Silence,
+        Ok(_) => Reply::Line(format!("ACK {number}")),
+        Err(e) => Reply::Line(format!("ERR {e}")),
     }
 }
 
@@ -369,17 +443,18 @@ fn handle_client(stream: TcpStream) -> io::Result<()> {
         let line = line?;
         number += 1;
         match reply_to(number, &line) {
-            Some(reply) => writer.write_all(format!("{reply}\n").as_bytes())?,
-            None => break,
+            Reply::Line(reply) => writer.write_all(format!("{reply}\n").as_bytes())?,
+            Reply::Silence => {}
+            Reply::HangUp => break,
         }
     }
     Ok(())
 }
 
 // ==================================================================
-// Da Torre de Sinais: o Protocolo Lanterna, já funcionando. Esta é a cópia da
-// própria Torre: fique com ela em vez de colar a sua (os textos de erro são um pouco mais curtos).
-// Você não precisa mudar nada abaixo desta linha.
+// Seu parser da Torre de Sinais: o Protocolo Lanterna.
+// Prefere a sua própria cópia? Cole o seu código da Torre de Sinais
+// por cima desta parte (tudo menos as linhas `use` e os testes).
 // ==================================================================
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -406,21 +481,9 @@ enum ParseError {
     UnknownField(String),
 }
 
-impl std::fmt::Display for ParseError {
-    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        match self {
-            ParseError::Empty => write!(f, "empty line"),
-            ParseError::UnknownCommand(c) => write!(f, "unknown command {c}"),
-            ParseError::MissingField(k) => write!(f, "missing field {k}"),
-            ParseError::BadNumber(s) => write!(f, "bad number {s}"),
-            ParseError::BadTide(s) => write!(f, "bad tide {s}"),
-            ParseError::UnknownField(s) => write!(f, "unknown field {s}"),
-        }
-    }
-}
-
-impl std::str::FromStr for Tide {
+impl FromStr for Tide {
     type Err = ParseError;
+
     fn from_str(s: &str) -> Result<Tide, ParseError> {
         match s {
             "HIGH" => Ok(Tide::High),
@@ -430,8 +493,8 @@ impl std::str::FromStr for Tide {
     }
 }
 
-impl std::fmt::Display for Tide {
-    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+impl fmt::Display for Tide {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
             Tide::High => write!(f, "HIGH"),
             Tide::Low => write!(f, "LOW"),
@@ -439,48 +502,77 @@ impl std::fmt::Display for Tide {
     }
 }
 
-impl std::str::FromStr for Message {
-    type Err = ParseError;
-    fn from_str(line: &str) -> Result<Message, ParseError> {
-        let mut words = line.split_whitespace();
-        let command = words.next().ok_or(ParseError::Empty)?;
-        match command {
-            "PING" => Ok(Message::Ping),
-            "QUIT" => Ok(Message::Quit),
-            "ACK" => {
-                let n = words.next().ok_or(ParseError::MissingField("n"))?;
-                let n = n.parse().map_err(|_| ParseError::BadNumber(n.to_string()))?;
-                Ok(Message::Ack(n))
-            }
-            "REPORT" => {
-                let (mut island, mut wind, mut tide) = (None, None, None);
-                for field in words {
-                    match field.split_once('=') {
-                        Some(("island", v)) => island = Some(v.to_string()),
-                        Some(("wind", v)) => {
-                            wind = Some(v.parse().map_err(|_| ParseError::BadNumber(v.to_string()))?)
-                        }
-                        Some(("tide", v)) => tide = Some(v.parse()?),
-                        _ => return Err(ParseError::UnknownField(field.to_string())),
-                    }
-                }
-                Ok(Message::Report {
-                    island: island.ok_or(ParseError::MissingField("island"))?,
-                    wind: wind.ok_or(ParseError::MissingField("wind"))?,
-                    tide: tide.ok_or(ParseError::MissingField("tide"))?,
-                })
-            }
-            other => Err(ParseError::UnknownCommand(other.to_string())),
+// O servidor responde às linhas ruins com: ERR <este texto>
+impl fmt::Display for ParseError {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            ParseError::Empty => write!(f, "empty line"),
+            ParseError::UnknownCommand(c) => write!(f, "unknown command: {c}"),
+            ParseError::MissingField(name) => write!(f, "missing field: {name}"),
+            ParseError::BadNumber(n) => write!(f, "bad number: {n}"),
+            ParseError::BadTide(t) => write!(f, "bad tide: {t}"),
+            ParseError::UnknownField(x) => write!(f, "unknown field: {x}"),
         }
     }
 }
 
-impl std::fmt::Display for Message {
-    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        match self {
-            Message::Report { island, wind, tide } => {
-                write!(f, "REPORT island={island} wind={wind} tide={tide}")
+impl FromStr for Message {
+    type Err = ParseError;
+
+    fn from_str(line: &str) -> Result<Message, ParseError> {
+        let mut words = line.split_whitespace();
+        let command = words.next().ok_or(ParseError::Empty)?;
+        let message = match command {
+            "PING" => Message::Ping,
+            "QUIT" => Message::Quit,
+            "ACK" => {
+                let n = words.next().ok_or(ParseError::MissingField("number"))?;
+                let n: u32 = n.parse().map_err(|_| ParseError::BadNumber(n.to_string()))?;
+                Message::Ack(n)
             }
+            "REPORT" => {
+                let mut island: Option<String> = None;
+                let mut wind: Option<u32> = None;
+                let mut tide: Option<Tide> = None;
+                while let Some(word) = words.next() {
+                    let (key, value) = word
+                        .split_once('=')
+                        .ok_or_else(|| ParseError::UnknownField(word.to_string()))?;
+                    match key {
+                        "island" if island.is_none() => island = Some(value.to_string()),
+                        "wind" if wind.is_none() => {
+                            let n: u32 = value.parse().map_err(|_| ParseError::BadNumber(value.to_string()))?;
+                            wind = Some(n);
+                        }
+                        "tide" if tide.is_none() => tide = Some(value.parse()?),
+                        _ => return Err(ParseError::UnknownField(key.to_string())),
+                    }
+                }
+                // Uma ilha vazia (`island=`) conta como ilha nenhuma.
+                let island = match island {
+                    Some(name) if !name.is_empty() => name,
+                    _ => return Err(ParseError::MissingField("island")),
+                };
+                Message::Report {
+                    island,
+                    wind: wind.ok_or(ParseError::MissingField("wind"))?,
+                    tide: tide.ok_or(ParseError::MissingField("tide"))?,
+                }
+            }
+            other => return Err(ParseError::UnknownCommand(other.to_string())),
+        };
+        // PING, QUIT e ACK não levam mais nada. (REPORT já gastou todas as palavras.)
+        if let Some(extra) = words.next() {
+            return Err(ParseError::UnknownField(extra.to_string()));
+        }
+        Ok(message)
+    }
+}
+
+impl fmt::Display for Message {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            Message::Report { island, wind, tide } => write!(f, "REPORT island={island} wind={wind} tide={tide}"),
             Message::Ping => write!(f, "PING"),
             Message::Ack(n) => write!(f, "ACK {n}"),
             Message::Quit => write!(f, "QUIT"),

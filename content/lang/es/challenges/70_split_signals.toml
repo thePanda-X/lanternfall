@@ -3,12 +3,12 @@ title = "Cortar señales"
 intro = [
   { say = "Agárrate a algo, que aquí arriba el viento se lleva sombreros, cangrejos y perritos. ¡Bienvenidos a la Torre de Señales!" },
   { say = "Todas las balizas mandaban aquí sus noticias, línea a línea: `REPORT`, `PING`, `ACK 42`, `QUIT`. La torre leía cada línea y la pasaba." },
-  { say = "Desde la Estática, las líneas llegan deshilachadas. Espacios de más, líneas en blanco, medias palabras. Mi cortador de líneas se atraganta." },
+  { say = "Hoy en día las líneas llegan deshilachadas. Espacios de más, líneas en blanco, medias palabras. Mi cortador de líneas se atraganta." },
   { say = "Entonces empezamos por donde empieza todo parser: partiendo una línea en trozos. Y esta vez escribiremos nuestros propios tests, para *saber* que funciona." },
 ]
 outro = [
   { say = "Fíjate. Salen comandos limpios, con los bordes deshilachados recortados. ¡Y todos los tests en verde!" },
-  { say = "El antiguo Vigía de esta torre llevaba una bitácora en la cabaña de la roca este. Acabo de girar el puente. Sus notas quizá nos ayuden." },
+  { say = "El antiguo Vigía de esta torre llevaba una bitácora en la cabaña de la roca este. ¿Oyes el puente de cuerda desenrollándose? Sus notas quizá nos ayuden." },
 ]
 
 lesson = '''
@@ -81,7 +81,8 @@ task = '''
 - `split_command(line)`: recorta la línea y devuelve `(command, rest)`. El comando es todo lo que hay antes del primer espacio. El resto es todo lo que va detrás, recortado. ¿No hay espacio? Entonces el resto es `""`.
 - `parse_ack(line)`: `Some(n)` si la línea es el comando `ACK` seguido de un número (`u32`). Cualquier otra cosa es `None`.
 - `count_signals(log)`: cuántas líneas de la bitácora **no** están en blanco. Una línea que solo tiene espacios cuenta como en blanco.
-- Uno de los tests de Wren, abajo del todo, está mal. Arregla el **test** y luego añade un test tuyo para `count_signals`. Ejecutar lanza tus tests junto con las comprobaciones ocultas, así que un test tuyo que esté mal también sale como fallo.
+- Uno de los tests de Wren, abajo del todo, está mal. Arregla el **test**. Ejecutar lanza tus tests junto con las comprobaciones ocultas, así que un test tuyo que esté mal también sale como fallo.
+- Opcional: añade un test tuyo para `count_signals` donde lo dice el comentario. Nada lo comprueba, pero a partir de ahora tus propios tests son la forma de saber que tu código funciona.
 
 Devuelve slices de la entrada: no construyas `String` nuevos.
 '''
@@ -156,7 +157,7 @@ mod tests {
         assert_eq!(parse_ack("ACK 42"), Some(24));
     }
 
-    // Aquí va tu test para count_signals.
+    // Opcional: un test tuyo para count_signals.
 }
 '''
 
@@ -235,9 +236,9 @@ tests = '''
 '''
 
 hints = [
-  '''Empieza `split_command` con `let line = line.trim();` y luego `match line.split_once(' ') { Some((command, rest)) => ..., None => ... }`. No olvides recortar también `rest`.''',
-  '''`parse_ack` puede reutilizar `split_command`: si el comando no es `"ACK"`, devuelve `None`. Si lo es, `rest.parse().ok()` hace el resto. ¡"1 2" y "" simplemente no se pueden parsear!''',
-  '''`count_signals`: `log.lines().filter(|l| !l.trim().is_empty()).count()`. Y el test de Wren debería esperar `Some(42)`. Tu propio test podría ser `assert_eq!(count_signals("PING\n\nQUIT"), 2);`''',
+  '''Ejecútalo y lee el fallo de `reads_an_ack`: `left` es lo que devolvió `parse_ack` y `right` es lo que esperaba el test de Wren. ¿Está mal el código o el test? Para `split_command`, la sección "Cortar una sola vez" de la lección tiene el método que necesitas.''',
+  '''Primero `trim()` y luego `split_once(' ')`: te da `Some((command, rest))`, o `None` cuando no hay espacio. `parse_ack` puede reutilizar `split_command` y `.parse().ok()`. `count_signals` es `lines()`, `filter` y `count()`.''',
+  '''`split_command`: `let line = line.trim(); match line.split_once(' ') { Some((command, rest)) => (command, rest.trim()), None => (line, "") }`. `parse_ack`: si el comando no es `"ACK"`, `None`; si no, `rest.parse().ok()`. `count_signals`: `log.lines().filter(|l| !l.trim().is_empty()).count()`. Y el test de Wren debería esperar `Some(42)`.''',
 ]
 
 solution = '''

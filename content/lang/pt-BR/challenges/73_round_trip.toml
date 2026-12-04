@@ -8,7 +8,7 @@ intro = [
 ]
 outro = [
   { say = "Foi e voltou, e nenhum campo se perdeu. E olha como ele arruma as linhas bagunçadas no formato certinho!" },
-  { say = "Está ouvindo esse zumbido? Os retransmissores de baixo da torre estão acordando. Girei a manivela e estendi a ponte até a rocha da baliza." },
+  { say = "Está ouvindo esse zumbido? Os retransmissores de baixo da torre estão acordando, e o velho vão giratório da rocha da baliza acabou de virar rangendo até nós." },
   { say = "Mais um passo. O Protocolo Lanterna inteiro, todos os comandos. Aí esta torre volta a falar com o mundo." },
 ]
 
@@ -54,6 +54,7 @@ vira
 
 # Notas de design de protocolo
 - **Separadores limitam seus valores.** As linhas são separadas por quebras de linha e os campos por espaços, então nenhum valor pode conter nenhum dos dois. É por isso que `island` não tem espaços: `island=Warden's Isle` viraria duas palavras. Outros protocolos usam aspas (`"Warden's Isle"`), escapes (`Warden's%20Isle`) ou prefixos de tamanho. O nosso simplesmente se recusa a enviar um valor desses.
+- **Escreva a regra uma vez só e faça os dois lados seguirem.** A nossa: uma ilha é um ou mais caracteres sem espaços em branco. O leitor trata `island=` (vazia) como ilha faltando, e `can_send` recusa uma vazia, então os dois lados concordam. Um `=` dentro do valor não tem problema: `split_once` corta no **primeiro** `=`, então `island=a=b` volta como a ilha `a=b`.
 - **Seja rigoroso no que você envia.** Verifique se um valor pode ser representado antes de enviá-lo, em vez de mandar algo que o outro lado vai ler errado.
 - **Decida maiúsculas e espaços uma vez só.** `HIGH` ou `high`, `\n` ou `\r\n`: escolha, anote e teste.
 - **Campos desconhecidos são erros** no nosso protocolo. Alguns protocolos os ignoram, para que remetentes mais novos possam adicionar campos sem quebrar leitores mais antigos. As duas opções são boas, desde que seja uma escolha.
@@ -64,7 +65,7 @@ O leitor da Wren (`impl FromStr for Report`) está pronto. Escreva a outra dire�
 
 - `impl Display for Tide`: `HIGH` ou `LOW`.
 - `impl Display for Report`: a forma canônica, `island=Tidewater wind=12 tide=HIGH`, sempre nessa ordem, com espaços simples.
-- `can_send(report)`: `true` só se o relatório sobreviver à viagem: a ilha não está vazia e não contém espaços nem `=`.
+- `can_send(report)`: `true` só se o relatório sobreviver à viagem: a ilha não está vazia e não contém espaços em branco (a mesma regra que o leitor da Wren segue).
 - `clean_signal(line)`: faça o parse da linha como `Report` e imprima-a de volta na forma canônica. Erros de parse são retornados do jeito que vieram.
 
 Seu teste de ida e volta lá embaixo também deve passar.
@@ -86,11 +87,12 @@ format!("REPORT {r}")
 "Tidewater"      // true
 "Warden's"       // true
 "Signal_Tower"   // true
+"a=b"            // true (volta como
+                 //  a ilha a=b)
 "Warden's Isle"  // false (espaço)
 "Tide\twater"    // false (tabulação)
 "Ship\nwreck"    // false (quebra de linha)
 ""               // false (vazia)
-"a=b"            // false (contém =)
 
 clean_signal("tide=LOW wind=007 island=Hive")
   // Ok("island=Hive wind=7 tide=LOW")
@@ -109,6 +111,8 @@ clean_signal("island=A wind=3 tide=MID")
   // Err(BadTide("MID"))
 clean_signal("island=A wind=3 tide=LOW x=1")
   // Err(UnknownField("x"))
+clean_signal("island= wind=3 tide=LOW")
+  // Err(MissingField("island")) (vazia)
 clean_signal("")
   // Err(MissingField("island"))
 ```
@@ -175,8 +179,13 @@ impl FromStr for Report {
                 _ => return Err(ParseError::UnknownField(key.to_string())),
             }
         }
+        // Uma ilha vazia (`island=`) conta como ilha nenhuma.
+        let island = match island {
+            Some(name) if !name.is_empty() => name,
+            _ => return Err(ParseError::MissingField("island")),
+        };
         Ok(Report {
-            island: island.ok_or(ParseError::MissingField("island"))?,
+            island,
             wind: wind.ok_or(ParseError::MissingField("wind"))?,
             tide: tide.ok_or(ParseError::MissingField("tide"))?,
         })
@@ -241,7 +250,7 @@ tests = '''
 
     #[test]
     fn every_sendable_report_round_trips() {
-        let islands = ["Tidewater", "Archive", "Wreckyard", "Wardens-Isle", "x", "Signal_Tower", "Warden's"];
+        let islands = ["Tidewater", "Archive", "Wreckyard", "Wardens-Isle", "x", "Signal_Tower", "Warden's", "a=b"];
         let winds = [0, 1, 12, 999, u32::MAX];
         for island in islands {
             for wind in winds {
@@ -260,8 +269,7 @@ tests = '''
         assert!(!can_send(&report("Warden's Isle", 1, Tide::High)), "um espaço dividiria o campo");
         assert!(!can_send(&report("Tide\twater", 1, Tide::High)), "uma tabulação também é espaço");
         assert!(!can_send(&report("Ship\nwreck", 1, Tide::High)), "uma quebra de linha dividiria a mensagem");
-        assert!(!can_send(&report("", 1, Tide::Low)), "uma ilha vazia");
-        assert!(!can_send(&report("a=b", 1, Tide::Low)), "um = no valor");
+        assert!(!can_send(&report("", 1, Tide::Low)), "uma ilha vazia volta como ilha faltando");
     }
 
     #[test]
@@ -283,13 +291,14 @@ tests = '''
         assert_eq!(clean_signal("island=Hive wind=3 tide=MID"), Err(ParseError::BadTide("MID".to_string())));
         assert_eq!(clean_signal("island=Hive wind=3 tide=LOW color=red"), Err(ParseError::UnknownField("color".to_string())));
         assert_eq!(clean_signal(""), Err(ParseError::MissingField("island")));
+        assert_eq!(clean_signal("island= wind=3 tide=LOW"), Err(ParseError::MissingField("island")), "uma ilha vazia é uma ilha faltando");
     }
 '''
 
 hints = [
-  '''`Tide`: `match self { Tide::High => write!(f, "HIGH"), Tide::Low => write!(f, "LOW") }`. Para `Report`, um único `write!` resolve: `write!(f, "island={} wind={} tide={}", self.island, self.wind, self.tide)`.''',
-  '''`can_send`: `!report.island.is_empty()` e nenhum dos `chars()` da ilha pode ser espaço (`c.is_whitespace()`) ou `'='`. Os iteradores têm `.any(...)` exatamente para isso.''',
-  '''`clean_signal` tem dois passos: `let report: Report = line.parse()?;` e depois `Ok(report.to_string())`.''',
+  '''O compilador está satisfeito, então leia os pânicos: `not yet implemented` aponta para o `todo!()` que rodou primeiro. `Display` para `Tide` é um `match` com um `write!` por braço, igual ao lembrete da lição.''',
+  '''Um único `write!` dá conta de todo o `Report`: `{}` em `self.tide` chama o seu `Display` de `Tide`. Para `can_send`, veja `is_empty()`, `chars()` e o método de iterador `.any(...)` com `char::is_whitespace`.''',
+  '''`write!(f, "island={} wind={} tide={}", self.island, self.wind, self.tide)`. `can_send`: `!report.island.is_empty() && !report.island.chars().any(|c| c.is_whitespace())`. `clean_signal`: `let report: Report = line.parse()?;` e depois `Ok(report.to_string())`.''',
 ]
 
 solution = '''
@@ -350,8 +359,13 @@ impl FromStr for Report {
                 _ => return Err(ParseError::UnknownField(key.to_string())),
             }
         }
+        // Uma ilha vazia (`island=`) conta como ilha nenhuma.
+        let island = match island {
+            Some(name) if !name.is_empty() => name,
+            _ => return Err(ParseError::MissingField("island")),
+        };
         Ok(Report {
-            island: island.ok_or(ParseError::MissingField("island"))?,
+            island,
             wind: wind.ok_or(ParseError::MissingField("wind"))?,
             tide: tide.ok_or(ParseError::MissingField("tide"))?,
         })
@@ -374,7 +388,7 @@ impl fmt::Display for Report {
 }
 
 fn can_send(report: &Report) -> bool {
-    !report.island.is_empty() && !report.island.chars().any(|c| c.is_whitespace() || c == '=')
+    !report.island.is_empty() && !report.island.chars().any(|c| c.is_whitespace())
 }
 
 fn clean_signal(line: &str) -> Result<String, ParseError> {

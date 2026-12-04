@@ -8,3 +8,6 @@ say = "Hacen falta anotaciones de tipo: el compilador no consigue deducir un tip
 
 [E0432]
 say = "Esa ruta de `use` no existe. Revisa cómo está escrita y las mayúsculas (`std::str::FromStr`, `std::collections::HashMap`), y que cada paso de la ruta sea un módulo real."
+
+[E0072]
+say = "Un tipo recursivo tiene tamaño infinito: un struct que se contiene a sí mismo directamente sería infinitamente grande. Pon el de dentro detrás de un puntero, normalmente un `Box`: `next: Option<Box<Relay>>`. Una caja tiene un tamaño fijo, apunte a lo que apunte."
