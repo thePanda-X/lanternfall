@@ -219,6 +219,6 @@ Environment variables for testing without playing through:
   then the lantern scene; with one logo it lights at 3.7)
 - `LF_UI_SCALE=0|75|100|...|200` — interface size override
 - `LF_CODE_FONT="JetBrains Mono"`, `LF_CODE_FONT_WEIGHT=700`, `LF_CODE_FONT_SIZE=24` — editor font
-- `LF_SCENE=setup` with `LF_TOOLCHAIN=missing|old|nolinker` — the Rust setup help screen
+- `LF_SCENE=setup` with `LF_TOOLCHAIN=missing|nodefault|old|nolinker` — the Rust setup help screen
 - `LF_CODEX_SEL=n` — with `LF_SCENE=codex`, open on the n-th entry
 - `LF_SETTINGS_END=px` — open settings scrolled by `px` (no number: to the end)

@@ -20,6 +20,9 @@ cargo run --release
 ```
 
 Saves, settings and a log file (`lanternfall.log`) live in `%APPDATA%\Lanternfall` (Windows), `~/Library/Application Support/Lanternfall` (macOS) or `~/.local/share/lanternfall` (Linux).
+Compiled challenges are a cache in `%LOCALAPPDATA%\Lanternfall\build` (Windows), `~/Library/Caches/Lanternfall/build` (macOS) or `$XDG_CACHE_HOME/lanternfall/build` (Linux, usually `~/.cache/lanternfall/build`); it's safe to delete, and folders unused for two weeks are removed at startup. With `LF_SAVE_DIR` or `portable.txt` the cache stays in the save folder (`build/`).
+
+Release builds on Windows have no console window (log output goes to `lanternfall.log`), and `build.rs` embeds the lantern icon and version info in the .exe (it needs the Windows SDK's resource compiler, which the MSVC build tools include; without it the build only warns).
 
 ## Controls
 

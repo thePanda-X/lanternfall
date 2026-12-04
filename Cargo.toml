@@ -14,6 +14,14 @@ ttf-parser = "0.25"
 # The system language, to pick the game's language on first launch.
 sys-locale = "0.3"
 
+[build-dependencies]
+# Decodes the lantern sprite into the window and .exe icons (see build.rs).
+png = "0.17"
+
+# The Windows .exe icon and version info (Explorer's Properties > Details).
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"
+
 # Optimize dependencies (image/audio decoding) even in dev builds; the game itself stays
 # quick to rebuild. Without this, decoding the splash logo adds seconds to debug startup.
 [profile.dev.package."*"]

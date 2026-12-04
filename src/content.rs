@@ -201,17 +201,20 @@ struct Advice {
 }
 
 impl Content {
-    /// Find the content directory: next to the executable, the working dir, or the
-    /// crate root (when running via `cargo run`).
+    /// Find the content directory: next to the executable first (an unrelated `content/`
+    /// folder in the directory the game was started from mustn't win), then the working dir,
+    /// then (debug builds, `cargo run`) the crate root.
     pub fn find_root() -> Option<PathBuf> {
-        let mut candidates = vec![PathBuf::from("content")];
+        let mut candidates = vec![];
         if let Ok(exe) = std::env::current_exe() {
             if let Some(dir) = exe.parent() {
                 candidates.push(dir.join("content"));
             }
         }
+        candidates.push(PathBuf::from("content"));
+        #[cfg(debug_assertions)]
         candidates.push(Path::new(env!("CARGO_MANIFEST_DIR")).join("content"));
-        candidates.into_iter().find(|p| p.join("world.toml").exists())
+        candidates.into_iter().find(|p| p.join("world.toml").is_file())
     }
 
     pub fn load(lang: Lang) -> Result<Content, String> {

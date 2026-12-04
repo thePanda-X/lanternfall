@@ -9,8 +9,9 @@
 //! - On Windows only one program can have the clipboard open at a time, and clipboard
 //!   history (Win+V), clipboard managers and the program that just copied often hold it
 //!   for a moment. miniquad tries once and gives up ("Failed to open clipboard"); we retry
-//!   for a short while, and remember our own last copy so copy and paste inside the game
-//!   work even while another program keeps the clipboard busy.
+//!   briefly (a few ms, so the game doesn't stutter), keep trying to write a copy on later
+//!   frames, and remember our own last copy so copy and paste inside the game work even
+//!   while another program keeps the clipboard busy.
 
 // Unit tests use a stand-in clipboard (see editor.rs), so only `Clip` is used there.
 #![cfg_attr(test, allow(dead_code))]
@@ -30,12 +31,17 @@ pub enum Clip {
 struct State {
     /// A copy waiting for Ctrl+C / Ctrl+X to be released before it's written.
     pending: Option<String>,
+    /// Frames left to retry writing `pending` while the clipboard is busy.
+    retries: u32,
     /// Our last copy, with the clipboard's sequence number right after writing it. While
     /// the number is unchanged nobody else has copied since, so this is what it holds.
     last: Option<(String, u32)>,
 }
 
-static STATE: Mutex<State> = Mutex::new(State { pending: None, last: None });
+static STATE: Mutex<State> = Mutex::new(State { pending: None, retries: 0, last: None });
+
+/// How many frames (about half a second) a copy keeps trying to reach a busy clipboard.
+const SET_RETRY_FRAMES: u32 = 30;
 
 fn state() -> std::sync::MutexGuard<'static, State> {
     STATE.lock().unwrap_or_else(|e| e.into_inner())
@@ -44,7 +50,11 @@ fn state() -> std::sync::MutexGuard<'static, State> {
 /// Copy `text`. It reaches the system clipboard on the next [`flush`] that isn't during a
 /// held Ctrl+C / Ctrl+X.
 pub fn set(text: &str) {
-    state().pending = Some(text.to_string());
+    {
+        let mut s = state();
+        s.pending = Some(text.to_string());
+        s.retries = SET_RETRY_FRAMES;
+    }
     flush();
 }
 
@@ -61,11 +71,20 @@ pub fn flush() {
     }
     let Some(text) = state().pending.take() else { return };
     let ok = sys::set(&text);
+    let mut s = state();
     if !ok {
+        if s.retries > 0 {
+            // Busy: try again next frame (unless something newer was copied meanwhile).
+            s.retries -= 1;
+            if s.pending.is_none() {
+                s.pending = Some(text);
+            }
+            return;
+        }
         crate::log::info(&format!("clipboard: couldn't copy, {}", sys::busy_reason()));
     }
     // Even if the clipboard stayed busy, the text can still be pasted inside the game.
-    state().last = Some((text, sys::sequence()));
+    s.last = Some((text, sys::sequence()));
 }
 
 pub fn get() -> Clip {
@@ -98,9 +117,11 @@ mod sys {
     const CF_UNICODETEXT: u32 = 13;
     const GMEM_MOVEABLE: u32 = 0x0002;
     const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
-    /// How long to keep trying to open a busy clipboard: TRIES x WAIT_MS.
-    const TRIES: u32 = 25;
-    const WAIT_MS: u64 = 8;
+    /// How long to keep trying to open a busy clipboard: TRIES x WAIT_MS. Short, as this blocks
+    /// the frame: copies keep trying on later frames (see `flush`), and pastes fall back to
+    /// the game's own last copy.
+    const TRIES: u32 = 4;
+    const WAIT_MS: u64 = 3;
 
     #[link(name = "user32")]
     unsafe extern "system" {

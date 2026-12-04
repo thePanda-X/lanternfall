@@ -6,12 +6,11 @@ use crate::editor::{Editor, Features, Keymap, Marker, Request};
 use crate::i18n::{Lang, tr, trf};
 use crate::input::FrameInput;
 use crate::pause::{PauseEvent, PauseMenu};
-use crate::runner::{self, Diagnostic, Job, Outcome};
+use crate::runner::{self, Diagnostic, Finished, Job, Outcome, Task};
 use crate::save::{self, Progress};
 use crate::ui::{self, RichLine, UI_FONT, pal};
 use macroquad::prelude::*;
 use std::collections::BTreeSet;
-use std::sync::mpsc::Receiver;
 
 /// What the pending run is for.
 #[derive(Clone, Copy, PartialEq)]
@@ -50,7 +49,17 @@ pub struct CodingScreen {
     console: Vec<ConsoleEntry>,
     console_scroll: f32,
     console_follow_top: bool,
-    pending: Option<Receiver<Outcome>>,
+    pending: Option<Task<Finished>>,
+    /// The editor's `edit_seq` when the pending run started: if it changed by the time the
+    /// result is in, the result's line numbers no longer match the code.
+    pending_seq: u64,
+    /// The last result's error marks were left out because the code changed during the run.
+    stale_marks: bool,
+    /// Whether the result being shown matches the code in the editor (see `take_result`).
+    marks_fresh: bool,
+    /// rustfmt running in the background (Format on Save), with the edit it formatted and
+    /// whether to say "Formatted." when done.
+    formatting: Option<(Task<Option<String>>, u64, bool)>,
     /// The player asked to leave while a run was going: close as soon as it finishes
     /// (so a correct solution still counts).
     close_after_run: bool,
@@ -62,7 +71,7 @@ pub struct CodingScreen {
     last_save: f64,
     auto_run: bool,
     /// Live check (Lantern Language Server) in flight, with the edit it checked.
-    checking: Option<(Receiver<Vec<Diagnostic>>, u64)>,
+    checking: Option<(Task<Vec<Diagnostic>>, u64)>,
     checked_seq: u64,
     lls_errors: Option<(usize, usize)>,
     /// The settings panel (F2), shared with the pause menu.
@@ -124,6 +133,10 @@ impl CodingScreen {
             console_scroll: 0.0,
             console_follow_top: true,
             pending: None,
+            pending_seq: 0,
+            stale_marks: false,
+            marks_fresh: true,
+            formatting: None,
             close_after_run: false,
             pending_kind: RunKind::Challenge,
             run_started: 0.0,
@@ -208,10 +221,9 @@ impl CodingScreen {
         if self.code_lang == content.lang {
             return;
         }
-        let other = crate::i18n::root().and_then(|root| Content::load_from(root, self.code_lang).ok());
-        match other.as_ref().and_then(|c| c.challenges.get(&self.id)) {
-            Some(c) => {
-                self.checks = Some((c.tests.clone(), c.expected_stdout.clone()));
+        match checks_in(self.code_lang, &self.id) {
+            Some(checks) => {
+                self.checks = Some(checks);
                 self.push(
                     trf(
                         "Your code was started in {lang}, so it's checked against the {lang} version of this challenge. Reset code to start over in this language.",
@@ -242,34 +254,77 @@ impl CodingScreen {
         self.last_save = get_time();
     }
 
-    /// Run rustfmt over the code if the Format on Save upgrade is on.
-    fn format_if_enabled(&mut self) {
+    /// Save the code now (e.g. the game is quitting).
+    pub fn save_now(&mut self) {
+        self.save_code();
+    }
+
+    /// Start rustfmt over the code if the Format on Save upgrade is on. It runs in the
+    /// background; the result replaces the code only if it wasn't edited meanwhile.
+    fn format_if_enabled(&mut self, announce: bool) {
         if !self.editor.features().format_on_save {
             return;
         }
-        let text = self.editor.text();
-        match runner::rustfmt(&text) {
-            Some(formatted) if formatted != text => self.editor.replace_keep_cursor(&formatted),
-            _ => {}
+        self.formatting = Some((runner::spawn_format(self.editor.text()), self.editor.edit_seq, announce));
+    }
+
+    fn poll_format(&mut self) {
+        let Some((task, seq, announce)) = &self.formatting else { return };
+        let Some(result) = task.try_recv() else { return };
+        let (seq, announce) = (*seq, *announce);
+        self.formatting = None;
+        if seq != self.editor.edit_seq || self.pending.is_some() {
+            return; // edited meanwhile (or a run is formatting it anyway)
         }
+        if let Some(formatted) = result.filter(|f| *f != self.editor.text()) {
+            self.editor.replace_keep_cursor(&formatted);
+            self.save_code();
+        }
+        if announce {
+            self.editor.set_status_public(tr("Formatted."));
+        }
+    }
+
+    /// Bookkeeping shared by Run and My Tests, once the job is started.
+    fn begin_run(&mut self, task: Task<Finished>, kind: RunKind) {
+        // The run formats the code itself.
+        self.formatting = None;
+        self.pending = Some(task);
+        self.pending_kind = kind;
+        self.pending_seq = self.editor.edit_seq;
+        self.run_started = get_time();
+        self.console.clear();
+        self.console_scroll = 0.0;
+        self.editor.markers.clear();
+        // The run's own diagnostics replace any live-check results.
+        self.checking = None;
+        self.checked_seq = self.editor.edit_seq;
     }
 
     fn start_run(&mut self) {
         if self.pending.is_some() {
             return;
         }
-        self.format_if_enabled();
         self.save_code();
         audio::play("sfx_run");
-        let job = Job::new(&self.job_def(), self.editor.text(), &save::build_dir());
-        self.pending = Some(runner::spawn(job));
-        self.pending_kind = RunKind::Challenge;
-        self.run_started = get_time();
-        self.console.clear();
-        self.console_scroll = 0.0;
-        self.editor.markers.clear();
-        // The run's own diagnostics replace any live-check results.
-        self.checked_seq = self.editor.edit_seq;
+        let mut job = Job::new(&self.job_def(), self.editor.text(), &save::build_dir());
+        job.format = self.editor.features().format_on_save;
+        self.begin_run(runner::spawn(job), RunKind::Challenge);
+    }
+
+    /// A finished run: apply its formatting, and work out whether its line numbers still match
+    /// the code (they don't if the player typed during the run).
+    fn take_result(&mut self, finished: Finished) -> Outcome {
+        let unchanged = self.editor.edit_seq == self.pending_seq;
+        if let (Some(formatted), true) = (&finished.formatted, unchanged) {
+            self.editor.replace_keep_cursor(formatted);
+            self.save_code();
+            // The run checked exactly this text: no live check needed.
+            self.checked_seq = self.editor.edit_seq;
+        }
+        self.stale_marks = false;
+        self.marks_fresh = unchanged;
+        finished.outcome
     }
 
     /// Leave the bench, or (while the code is still running) leave once the result is in.
@@ -289,24 +344,19 @@ impl CodingScreen {
         if self.pending.is_some() {
             return;
         }
-        self.format_if_enabled();
         self.save_code();
         audio::play("sfx_run");
-        self.pending = Some(runner::spawn_player_tests(&self.job_def(), self.editor.text(), &save::build_dir()));
-        self.pending_kind = RunKind::MyTests;
-        self.run_started = get_time();
-        self.console.clear();
-        self.console_scroll = 0.0;
-        self.editor.markers.clear();
-        self.checked_seq = self.editor.edit_seq;
+        let format = self.editor.features().format_on_save;
+        let task = runner::spawn_player_tests(&self.job_def(), self.editor.text(), &save::build_dir(), format);
+        self.begin_run(task, RunKind::MyTests);
     }
 
     /// Show the result of running the player's own tests. Returns true if all passed.
     fn show_my_tests(&mut self, outcome: Outcome, content: &Content) -> bool {
         match outcome {
             Outcome::Ran { tests, warnings, timed_out, stdout, stderr, .. } => {
-                self.set_markers(&warnings);
                 self.console.clear();
+                self.run_markers(&warnings);
                 if timed_out {
                     let secs = runner::run_timeout(CheckMode::Test).as_secs();
                     self.push(trf("[X] Your tests ran for more than {secs} seconds and were stopped.", &[("secs", &secs)]), pal::ERR, false);
@@ -374,7 +424,10 @@ impl CodingScreen {
         let sh = ui::sh();
         if animating {
             // The bench renders off-screen at full resolution, laid out in UI pixels.
-            let (pw, ph) = (screen_width(), screen_height());
+            // In real pixels (more than UI pixels on high-DPI screens), so the text is sharp and
+            // the editor's clipping (in real pixels) lines up.
+            let dpi = macroquad::miniquad::window::dpi_scale();
+            let (pw, ph) = ((screen_width() * dpi).round(), (screen_height() * dpi).round());
             let fresh = self.rt.as_ref().is_none_or(|rt| rt.texture.width() != pw || rt.texture.height() != ph);
             if fresh {
                 let rt = render_target(pw as u32, ph as u32);
@@ -453,9 +506,10 @@ impl CodingScreen {
         let console_rect = Rect::new(right_x, top + editor_h + margin, right_w, sh - top - editor_h - margin * 2.0);
 
         // ---- poll runner ----
-        let finished = self.pending.as_ref().and_then(|rx| rx.try_recv().ok());
-        if let Some(outcome) = finished {
+        let finished = self.pending.as_ref().and_then(|task| task.try_recv());
+        if let Some(finished) = finished {
             self.pending = None;
+            let outcome = self.take_result(finished);
             let compile_error = matches!(outcome, Outcome::CompileFailed { .. } | Outcome::ToolchainMissing(_));
             if self.pending_kind == RunKind::MyTests {
                 let ok = self.show_my_tests(outcome, content);
@@ -475,6 +529,7 @@ impl CodingScreen {
                     progress.save();
                 }
             }
+            self.note_stale_marks();
             if self.close_after_run {
                 self.close_after_run = false;
                 self.save_code();
@@ -482,8 +537,9 @@ impl CodingScreen {
             }
         }
 
-        // ---- live check results ----
+        // ---- live check and formatting results ----
         self.poll_live_check(content);
+        self.poll_format();
 
         // ---- shortcuts ----
         let f2 = input.keys.iter().any(|(k, _)| *k == KeyCode::F2);
@@ -499,8 +555,8 @@ impl CodingScreen {
             self.start_my_tests();
         }
         if !overlay && input.ctrl(KeyCode::S) {
-            self.format_if_enabled();
             self.save_code();
+            self.format_if_enabled(false);
             self.editor.set_status_public(tr("Saved."));
         }
         let esc_pressed = input.keys.iter().any(|(k, _)| *k == KeyCode::Escape);
@@ -631,8 +687,8 @@ impl CodingScreen {
         for r in std::mem::take(&mut self.editor.requests) {
             match r {
                 Request::Save => {
-                    self.format_if_enabled();
                     self.save_code();
+                    self.format_if_enabled(false);
                 }
                 Request::Run => {
                     if solved_fresh {
@@ -647,9 +703,8 @@ impl CodingScreen {
                     }
                 }
                 Request::Format => {
-                    if self.editor.features().format_on_save {
-                        self.format_if_enabled();
-                        self.editor.set_status_public(tr("Formatted."));
+                    if self.editor.features().format_on_save && self.pending.is_none() {
+                        self.format_if_enabled(true);
                     }
                 }
                 Request::Close => {
@@ -734,8 +789,8 @@ impl CodingScreen {
     }
 
     fn poll_live_check(&mut self, _content: &Content) {
-        let Some((rx, seq)) = &self.checking else { return };
-        let Ok(diags) = rx.try_recv() else { return };
+        let Some((task, seq)) = &self.checking else { return };
+        let Some(diags) = task.try_recv() else { return };
         let seq = *seq;
         self.checking = None;
         self.checked_seq = seq;
@@ -857,7 +912,7 @@ impl CodingScreen {
                     false,
                 );
                 let error_diags: Vec<Diagnostic> = diags.iter().filter(|d| d.error).cloned().collect();
-                self.set_markers(&error_diags);
+                self.run_markers(&error_diags);
                 let mut advised: BTreeSet<String> = BTreeSet::new();
                 let mut hidden_noted = false;
                 for d in &errors {
@@ -895,7 +950,7 @@ impl CodingScreen {
             }
             Outcome::Ran { warnings, passed, timed_out, stdout, stderr, exit_ok, tests, expected } => {
                 self.lls_errors = Some((0, warnings.len()));
-                self.set_markers(&warnings);
+                self.run_markers(&warnings);
                 if timed_out {
                     let secs = runner::run_timeout(self.def.mode).as_secs();
                     let msg = match self.def.mode {
@@ -975,6 +1030,25 @@ impl CodingScreen {
         }
     }
 
+    /// Mark a run's diagnostics in the editor, unless the code changed since the run started
+    /// (the marks and quick fixes would land on the wrong text).
+    fn run_markers(&mut self, diags: &[Diagnostic]) {
+        if self.marks_fresh {
+            self.set_markers(diags);
+        } else {
+            self.editor.markers.clear();
+            self.stale_marks |= diags.iter().any(|d| d.line.is_some());
+        }
+    }
+
+    /// After showing a result: say why its marks are missing, if they are.
+    fn note_stale_marks(&mut self) {
+        if self.stale_marks {
+            self.stale_marks = false;
+            self.push(tr("(You edited the code while it ran, so these results aren't marked in the editor. Run again to see them there.)").into(), pal::FAINT, false);
+        }
+    }
+
     fn set_markers(&mut self, diags: &[Diagnostic]) {
         self.editor.markers = diags
             .iter()
@@ -995,6 +1069,21 @@ impl CodingScreen {
             })
             .collect();
     }
+}
+
+/// The hidden tests and expected output of challenge `id` in `lang`. Each language's content
+/// is loaded once (it's a full parse of the content folder) and kept.
+fn checks_in(lang: Lang, id: &str) -> Option<(String, String)> {
+    type Checks = std::collections::HashMap<String, (String, String)>;
+    static CACHE: std::sync::Mutex<Vec<(Lang, Option<Checks>)>> = std::sync::Mutex::new(Vec::new());
+    let mut cache = CACHE.lock().unwrap_or_else(|e| e.into_inner());
+    if !cache.iter().any(|(l, _)| *l == lang) {
+        let loaded = crate::i18n::root().and_then(|root| Content::load_from(root, lang).ok()).map(|c| {
+            c.challenges.into_iter().map(|(id, c)| (id, (c.tests, c.expected_stdout))).collect::<Checks>()
+        });
+        cache.push((lang, loaded));
+    }
+    cache.iter().find(|(l, _)| *l == lang).and_then(|(_, c)| c.as_ref()?.get(id).cloned())
 }
 
 fn pre_line_color(line: &str, base: Color) -> Color {

@@ -1,11 +1,18 @@
 //! Save data: up to `SLOTS` save slots (`slot1/`, `slot2/`, ...), each holding a progress JSON
-//! plus one `.rs` file per challenge with the player's code. Settings, the build cache, fonts and
-//! the log are shared by all slots.
+//! plus one `.rs` file per challenge with the player's code. Settings, fonts and the log are
+//! shared by all slots.
 //!
 //! Saves live in the per-user data folder (`%APPDATA%\Lanternfall`, `~/Library/Application
 //! Support/Lanternfall`, `$XDG_DATA_HOME/lanternfall`), not next to the game, so installed
 //! copies can write them and they survive updates. `LF_SAVE_DIR` overrides the location; a
 //! `portable.txt` file next to the executable keeps saves in a `save/` folder beside it.
+//!
+//! Compiled challenges are a cache, kept in the per-user cache folder (`%LOCALAPPDATA%\
+//! Lanternfall\build`, `~/Library/Caches/Lanternfall/build`, `$XDG_CACHE_HOME/lanternfall/build`)
+//! so they don't roam with a Windows profile, and pruned at startup (`clean_build_cache`).
+//!
+//! Newer versions of the game may add fields: unknown fields are kept when saving, so playing an
+//! older version doesn't erase them.
 
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -68,6 +75,9 @@ pub struct Progress {
     pub hints: BTreeMap<String, usize>,
     #[serde(default)]
     pub settings: Settings,
+    /// Fields this version doesn't know (from a newer version), kept as they were.
+    #[serde(flatten)]
+    pub extra: serde_json::Map<String, serde_json::Value>,
 }
 
 /// Player preferences (editor, audio, gameplay). Kept across new games.
@@ -100,6 +110,9 @@ pub struct Settings {
     pub code_font_size: u16,
     /// Language code (see `i18n::Lang`); "" = not chosen yet (use the system's language).
     pub language: String,
+    /// Settings this version doesn't know (from a newer version), kept as they were.
+    #[serde(flatten)]
+    pub extra: serde_json::Map<String, serde_json::Value>,
 }
 
 impl Default for Settings {
@@ -122,6 +135,7 @@ impl Default for Settings {
             code_font_weight: 400,
             code_font_size: 20,
             language: String::new(),
+            extra: serde_json::Map::new(),
         }
     }
 }
@@ -256,14 +270,28 @@ fn migrate_to_slots(dir: &Path) {
     }
 }
 
-/// Write a file via a temporary file and a rename, so a crash mid-write can't corrupt it.
+/// Write a file via a temporary file and a rename, so a crash mid-write can't corrupt it. The
+/// data is flushed to disk before the rename, so a power cut can't leave an empty file either.
 fn write_atomic(path: &Path, data: &str) -> std::io::Result<()> {
+    use std::io::Write;
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
     let tmp = path.with_extension("tmp");
-    std::fs::write(&tmp, data)?;
-    std::fs::rename(&tmp, path)
+    {
+        let mut f = std::fs::File::create(&tmp)?;
+        f.write_all(data.as_bytes())?;
+        f.sync_all()?;
+    }
+    std::fs::rename(&tmp, path)?;
+    // And the rename itself (Unix keeps it in the folder's entry).
+    #[cfg(unix)]
+    if let Some(dir) = path.parent() {
+        if let Ok(d) = std::fs::File::open(dir) {
+            let _ = d.sync_all();
+        }
+    }
+    Ok(())
 }
 
 /// Bring an older save up to the current format.
@@ -275,8 +303,52 @@ fn migrate(mut p: Progress) -> Progress {
     p
 }
 
+/// Where challenges are compiled. Shared by all slots; safe to delete.
 pub fn build_dir() -> PathBuf {
-    save_dir().join("build")
+    static DIR: OnceLock<PathBuf> = OnceLock::new();
+    DIR.get_or_init(|| {
+        // A save folder chosen explicitly (LF_SAVE_DIR, portable, tests) keeps everything in it.
+        let explicit = cfg!(test) || std::env::var_os("LF_SAVE_DIR").is_some() || save_dir() != user_data_dir().unwrap_or_default();
+        let cache = if explicit { None } else { user_cache_dir() };
+        cache.unwrap_or_else(save_dir).join("build")
+    })
+    .clone()
+}
+
+/// The platform's per-user cache folder for the game.
+fn user_cache_dir() -> Option<PathBuf> {
+    let env = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from);
+    if cfg!(windows) {
+        env("LOCALAPPDATA").map(|d| d.join("Lanternfall"))
+    } else if cfg!(target_os = "macos") {
+        env("HOME").map(|h| h.join("Library/Caches/Lanternfall"))
+    } else {
+        env("XDG_CACHE_HOME").or_else(|| env("HOME").map(|h| h.join(".cache"))).map(|d| d.join("lanternfall"))
+    }
+}
+
+/// Build folders not used for this long are deleted at startup.
+const BUILD_MAX_AGE: std::time::Duration = std::time::Duration::from_secs(14 * 24 * 60 * 60);
+
+/// Tidy the build cache (call once at startup, off the main thread): delete the old build folder
+/// in the save folder (earlier versions kept it there, in the roaming profile on Windows) and
+/// challenge build folders that haven't been used in two weeks.
+pub fn clean_build_cache() {
+    let build = build_dir();
+    let old = save_dir().join("build");
+    if old != build && old.is_dir() {
+        match std::fs::remove_dir_all(&old) {
+            Ok(()) => crate::log::info(&format!("removed the old build folder {}", old.display())),
+            Err(e) => crate::log::warn(&format!("couldn't remove the old build folder {}: {e}", old.display())),
+        }
+    }
+    let Ok(entries) = std::fs::read_dir(&build) else { return };
+    for e in entries.flatten() {
+        let stale = e.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|age| age > BUILD_MAX_AGE);
+        if stale && e.path().is_dir() {
+            let _ = std::fs::remove_dir_all(e.path());
+        }
+    }
 }
 
 fn progress_path() -> PathBuf {
@@ -444,6 +516,18 @@ mod tests {
         assert_eq!(slot(), SLOTS);
         set_slot(0);
         assert_eq!(slot(), 1);
+    }
+
+    /// A save from a newer version keeps the fields this version doesn't know.
+    #[test]
+    fn unknown_fields_survive_a_resave() {
+        let newer = r#"{"version":9,"island":"a","completed":[],"seen":[],"hints":{},"pets":["crab"],"settings":{"vim":true,"theme":"dusk"}}"#;
+        let p: Progress = serde_json::from_str(newer).unwrap();
+        let again: serde_json::Value = serde_json::from_str(&serde_json::to_string(&p).unwrap()).unwrap();
+        assert_eq!(again["pets"][0], "crab");
+        assert_eq!(again["settings"]["theme"], "dusk");
+        assert_eq!(again["settings"]["vim"], true);
+        assert_eq!(again["version"], 9);
     }
 
     #[test]
