@@ -90,14 +90,15 @@ and the log file are saved here:
   macOS:    ~/Library/Application Support/Lanternfall
   Linux:    $XDG_DATA_HOME/lanternfall  (usually ~/.local/share/lanternfall)
 
-Delete that folder to start completely fresh, or erase a single slot from
-the slot picker on the title screen (Del).
+Delete that folder (and the build cache below) to start completely fresh, or
+erase a single slot from the slot picker on the title screen (Del).
 
-Your compiled code is cached separately, and can be deleted at any time:
+Your compiled code is cached separately, and can be deleted at any time
+(unused parts are cleaned up automatically):
 
   Windows:  %LOCALAPPDATA%\Lanternfall\build
-  macOS:    ~/Library/Caches/Lanternfall
-  Linux:    ~/.cache/lanternfall
+  macOS:    ~/Library/Caches/Lanternfall/build
+  Linux:    $XDG_CACHE_HOME/lanternfall/build  (usually ~/.cache/lanternfall/build)
 
 Saves from older builds (a "save" folder next to the game) are copied there
 automatically the first time. To keep saves next to the game instead (e.g. on

@@ -85,8 +85,8 @@ Debug hooks for screenshots / jumping to scenes are listed in DESIGN.md.
 
 ## Releases
 
-`.github/workflows/release.yml` builds, tests and packages Windows, macOS (Apple Silicon +
-Intel) and Linux archives (binary + `assets/` + `content/` + `README-PLAYERS.txt`). Push a
+`.github/workflows/release.yml` builds, tests and packages Windows, macOS (one universal
+`.app`) and Linux archives (binary + `assets/` + `content/` + licences + `README-PLAYERS.txt`). Push a
 tag to publish a GitHub Release:
 
 ```
