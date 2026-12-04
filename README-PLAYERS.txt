@@ -76,9 +76,13 @@ the game needs it.
 
 5. PRIVACY
 ----------
-Lanternfall is fully offline and has no telemetry: it never sends anything
-anywhere. To check your solutions it runs rustc locally on the code you
-write, on your own computer.
+Lanternfall plays fully offline and has no telemetry. To check your
+solutions it runs rustc locally on the code you write, on your own computer.
+
+Its only network request: when it starts, it asks GitHub's public API for
+the latest Lanternfall release, to tell you on the title screen if a newer
+version is out. Nothing about you, your code or your saves is sent. Turn it
+off in Settings > Gameplay > Check for updates.
 
 
 6. WHERE YOUR SAVES LIVE

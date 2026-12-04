@@ -24,6 +24,7 @@ mod save;
 mod sprites;
 mod ui;
 mod unlock;
+mod update;
 mod world;
 
 use coding::{CodingEvent, CodingScreen};
@@ -226,6 +227,8 @@ struct Game {
     transition: Option<Transition>,
     toast: Option<(String, f64)>,
     toolchain: Arc<Mutex<Option<runner::Toolchain>>>,
+    /// A newer release, once the background check finds one (see update.rs).
+    update: Arc<Mutex<Option<update::Update>>>,
     /// The "install Rust" help screen is open over the title.
     setup: bool,
     /// Whether the challenge currently open was already solved when opened.
@@ -265,13 +268,18 @@ impl Game {
         spawn_toolchain_check(&toolchain, false);
         // Check the save now: an unreadable one is moved aside (and reported on the title).
         let _ = Progress::load();
+        let settings = save::load_settings();
+        let update = Arc::new(Mutex::new(None));
+        if settings.check_updates {
+            update::spawn_check(&update);
+        }
         let first = content.first_island().clone();
         let island = IslandState::new(&first);
         let spawn = tile_center(first.spawn[0], first.spawn[1]);
         Game {
             progress: Progress {
                 island: first.id.clone(),
-                settings: save::load_settings(),
+                settings,
                 ..Default::default()
             },
             island,
@@ -284,6 +292,7 @@ impl Game {
             transition: None,
             toast: None,
             toolchain,
+            update,
             setup: false,
             opened_done: false,
             step_dist: 0.0,
@@ -852,6 +861,11 @@ impl Game {
                     if is_key_pressed(KeyCode::Escape) {
                         self.quit = true;
                     }
+                    let (mx, my) = ui::mouse();
+                    let clicked = is_mouse_button_pressed(MouseButton::Left) && self.update_notice_rect().is_some_and(|r| r.contains(vec2(mx, my)));
+                    if is_key_pressed(KeyCode::U) || clicked {
+                        self.open_update_page();
+                    }
                 }
                 match choice {
                     Some(TitleChoice::Play) => {
@@ -1404,9 +1418,35 @@ impl Game {
             Some(_) => (tr("The Rust forge needs attention - press Enter for help.").to_string(), pal::ERR),
         };
         ui::text_centered(&msg, sw / 2.0, sh - 40.0, UI_FONT, color);
+        if let Some(r) = self.update_notice_rect() {
+            let hot = r.contains(vec2(ui::mouse().0, ui::mouse().1));
+            ui::panel(r, if hot { pal::PANEL_LIGHT } else { pal::PANEL }, pal::ACCENT);
+            ui::text_centered(&self.update_notice().unwrap_or_default(), sw / 2.0, r.y + 6.0, 16, pal::ACCENT);
+        }
         ui::text_centered(tr("F11 fullscreen   H Rust setup help   L language"), sw / 2.0, sh - 18.0, 16, pal::FAINT);
         // The version, for bug reports (it's in the log too).
         ui::text_at(concat!("v", env!("CARGO_PKG_VERSION")), 12.0, sh - 22.0, 14, pal::FAINT);
+    }
+
+    /// "Version X is out!" when the update check found a newer release.
+    fn update_notice(&self) -> Option<String> {
+        let u = self.update.lock().unwrap();
+        u.as_ref().map(|u| trf("Lanternfall {version} is out! Press U or click here to download it.", &[("version", &u.version)]))
+    }
+
+    /// The clickable panel holding the update notice, above the forge status line.
+    fn update_notice_rect(&self) -> Option<Rect> {
+        let msg = self.update_notice()?;
+        let w = ui::measure(&msg, 16) + 24.0;
+        Some(Rect::new(((ui::sw() - w) / 2.0).round(), ui::sh() - 80.0, w, 30.0))
+    }
+
+    /// Opens the new release's page in the browser (the title's update notice).
+    fn open_update_page(&self) {
+        if let Some(u) = self.update.lock().unwrap().as_ref() {
+            open_url(&u.url);
+            audio::play("ui_select");
+        }
     }
 
     /// Where the title menu's first button starts.

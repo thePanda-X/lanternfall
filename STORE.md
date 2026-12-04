@@ -59,7 +59,9 @@ objects, and points you at what to learn next (Cargo, `serde`, `async`/`tokio`).
   lessons, challenges and interface (switch any time)
 - 3 save slots
 - Roughly 15-25 hours to finish (an estimate: it depends on how much Rust you already know)
-- Fully offline, no telemetry: your code is compiled and run locally by your own `rustc`
+- Plays offline, no telemetry: your code is compiled and run locally by your own `rustc`
+- Installers for Windows, macOS and Linux; the title screen tells you when a new version
+  is out
 
 ## System requirements
 
@@ -77,7 +79,8 @@ objects, and points you at what to learn next (Cargo, `serde`, `async`/`tokio`).
   cache of your compiled solutions
 - Keyboard and mouse
 - Familiarity with at least one other programming language is assumed
-- Fully offline: no internet connection or account needed, no telemetry. The networking
+- Plays offline: no internet connection or account needed, no telemetry. The only network
+  request is an optional update check at startup (switch it off in Settings). The networking
   chapters only run servers on 127.0.0.1
 
 ## Languages

@@ -82,24 +82,42 @@ jobs:
             cargo build --release --locked --target "$t"
           done
 
+      # Inno Setup builds the Windows installer; install it if the runner image lacks it.
+      - name: Install Inno Setup (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $known = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Get-Command ISCC.exe -ErrorAction SilentlyContinue) -and -not (Test-Path $known)) {
+            choco install innosetup -y --no-progress
+          }
+
       - name: Package (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
-        run: ./scripts/package.ps1 -NoBuild -Target ${{ matrix.targets }} -Platform ${{ matrix.platform }} -Version ${{ steps.version.outputs.version }}
+        run: ./scripts/package.ps1 -NoBuild -Installer -Target ${{ matrix.targets }} -Platform ${{ matrix.platform }} -Version ${{ steps.version.outputs.version }}
 
       - name: Package (macOS)
         if: runner.os == 'macOS'
         shell: bash
         env:
           VERSION: ${{ steps.version.outputs.version }}
-        run: ./scripts/package.sh --no-build --universal --platform ${{ matrix.platform }}
+        run: ./scripts/package.sh --no-build --installer --universal --platform ${{ matrix.platform }}
+
+      - name: Install appimagetool (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/appimagetool" https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x "$RUNNER_TEMP/appimagetool"
+          echo "APPIMAGETOOL=$RUNNER_TEMP/appimagetool" >> "$GITHUB_ENV"
 
       - name: Package (Linux)
         if: runner.os == 'Linux'
         shell: bash
         env:
           VERSION: ${{ steps.version.outputs.version }}
-        run: ./scripts/package.sh --no-build --target ${{ matrix.targets }} --platform ${{ matrix.platform }}
+        run: ./scripts/package.sh --no-build --installer --target ${{ matrix.targets }} --platform ${{ matrix.platform }}
 
       - name: Check the archive
         shell: bash
@@ -109,6 +127,50 @@ jobs:
           [[ ${#archives[@]} -eq 1 ]] || { echo "::error::expected one archive, got: ${archives[*]}"; exit 1; }
           py="$(command -v python3 || command -v python)"
           "$py" scripts/check_package.py "${archives[0]}"
+
+      # Install silently into a temp folder, install again over it (an upgrade must clear files
+      # the new version dropped), check the files, then uninstall and check nothing is left.
+      - name: Check the installer (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $setup = (Get-ChildItem dist\*-setup.exe).FullName
+          $dir = Join-Path $env:RUNNER_TEMP "lanternfall-install"
+          $flags = "/VERYSILENT", "/SUPPRESSMSGBOXES", "/CURRENTUSER", "/NORESTART"
+          Start-Process $setup -ArgumentList ($flags + "/DIR=`"$dir`"") -Wait
+          foreach ($f in "lanternfall.exe", "content\world.toml", "content\lang\es\ui.toml", "assets\sprites\crab.png", "README-PLAYERS.txt", "unins000.exe") {
+            if (-not (Test-Path (Join-Path $dir $f))) { throw "missing after install: $f" }
+          }
+          New-Item -ItemType File (Join-Path $dir "assets\stale.png") | Out-Null
+          Start-Process $setup -ArgumentList $flags -Wait
+          if (Test-Path (Join-Path $dir "assets\stale.png")) { throw "upgrade kept a stale asset" }
+          if (-not (Test-Path (Join-Path $dir "lanternfall.exe"))) { throw "upgrade didn't reuse the install folder" }
+          Start-Process (Join-Path $dir "unins000.exe") -ArgumentList $flags -Wait
+          Start-Sleep -Seconds 5
+          if (Test-Path (Join-Path $dir "lanternfall.exe")) { throw "uninstall left the game behind" }
+
+      - name: Check the disk image (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          mnt="$(mktemp -d)"
+          hdiutil attach -nobrowse -readonly -mountpoint "$mnt" dist/*.dmg
+          codesign --verify --strict --verbose=2 "$mnt/Lanternfall.app"
+          test -L "$mnt/Applications"
+          test -f "$mnt/README-PLAYERS.txt"
+          hdiutil detach "$mnt"
+
+      - name: Check the AppImage (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          app="$(realpath dist/*.AppImage)"
+          cd "$RUNNER_TEMP"
+          "$app" --appimage-extract >/dev/null
+          for f in AppRun lanternfall.desktop lanternfall.png usr/lib/lanternfall/lanternfall usr/lib/lanternfall/content/world.toml usr/lib/lanternfall/assets/sprites/crab.png; do
+            test -e "squashfs-root/$f" || { echo "::error::missing in AppImage: $f"; exit 1; }
+          done
+          test -x squashfs-root/usr/lib/lanternfall/lanternfall
 
       - name: Check the app bundle (macOS)
         if: runner.os == 'macOS'
@@ -143,6 +205,9 @@ jobs:
           path: |
             dist/*.zip
             dist/*.tar.gz
+            dist/*-setup.exe
+            dist/*.dmg
+            dist/*.AppImage
           if-no-files-found: error
 
   release:

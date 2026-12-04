@@ -22,4 +22,8 @@ The first release.
 - **Comfort:** interface size 75-200%, fullscreen (F11), WASD/ZQSD/arrows/hjkl, adjustable
   volumes and dialogue speed, a setup screen that checks your Rust install.
 - **Releases:** Windows (x86_64), macOS (one universal Lanternfall.app for Apple Silicon and
-  Intel) and Linux (x86_64). Fully offline, no telemetry.
+  Intel) and Linux (x86_64), as installers (Windows setup, macOS disk image, Linux AppImage)
+  or portable archives. Plays offline, no telemetry.
+- **Updates:** at startup the game asks GitHub whether a newer version is out and says so on
+  the title screen (U opens the download page). Installing the new version over the old one
+  keeps your saves. Switch the check off in Settings > Gameplay.

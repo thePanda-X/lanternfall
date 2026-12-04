@@ -4,6 +4,9 @@
 "You" = "Tú"
 
 [ui]
+"Check for updates" = "Buscar actualizaciones"
+"Lanternfall {version} is out! Press U or click here to download it." = "¡Ya ha salido Lanternfall {version}! Pulsa U o haz clic aquí para descargarla."
+"When the game starts, ask GitHub whether a newer version is out. Nothing about you or your saves is sent." = "Al arrancar, el juego pregunta a GitHub si hay una versión nueva. No se envía nada sobre ti ni sobre tus partidas."
 "\n\nOptional: the **Format** tool needs rustfmt. Run `rustup component add rustfmt` to add it." = "\n\nOpcional: la herramienta **Formatear** necesita rustfmt. Ejecuta `rustup component add rustfmt` para añadirla."
 " (only one)" = " (solo una)"
 " (variable)" = " (variable)"

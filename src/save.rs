@@ -110,6 +110,8 @@ pub struct Settings {
     pub code_font_size: u16,
     /// Language code (see `i18n::Lang`); "" = not chosen yet (use the system's language).
     pub language: String,
+    /// Ask GitHub at startup whether a newer version is out (see `update.rs`).
+    pub check_updates: bool,
     /// Settings this version doesn't know (from a newer version), kept as they were.
     #[serde(flatten)]
     pub extra: serde_json::Map<String, serde_json::Value>,
@@ -135,6 +137,7 @@ impl Default for Settings {
             code_font_weight: 400,
             code_font_size: 20,
             language: String::new(),
+            check_updates: true,
             extra: serde_json::Map::new(),
         }
     }

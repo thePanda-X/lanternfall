@@ -6,12 +6,19 @@
 #   macOS:          dist/lanternfall-<version>-<platform>.zip holding Lanternfall.app
 #                   (+ README-PLAYERS.txt, licences, CHANGELOG.md next to it)
 #
-# Usage: scripts/package.sh [--target <triple>] [--universal] [--platform <name>] [--no-build]
+# With --installer, also:
+#   macOS:          dist/lanternfall-<version>-<platform>.dmg (the same files plus an
+#                   Applications shortcut to drag the app onto; hdiutil)
+#   Linux:          dist/lanternfall-<version>-<platform>.AppImage (one file to download and
+#                   run; needs appimagetool on PATH or in $APPIMAGETOOL)
+#
+# Usage: scripts/package.sh [--target <triple>] [--universal] [--platform <name>] [--no-build] [--installer]
 #   --target     cross-compile for this triple (e.g. x86_64-apple-darwin)
 #   --universal  macOS only: build aarch64 + x86_64 and merge them with lipo (platform
 #                defaults to macos-universal)
 #   --platform   archive suffix (default: guessed from the OS/arch, e.g. linux-x86_64)
 #   --no-build   package an existing build instead of running cargo build
+#   --installer  also make the .dmg (macOS) or .AppImage (Linux)
 # Env: VERSION overrides the version (default: Cargo.toml's package version).
 set -euo pipefail
 
@@ -21,13 +28,15 @@ target=""
 platform=""
 universal=0
 build=1
+installer=0
 while [ $# -gt 0 ]; do
     case "$1" in
         --target) target="$2"; shift 2 ;;
         --universal) universal=1; shift ;;
         --platform) platform="$2"; shift 2 ;;
         --no-build) build=0; shift ;;
-        -h|--help) sed -n '2,16p' "$0"; exit 0 ;;
+        --installer) installer=1; shift ;;
+        -h|--help) sed -n '2,25p' "$0"; exit 0 ;;
         *) echo "unknown argument: $1" >&2; exit 1 ;;
     esac
 done
@@ -181,6 +190,22 @@ EOF
     rm -f "$archive"
     # ditto keeps the executable bit, symlinks and the signature's extended attributes.
     ditto -c -k --keepParent "$stage" "$archive"
+
+    if [ "$installer" = 1 ]; then
+        # The disk image: open it, drag Lanternfall onto Applications (replacing an older
+        # version there; saves live in ~/Library/Application Support, so they stay).
+        ln -s /Applications "$stage/Applications"
+        dmg="dist/$name.dmg"
+        rm -f "$dmg"
+        # hdiutil now and then fails with "Resource busy" on CI machines: retry.
+        for try in 1 2 3; do
+            hdiutil create -volname Lanternfall -srcfolder "$stage" -fs HFS+ -format UDZO -ov "$dmg" >&2 && break
+            [ "$try" = 3 ] && { echo "hdiutil failed" >&2; exit 1; }
+            sleep 5
+        done
+        rm "$stage/Applications"
+        echo "$dmg"
+    fi
 else
     bin="$(built_binary "$target")"
     cp "$bin" "$stage/"
@@ -198,6 +223,49 @@ else
             tar -C dist -czf "$archive" "$name"
             ;;
     esac
+
+    if [ "$installer" = 1 ]; then
+        if [ "$os" != Linux ]; then echo "--installer: only macOS (.dmg) and Linux (.AppImage)" >&2; exit 1; fi
+        # AppDir layout: the game folder as-is in usr/lib/lanternfall (it finds assets/ and
+        # content/ next to its binary), started by AppRun. Saves go to ~/.local/share.
+        appdir="dist/$name.AppDir"
+        rm -rf "$appdir"
+        mkdir -p "$appdir/usr/lib"
+        cp -R "$stage" "$appdir/usr/lib/lanternfall"
+        printf '%s\n' '#!/bin/sh' \
+            'here="$(dirname "$(readlink -f "$0")")"' \
+            'exec "$here/usr/lib/lanternfall/lanternfall" "$@"' > "$appdir/AppRun"
+        chmod +x "$appdir/AppRun"
+        cat > "$appdir/lanternfall.desktop" <<DESKTOP
+[Desktop Entry]
+Type=Application
+Name=Lanternfall
+Comment=Relight the islands. Learn Rust.
+Comment[es]=Vuelve a encender las islas. Aprende Rust.
+Comment[pt_BR]=Reacenda as ilhas. Aprenda Rust.
+Exec=lanternfall
+Icon=lanternfall
+Terminal=false
+Categories=Game;Education;
+X-AppImage-Version=$version
+DESKTOP
+        # The icon at 256 px if ImageMagick is around (it's on GitHub's Ubuntu runners).
+        if command -v magick >/dev/null; then
+            magick store/icon_1024.png -resize 256x256 "$appdir/lanternfall.png"
+        elif [ "$os" = Linux ] && command -v convert >/dev/null; then
+            convert store/icon_1024.png -resize 256x256 "$appdir/lanternfall.png"
+        else
+            cp store/icon_1024.png "$appdir/lanternfall.png"
+        fi
+        tool="${APPIMAGETOOL:-appimagetool}"
+        appimage="dist/$name.AppImage"
+        rm -f "$appimage"
+        case "$platform" in *aarch64*) arch=aarch64 ;; *) arch=x86_64 ;; esac
+        # No FUSE on CI machines: the tool (itself an AppImage) runs extracted instead of mounted.
+        APPIMAGE_EXTRACT_AND_RUN=1 ARCH="$arch" "$tool" --no-appstream "$appdir" "$appimage" >&2
+        rm -rf "$appdir"
+        echo "$appimage"
+    fi
 fi
 rm -rf "$stage"
 echo "$archive"

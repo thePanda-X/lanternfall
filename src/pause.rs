@@ -89,6 +89,7 @@ fn toggle_on(progress: &Progress, id: &str) -> bool {
         "vim" => progress.settings.vim,
         "typing_sounds" => progress.settings.typing_sounds,
         "fullscreen" => progress.settings.fullscreen,
+        "check_updates" => progress.settings.check_updates,
         _ => !progress.settings.disabled.contains(id),
     }
 }
@@ -97,6 +98,7 @@ fn flip(progress: &mut Progress, id: &str) {
     match id {
         "vim" => progress.settings.vim = !progress.settings.vim,
         "typing_sounds" => progress.settings.typing_sounds = !progress.settings.typing_sounds,
+        "check_updates" => progress.settings.check_updates = !progress.settings.check_updates,
         "fullscreen" => {
             progress.settings.fullscreen = !progress.settings.fullscreen;
             set_fullscreen(progress.settings.fullscreen);
@@ -338,6 +340,11 @@ impl PauseMenu {
             Row::Toggle(tr("Fullscreen").into(), "fullscreen".into(), tr("Fill the whole screen. F11 toggles it anywhere.").into()),
             Row::Header(n_("Gameplay")),
             Row::TextSpeed,
+            Row::Toggle(
+                tr("Check for updates").into(),
+                "check_updates".into(),
+                tr("When the game starts, ask GitHub whether a newer version is out. Nothing about you or your saves is sent.").into(),
+            ),
             Row::Header(n_("Editor font")),
             Row::FontFamily,
             Row::FontWeight,

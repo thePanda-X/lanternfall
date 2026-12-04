@@ -1,16 +1,21 @@
 # Build a release and package it as dist\lanternfall-<version>-<platform>.zip
 # (lanternfall.exe + assets\ + content\ + README-PLAYERS.txt + licences + notices + CHANGELOG.md).
+# With -Installer, also dist\lanternfall-<version>-<platform>-setup.exe (Inno Setup 6, see
+# installer\windows\lanternfall.iss) holding the same files.
 #
-# Usage: powershell -ExecutionPolicy Bypass -File scripts\package.ps1 [-Target <triple>] [-Platform <name>] [-NoBuild] [-Version <x.y.z>]
+# Usage: powershell -ExecutionPolicy Bypass -File scripts\package.ps1 [-Target <triple>] [-Platform <name>] [-NoBuild] [-Version <x.y.z>] [-Installer]
 #   -Target    Rust target triple (default: host; e.g. x86_64-pc-windows-msvc)
 #   -Platform  archive suffix (default: windows-x86_64 / windows-aarch64)
 #   -NoBuild   package an existing build instead of running cargo build
 #   -Version   default: $env:VERSION, else Cargo.toml's package version
+#   -Installer also build the setup .exe (needs Inno Setup 6's ISCC.exe: on PATH, in
+#              $env:ISCC, or in its default install folders)
 param(
     [string]$Target = "",
     [string]$Platform = "",
     [switch]$NoBuild,
-    [string]$Version = ""
+    [string]$Version = "",
+    [switch]$Installer
 )
 $ErrorActionPreference = "Stop"
 
@@ -66,5 +71,33 @@ if (Test-Path $tar) {
 } else {
     Compress-Archive -Path $stage -DestinationPath $archive
 }
-Remove-Item -Recurse -Force $stage
 Write-Output $archive
+
+if ($Installer) {
+    $iscc = $env:ISCC
+    if (-not $iscc) { $iscc = (Get-Command ISCC.exe -ErrorAction SilentlyContinue).Source }
+    if (-not $iscc) {
+        $iscc = @(
+            "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+            "$env:ProgramFiles\Inno Setup 6\ISCC.exe",
+            "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe"
+        ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+    }
+    if (-not $iscc) { throw "Inno Setup 6 (ISCC.exe) not found: install it or set `$env:ISCC" }
+
+    $defines = @(
+        "/DStageDir=$((Resolve-Path $stage).Path)",
+        "/DVersion=$Version",
+        "/DOutputDir=$((Resolve-Path dist).Path)",
+        "/DOutputName=$name-setup"
+    )
+    # The .ico build.rs made for the .exe (newest build of this target), for the setup's icon.
+    $ico = Get-ChildItem -Path (Join-Path $binDir "build") -Filter lanternfall.ico -Recurse -ErrorAction SilentlyContinue |
+        Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    if ($ico) { $defines += "/DIconFile=$($ico.FullName)" } else { Write-Warning "no lanternfall.ico under $binDiruild: the setup gets Inno's default icon" }
+
+    & $iscc /Q @defines installer\windows\lanternfall.iss
+    if ($LASTEXITCODE -ne 0) { throw "ISCC failed" }
+    Write-Output (Join-Path "dist" "$name-setup.exe")
+}
+Remove-Item -Recurse -Force $stage

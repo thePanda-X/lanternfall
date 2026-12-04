@@ -86,8 +86,21 @@ Debug hooks for screenshots / jumping to scenes are listed in DESIGN.md.
 ## Releases
 
 `.github/workflows/release.yml` builds, tests and packages Windows, macOS (one universal
-`.app`) and Linux archives (binary + `assets/` + `content/` + licences + `README-PLAYERS.txt`). Push a
-tag to publish a GitHub Release:
+`.app`) and Linux archives (binary + `assets/` + `content/` + licences + `README-PLAYERS.txt`),
+plus an installer per platform, and smoke-tests each one:
+
+| Platform | Installer | Built by |
+|---|---|---|
+| Windows | `lanternfall-<v>-windows-x86_64-setup.exe`: per-user install (no admin), Start menu entry, uninstaller; a newer setup upgrades in place | Inno Setup 6, `installer/windows/lanternfall.iss` |
+| macOS | `lanternfall-<v>-macos-universal.dmg`: drag the app onto Applications | `hdiutil` |
+| Linux | `lanternfall-<v>-linux-x86_64.AppImage`: one file, `chmod +x` and run | `appimagetool` |
+
+Updates: the game checks `releases/latest` on GitHub at startup (`src/update.rs`) and shows
+a notice on the title screen; the player installs the new version over the old one. Saves
+live in the per-user data folder, so installs, upgrades and uninstalls never touch them.
+Keep the Windows `AppId` in the `.iss` unchanged forever: it's how a new setup finds the old
+install. Pre-release tags (`v0.2.0-beta.1`) are published as pre-releases, which the check
+ignores. Push a tag to publish a GitHub Release:
 
 ```
 git tag v0.1.0 && git push origin v0.1.0
@@ -100,5 +113,8 @@ artifacts without a release. To package locally into `dist/`:
 scripts/package.sh                                  # macOS / Linux
 powershell -ExecutionPolicy Bypass -File scripts\package.ps1   # Windows
 ```
+
+Add `--installer` (`-Installer` on Windows) to also build the installer. Debug hook:
+`LF_UPDATE=9.9.9` shows the update notice without asking GitHub.
 
 `STORE.md` is the itch.io page draft; screenshots are in `store/screenshots/`.
