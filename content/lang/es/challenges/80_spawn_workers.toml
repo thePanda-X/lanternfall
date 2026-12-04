@@ -7,7 +7,7 @@ intro = [
 ]
 outro = [
   { say = "Filas contadas: todas. Obreras: despiertas. Obreras que se han estropeado: ignoradas con educación. ¡BZZT!" },
-  { say = "Obrera Nueve baja el puente hacia la corte de la Reina. La Reina Cogsworth querrá conocer a quien nos ha despertado." },
+  { say = "Obrera Nueve encaja los últimos tablones de la pasarela hacia la corte de la Reina. La Reina Cogsworth querrá conocer a quien nos ha despertado." },
   { say = "¿Te has fijado en lo que ha hecho el compilador? Se ha negado a dejar que un hilo tomara prestado algo que podría desaparecerle bajo los pies. Toda una familia de bugs, eliminada antes de ejecutar el programa." },
 ]
 
@@ -41,15 +41,23 @@ thread::spawn(move || row.len());
 
 `move` transfiere al hilo la propiedad de todo lo que usa la closure. Después, la función original ya no puede usar `row`, y esa es justo la gracia: un solo propietario, así que nadie más puede tocarlo mientras el hilo trabaja.
 
+# Por qué: `FnOnce + Send + 'static`
+Pasa el ratón por encima de `spawn` y verás lo que le exige a la closure: `F: FnOnce() -> T + Send + 'static`.
+- `FnOnce() -> T`: una closure que el hilo llama exactamente **una vez**, así que puede consumir lo que capturó. (Hay tres tipos de closures: `Fn` solo lee lo que captura, `FnMut` lo modifica, `FnOnce` puede consumirlo.)
+- `Send`: todo lo que lleva se puede pasar a otro hilo sin peligro.
+- `'static`: no toma prestado nada que pueda desaparecer mientras el hilo sigue en marcha. Una closure que toma prestada una variable local no lo cumple; una closure `move` que es dueña de sus datos, sí.
+
 # Orden
 Los hilos se ejecutan en el orden que le apetezca al sistema operativo. Para tener los resultados en un orden predecible, lánzalos todos primero, guarda los handles en un `Vec` y luego haz `join` de los handles en orden.
+
+Cuidado con una cadena tentadora: `rows.into_iter().map(spawn_counter).map(|h| h.join())` es **perezosa**: lanza una obrera, hace join, y luego lanza la siguiente. ¡Otra vez de una en una! Primero haz `collect` de los handles en un `Vec`, para que todas las obreras estén en marcha antes de esperar a ninguna.
 '''
 
 task = '''
 - Arregla `spawn_counter(row)`: debería arrancar un hilo obrero que ejecute `inspect` sobre la fila y devolver el `JoinHandle` del hilo.
 - Implementa `count_all(rows)`: arranca una obrera **por fila** (lánzalas todas antes de esperar a ninguna) y luego haz `join` en orden. Una obrera que entró en pánico da `None`; todas las demás dan `Some(total)`.
 
-`inspect` es la rutina propia de las obreras. Déjala como está.
+`inspect` es la rutina propia de las obreras, y la Reina lleva un recuento de cuántas obreras cuentan a la vez (los dos contadores `static`). Deja ambos como están: las comprobaciones leen el recuento para asegurarse de que tus obreras trabajan de verdad a la vez.
 '''
 
 examples = '''
@@ -68,16 +76,33 @@ count_all(vec![vec![1, 0], vec![5],
   // [None, Some(5), None, Some(8)]
   // (las filas con un 0 estropean a su obrera)
 count_all(vec![])   // []
+
+// Cada obrera tarda un momento en contar, así
+// que con 6 filas lanzadas antes de cualquier
+// join, varias cuentan a la vez: MOST_AT_ONCE
+// acaba >= 2. Lanzar y hacer join de una en
+// una lo deja en 1, y la comprobación falla.
 ```
 '''
 
 starter = '''
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 use std::thread::JoinHandle;
+use std::time::Duration;
 
-// La rutina de una obrera: sumar el néctar de una fila de celdas.
+// El recuento de la Reina: cuántas obreras están contando ahora mismo
+// y el máximo que llegó a contar a la vez. No los toques.
+static COUNTING: AtomicUsize = AtomicUsize::new(0);
+static MOST_AT_ONCE: AtomicUsize = AtomicUsize::new(0);
+
+// La rutina de una obrera: sumar el néctar de una fila de celdas. Contar lleva un momento.
 // Las celdas revueltas por la Estática dan 0, y la obrera se atasca.
 fn inspect(row: &[u32]) -> u32 {
+    let now = COUNTING.fetch_add(1, Ordering::SeqCst) + 1;
+    MOST_AT_ONCE.fetch_max(now, Ordering::SeqCst);
+    thread::sleep(Duration::from_millis(100));
+    COUNTING.fetch_sub(1, Ordering::SeqCst);
     if row.contains(&0) {
         panic!("¡kkkrrsh! celda revuelta");
     }
@@ -97,14 +122,27 @@ fn count_all(rows: Vec<Vec<u32>>) -> Vec<Option<u32>> {
 '''
 
 tests = '''
+    use std::sync::{Mutex, MutexGuard};
+
+    // Una comprobación cada vez: todas comparten el recuento de la Reina.
+    static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+
+    fn my_turn() -> MutexGuard<'static, ()> {
+        let turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+        MOST_AT_ONCE.store(0, Ordering::SeqCst);
+        turn
+    }
+
     #[test]
     fn one_worker_counts_a_row() {
+        let _turn = my_turn();
         let handle = spawn_counter(vec![1, 2, 3]);
         assert_eq!(handle.join().unwrap(), 6);
     }
 
     #[test]
     fn the_worker_runs_on_its_own_thread() {
+        let _turn = my_turn();
         let here = std::thread::current().id();
         let handle = spawn_counter(vec![5]);
         assert_ne!(handle.thread().id(), here, "spawn_counter debería arrancar un hilo nuevo");
@@ -113,24 +151,40 @@ tests = '''
 
     #[test]
     fn a_scrambled_row_crashes_only_its_worker() {
+        let _turn = my_turn();
         let handle = spawn_counter(vec![4, 0, 4]);
         assert!(handle.join().is_err(), "la obrera debería haber entrado en pánico con el 0");
     }
 
     #[test]
     fn counts_every_row_in_order() {
+        let _turn = my_turn();
         let rows = vec![vec![1, 2], vec![10], vec![], vec![3, 3, 3]];
         assert_eq!(count_all(rows), vec![Some(3), Some(10), Some(0), Some(9)]);
     }
 
     #[test]
     fn crashed_workers_give_none() {
+        let _turn = my_turn();
         let rows = vec![vec![1, 0], vec![5], vec![0], vec![7, 1]];
         assert_eq!(count_all(rows), vec![None, Some(5), None, Some(8)]);
     }
 
     #[test]
+    fn workers_count_at_the_same_time() {
+        let _turn = my_turn();
+        let rows: Vec<Vec<u32>> = (1..=6).map(|n| vec![n]).collect();
+        let expected: Vec<Option<u32>> = (1..=6).map(Some).collect();
+        assert_eq!(count_all(rows), expected);
+        assert!(
+            MOST_AT_ONCE.load(Ordering::SeqCst) >= 2,
+            "nunca ha contado más de una obrera a la vez: arranca todas las obreras antes de hacer join de ninguna"
+        );
+    }
+
+    #[test]
     fn a_big_swarm() {
+        let _turn = my_turn();
         let rows: Vec<Vec<u32>> = (1..=40).map(|n| vec![n; n as usize]).collect();
         let expected: Vec<Option<u32>> = (1..=40).map(|n| Some(n * n)).collect();
         assert_eq!(count_all(rows), expected);
@@ -138,21 +192,31 @@ tests = '''
 
     #[test]
     fn no_rows_no_workers() {
+        let _turn = my_turn();
         assert_eq!(count_all(vec![]), vec![]);
     }
 '''
 
 hints = [
-  '''El primer error (E0373) dice que la closure toma prestada `row`, pero el hilo puede vivir más que `spawn_counter`. Escribe `move ||` para que el hilo se quede con la propiedad de `row`.''',
-  '''Para `count_all`, primero construye los handles: `let handles: Vec<JoinHandle<u32>> = rows.into_iter().map(spawn_counter).collect();` Solo después haz `join`.''',
-  '''Luego `handles.into_iter().map(|h| h.join().ok()).collect()`. `join()` da `Err` para un hilo que entró en pánico, y `.ok()` lo convierte en `None`.''',
+  '''Empieza por el primer error del compilador, E0373: dice que la closure de `spawn_counter` *toma prestada* `row`, pero un hilo lanzado puede vivir más que la función dueña de `row`. El hilo necesita su propia `row`, no un préstamo.''',
+  '''Pon la palabra clave `move` delante de la closure, para que el hilo sea dueño de lo que captura (ese es el `'static` de la firma de `spawn`). Para `count_all`, dos pasos: primero lanza todas las obreras y haz `collect` de los `JoinHandle` en un `Vec`, y después haz `join`. `join()` devuelve un `Result`, y `.ok()` lo convierte en un `Option`.''',
+  '''`thread::spawn(move || inspect(&row))` en `spawn_counter`. Luego `let handles: Vec<JoinHandle<u32>> = rows.into_iter().map(spawn_counter).collect();` y `handles.into_iter().map(|h| h.join().ok()).collect()`.''',
 ]
 
 solution = '''
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 use std::thread::JoinHandle;
+use std::time::Duration;
+
+static COUNTING: AtomicUsize = AtomicUsize::new(0);
+static MOST_AT_ONCE: AtomicUsize = AtomicUsize::new(0);
 
 fn inspect(row: &[u32]) -> u32 {
+    let now = COUNTING.fetch_add(1, Ordering::SeqCst) + 1;
+    MOST_AT_ONCE.fetch_max(now, Ordering::SeqCst);
+    thread::sleep(Duration::from_millis(100));
+    COUNTING.fetch_sub(1, Ordering::SeqCst);
     if row.contains(&0) {
         panic!("¡kkkrrsh! celda revuelta");
     }

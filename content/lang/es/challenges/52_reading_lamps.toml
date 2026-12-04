@@ -55,6 +55,21 @@ Así que, a diferencia del `map` de JS, un `map` de Rust que nadie consume **no 
 
 # `enumerate`
 `.enumerate()` empareja cada elemento con su posición: `(0, &4), (1, &0), ...`
+
+# `zip` y `fold`
+```rust
+let a = [1, 5, 3];
+let b = [2, 4, 3, 9];
+// pares: (&1, &2), (&5, &4), (&3, &3)
+let higher = a.iter()
+    .zip(&b)
+    .filter(|(x, y)| x > y)
+    .count();                    // 1
+let total = a.iter()
+    .fold(0, |acc, x| acc + x);  // 9
+```
+
+`zip` recorre dos iteradores a la vez, por parejas, y se para en cuanto se acaba el más corto. `fold` lleva un valor acumulado a lo largo de todo el iterador (el `reduce` de otros lenguajes): `sum` y `count` son casos particulares suyos.
 '''
 
 task = '''
@@ -65,6 +80,7 @@ Arregla el programa del farolero. Usa cadenas de iteradores, no bucles `for`:
 - `brightened(lamps)`: cada lámpara el doble de brillante, pero nunca por encima de 10. Ahora mismo devuelve una lista vacía. ¿Por qué?
 - `dark_lamps(lamps)`: las posiciones (empezando en 0) de las lámparas apagadas.
 - `lit_readers(desks)`: cada mesa es `(reader, brightness)`. Devuelve los nombres de los lectores cuya lámpara está encendida, en orden. Las mesas se pasan por valor, así que mueve los nombres fuera en vez de clonarlos.
+- `dimmed(yesterday, today)`: cuántas lámparas brillan menos hoy que ayer, comparando las dos listas posición a posición. Si una lista es más larga, sus lámparas de más no cuentan.
 '''
 
 examples = '''
@@ -94,6 +110,12 @@ lit_readers(vec![
 lit_readers(vec![("Moth".to_string(), 0)])
     // []
 lit_readers(vec![])  // []
+dimmed(&[4, 6, 2], &[4, 3, 0])  // 2
+                                // (lámparas 1 y 2)
+dimmed(&[5, 5], &[6, 5])  // 0 (más brillo o igual)
+dimmed(&[3, 3, 3], &[1])  // 1
+                          // (solo la 0 está en ambas)
+dimmed(&[], &[2, 4])      // 0
 ```
 '''
 
@@ -124,6 +146,12 @@ fn dark_lamps(lamps: &[u32]) -> Vec<usize> {
 // Cada mesa es (lector, brillo de la lámpara). Los nombres de los lectores con la lámpara encendida.
 // Las mesas son nuestras para desmontarlas, ¡así que no hace falta clone()!
 fn lit_readers(desks: Vec<(String, u32)>) -> Vec<String> {
+    todo!()
+}
+
+// ¿Cuántas lámparas brillan menos hoy que ayer? Compara posición a posición;
+// las lámparas de más de la lista larga no cuentan.
+fn dimmed(yesterday: &[u32], today: &[u32]) -> usize {
     todo!()
 }
 '''
@@ -175,12 +203,25 @@ tests = '''
         assert!(lit_readers(desks).is_empty());
         assert!(lit_readers(vec![]).is_empty());
     }
+
+    #[test]
+    fn counts_dimmed_lamps() {
+        assert_eq!(dimmed(&[4, 6, 2], &[4, 3, 0]), 2, "las lámparas 1 y 2 brillan menos");
+        assert_eq!(dimmed(&[5, 5], &[6, 5]), 0, "más brillo o el mismo no cuenta");
+    }
+
+    #[test]
+    fn dimmed_compares_only_lamps_in_both_lists() {
+        assert_eq!(dimmed(&[3, 3, 3], &[1]), 1, "solo la lámpara 0 está en ambas listas");
+        assert_eq!(dimmed(&[1], &[0, 0, 0]), 1);
+        assert_eq!(dimmed(&[], &[2, 4]), 0);
+    }
 '''
 
 hints = [
-  '''`map` solo prepara una receta, y nada llega a ejecutarla. No hagas push dentro: deja que la cadena produzca los valores y recógelos con `collect`. `lamps.iter().map(|&b| (b * 2).min(10)).collect()`''',
-  '''`lit_count`: `lamps.iter().filter(|&&b| b > 0).count()`. `total_light`: `lamps.iter().sum()` -- el tipo de retorno le dice a `sum` en qué tipo sumar.''',
-  '''`dark_lamps`: `lamps.iter().enumerate().filter(|(_, b)| **b == 0).map(|(i, _)| i).collect()`. `lit_readers` tiene la misma forma, empezando por `desks.into_iter()` y quedándote con el nombre con `.map(|(name, _)| name)`.''',
+  '''El starter compila, pero lee su aviso en `brightened`: `unused Map that must be used`. Los iteradores son perezosos: `map` solo prepara una receta, nadie la consume nunca, así que nunca se mete nada. (Y esta vez nada de bucles `for`: el farolero quiere cadenas.)''',
+  '''Termina cada cadena con un consumidor: `collect()` para listas, `count()` o `sum()` para números. Quédate con elementos con `filter`, añade posiciones con `enumerate`, saca elementos propios con `into_iter()` y recorre dos listas a la vez con `zip` (se para en la más corta).''',
+  '''`brightened`: `lamps.iter().map(|&b| (b * 2).min(10)).collect()`. `lit_count`: `lamps.iter().filter(|&&b| b > 0).count()`. `total_light`: `lamps.iter().sum()`. `dark_lamps`: `lamps.iter().enumerate().filter(|(_, b)| **b == 0).map(|(i, _)| i).collect()`. `lit_readers`: `desks.into_iter().filter(|(_, b)| *b > 0).map(|(name, _)| name).collect()`. `dimmed`: `yesterday.iter().zip(today).filter(|(y, t)| t < y).count()`.''',
 ]
 
 forbid = [
@@ -216,5 +257,9 @@ fn lit_readers(desks: Vec<(String, u32)>) -> Vec<String> {
         .filter(|(_, brightness)| *brightness > 0)
         .map(|(name, _)| name)
         .collect()
+}
+
+fn dimmed(yesterday: &[u32], today: &[u32]) -> usize {
+    yesterday.iter().zip(today).filter(|(y, t)| t < y).count()
 }
 '''

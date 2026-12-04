@@ -60,6 +60,21 @@ for (title, shelf) in &shelves { }
 // só os valores:
 for shelf in shelves.values() { }
 ```
+
+# `HashSet<T>`: só as chaves
+Um `HashSet` é um `HashMap` sem valores: uma coleção de itens únicos com um `contains` rápido.
+
+```rust
+use std::collections::HashSet;
+
+let mut seen = HashSet::new();
+seen.insert("névoa");    // true: é novo
+seen.insert("névoa");    // false: já estava lá
+seen.contains("névoa")   // true
+seen.len()               // 1
+```
+
+`insert` diz se o valor era novo, então "já vi isso antes?" vira uma linha só. `Vec::contains` também funcionaria, mas confere todos os itens, toda vez. Um conjunto vai direto nele.
 '''
 
 task = '''
@@ -69,6 +84,7 @@ Refaça o fichário da Moth:
 - `find_shelf(catalog, title)`: a estante de `title`, ou `None`.
 - `count_loans(loans)`: quantas vezes cada título aparece no livro de empréstimos.
 - `shelf_load(catalog)`: quantos títulos moram em cada estante (número da estante -> contagem).
+- `first_repeat(loans)`: o primeiro título do livro de empréstimos que aparece pela **segunda** vez, ou `None` se nenhum título se repete. Mantenha um `HashSet` com os títulos vistos até agora.
 
 Comece fazendo o programa compilar. Leia a linha `help:` do compilador!
 '''
@@ -100,6 +116,16 @@ count_loans(&[])  // {}
 //       "Saber dos Nós": 4, "Almanaque da Neblina": 4}
 shelf_load(&big)  // {4: 3, 9: 1}
 shelf_load(&cat)  // {2: 1, 3: 1}
+
+first_repeat(&["Tábuas das Marés", "Saber dos Nós",
+               "Cartas Estelares", "Saber dos Nós",
+               "Tábuas das Marés"])
+  // Some("Saber dos Nós")
+  // (Saber dos Nós volta antes
+  //  de Tábuas das Marés)
+first_repeat(&["Saber dos Nós", "Almanaque da Neblina"])
+  // None (nenhum título se repete)
+first_repeat(&[])  // None
 ```
 '''
 
@@ -124,11 +150,17 @@ fn shelf_load(catalog: &HashMap<String, u32>) -> HashMap<u32, u32> {
     todo!()
 }
 
+// O primeiro título emprestado pela segunda vez, ou None se nenhum se repete.
+fn first_repeat(loans: &[&str]) -> Option<String> {
+    todo!()
+}
+
 fn main() {
     let catalog = build_catalog(&[("Tábuas das Marés", 4), ("Cartas Estelares", 9), ("Saber dos Nós", 4)]);
     println!("Saber dos Nós está na estante {:?}", find_shelf(&catalog, "Saber dos Nós"));
     println!("empréstimos: {:?}", count_loans(&["Saber dos Nós", "Cartas Estelares", "Saber dos Nós"]));
     println!("carga: {:?}", shelf_load(&catalog));
+    println!("primeira repetição: {:?}", first_repeat(&["Saber dos Nós", "Cartas Estelares", "Saber dos Nós"]));
 }
 '''
 
@@ -193,16 +225,29 @@ tests = '''
         assert_eq!(load.get(&9), Some(&1));
         assert_eq!(catalog.len(), 4, "o fichário é só emprestado");
     }
+
+    #[test]
+    fn finds_the_first_repeat() {
+        let loans = ["Tábuas das Marés", "Saber dos Nós", "Cartas Estelares", "Saber dos Nós", "Tábuas das Marés"];
+        assert_eq!(first_repeat(&loans), Some("Saber dos Nós".to_string()), "Saber dos Nós volta antes de Tábuas das Marés");
+        assert_eq!(first_repeat(&["Almanaque da Neblina", "Almanaque da Neblina"]), Some("Almanaque da Neblina".to_string()));
+    }
+
+    #[test]
+    fn no_repeats() {
+        assert_eq!(first_repeat(&["Saber dos Nós", "Almanaque da Neblina"]), None);
+        assert_eq!(first_repeat(&[]), None);
+    }
 '''
 
 hints = [
-  '''Adicione `use std::collections::HashMap;` bem no topo. Depois, `build_catalog`: `let mut catalog = HashMap::new();`, percorra com `for &(title, shelf) in cards` e faça `catalog.insert(title.to_string(), shelf);`. Inserir de novo simplesmente substitui o valor antigo.''',
-  '''`find_shelf` é uma linha só: `catalog.get(title).copied()`.''',
-  '''Contagem: `*loans.entry(title.to_string()).or_insert(0) += 1;` dentro de um laço. `shelf_load` é a mesma ideia sobre `for &shelf in catalog.values()`, com `entry(shelf)`.''',
+  '''Leia o primeiro erro, E0425 `cannot find type HashMap in this scope`. `HashMap` está na biblioteca padrão, mas não no prelúdio, então o compilador não conhece o nome até você importá-lo. A linha `help:` mostra o import.''',
+  '''Importe as duas coleções: `use std::collections::{HashMap, HashSet};`. `insert` substitui o valor antigo; `get` devolve um `Option<&u32>` (`.copied()` de novo); para contar existe a API entry, `entry(key).or_insert(0)`. Em `first_repeat`, lembre que `HashSet::insert` devolve `false` quando o valor já estava lá.''',
+  '''`build_catalog`: `let mut catalog = HashMap::new(); for &(title, shelf) in cards { catalog.insert(title.to_string(), shelf); } catalog`. `find_shelf`: `catalog.get(title).copied()`. Contagem: `*counts.entry(title.to_string()).or_insert(0) += 1;` dentro de um laço (`shelf_load` faz o mesmo sobre `catalog.values()`). `first_repeat`: `let mut seen = HashSet::new(); for &title in loans { if !seen.insert(title) { return Some(title.to_string()); } } None`.''',
 ]
 
 solution = '''
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 fn build_catalog(cards: &[(&str, u32)]) -> HashMap<String, u32> {
     let mut catalog = HashMap::new();
@@ -232,10 +277,21 @@ fn shelf_load(catalog: &HashMap<String, u32>) -> HashMap<u32, u32> {
     load
 }
 
+fn first_repeat(loans: &[&str]) -> Option<String> {
+    let mut seen = HashSet::new();
+    for &title in loans {
+        if !seen.insert(title) {
+            return Some(title.to_string());
+        }
+    }
+    None
+}
+
 fn main() {
     let catalog = build_catalog(&[("Tábuas das Marés", 4), ("Cartas Estelares", 9), ("Saber dos Nós", 4)]);
     println!("Saber dos Nós está na estante {:?}", find_shelf(&catalog, "Saber dos Nós"));
     println!("empréstimos: {:?}", count_loans(&["Saber dos Nós", "Cartas Estelares", "Saber dos Nós"]));
     println!("carga: {:?}", shelf_load(&catalog));
+    println!("primeira repetição: {:?}", first_repeat(&["Saber dos Nós", "Cartas Estelares", "Saber dos Nós"]));
 }
 '''

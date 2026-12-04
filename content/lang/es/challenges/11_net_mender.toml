@@ -7,7 +7,7 @@ intro = [
 ]
 outro = [
   { say = "Mira eso. Clasificados, pesados, y los pequeñajos de vuelta al mar, que es donde tienen que estar." },
-  { say = "Bajaré la pasarela hacia el lado norte. El Capitán Brine lleva semanas atrapado allí." },
+  { say = "Pondré tablones nuevos en la pasarela del norte. El Capitán Brine lleva semanas atrapado allí." },
 ]
 
 lesson = '''
@@ -102,9 +102,9 @@ tests = '''
 '''
 
 hints = [
-  '''Para `heaviest`, empieza con `let mut best = (0, catch[0]);` y recorre con `for (i, &w) in catch.iter().enumerate()`.''',
-  '''Sustituye `best` solo cuando `w > best.1`. Usar `>` en lugar de `>=` hace que en los empates se quede el primer pez.''',
-  '''Para `split_catch`: dos totales con `let mut`, un bucle con un `if` y, al final, devuelve `(keep, back)`.''',
+  '''Las dos funciones se paran en `todo!()`. Fíjate en los casos límite que usan las comprobaciones: en `heaviest`, en caso de empate gana el **primer** pez (dos peces de 9 kg en el primer ejemplo), y en `split_catch` un pez de 10 kg justos se queda.''',
+  '''`.iter().enumerate()` da el índice de cada pez junto a su peso. Guarda la mejor tupla `(índice, peso)` hasta el momento y cámbiala solo si llega un pez estrictamente más pesado. `split_catch` necesita dos totales acumulados, devueltos juntos en una tupla.''',
+  '''`heaviest`: `let mut best = (0, catch[0]); for (i, &w) in catch.iter().enumerate() { if w > best.1 { best = (i, w); } } best`. `split_catch`: dos totales `let mut`, un `for w in catch` con un `if w >= 10` y luego `(keep, back)`.''',
 ]
 
 solution = '''

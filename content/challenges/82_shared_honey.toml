@@ -10,7 +10,7 @@ intro = [
 ]
 outro = [
   { who = "Beekeeper Hazel", say = "Five thousand and fifty drops. Exactly five thousand and fifty. I could cry." },
-  { who = "Beekeeper Hazel", say = "I've lowered the west bridge. The Comb Loom is over there, clacking away. It talks a bit funny." },
+  { who = "Beekeeper Hazel", say = "The west bridge is mended, plank by plank. The Comb Loom is over there, clacking away. It talks a bit funny." },
   { who = "Ferrous", say = "Rc to Arc, and every access through the lock. The compiler wouldn't even let the racy version start. That's what Rust folks mean by 'fearless concurrency'." },
 ]
 
@@ -19,7 +19,7 @@ lesson = '''
 Channels move data around. Sometimes many threads really do need the **same** data: one honey jar, one tally. You need two things: shared ownership, and a lock.
 
 # `Arc`: shared ownership across threads
-You may know `Rc` (reference counted): several owners, freed when the last one goes. Its counter isn't thread-safe, so the compiler refuses to send an `Rc` to another thread (error E0277: "`Rc<...>` cannot be sent between threads safely").
+Remember the `Rc` you used at the Signal Tower: several owners of one value, freed when the last one goes. Its counter isn't thread-safe, so the compiler refuses to send an `Rc` to another thread (error E0277: "`Rc<...>` cannot be sent between threads safely").
 
 `Arc` is the **atomic** reference count: same idea, thread-safe counter, slightly slower. That's why Rust has both: you only pay for atomics when you need them.
 
@@ -40,6 +40,8 @@ In Java or C#, a lock is separate from the data it protects, and nothing stops y
 }   // guard dropped here: unlocked
 ```
 
+At the Signal Tower, `Rc` came with `RefCell` to allow changes; across threads the pair is `Arc` + `Mutex`.
+
 `lock()` returns a **guard**. While it exists, you have the data; when it's dropped (at the end of its scope, or with `drop(guard)`), the lock opens again. There's no `unlock()` to forget. It returns a `Result` because a lock is "poisoned" if a thread panicked while holding it. `.unwrap()` is the usual answer.
 
 # `Send` and `Sync`
@@ -48,11 +50,16 @@ These are marker traits the compiler tracks for you:
 - `Sync`: safe to **share** (`&T`) between threads. `Mutex<T>` is, which is why `Arc<Mutex<T>>` is the classic combo.
 
 You almost never implement them yourself. They're why data races are compile errors in Rust.
+
+# A `static Mutex` needs no `Arc`
+A `static` lives for the whole program, so every thread can already reach it: `static LOG: Mutex<Vec<u32>> = Mutex::new(Vec::new());`. The given `sniff` keeps its visitor book that way. `Arc` is for data you create at runtime, like Hazel's jar.
 '''
 
 task = '''
 - Fix `fill_jar(hauls)`: one worker per haul pours it into the shared jar. Return the jar's total after all workers are done.
-- Implement `tally_flowers(visits)`: one worker per list of visits. Every worker counts its flowers into one shared `HashMap<String, u32>`. Return the tally as `(flower, count)` pairs, **sorted** by flower name.
+- Implement `tally_flowers(visits)`: one worker **thread** per list of visits. Every worker `sniff`s each of its flowers and counts it into one shared `HashMap<String, u32>`. Return the tally as `(flower, count)` pairs, **sorted** by flower name.
+
+`sniff` is given: it returns the flower's name and signs Hazel's visitor book with the thread that did the sniffing. Leave it as it is. The checks read the book, so each list must be sniffed on its own worker thread, not in `tally_flowers` itself.
 '''
 
 examples = '''
@@ -72,6 +79,11 @@ tally_flowers(vec![
   //  ("thyme", 1)]
 tally_flowers(vec![])              // []
 tally_flowers(vec![vec![], vec![]]) // []
+
+// The visitor book after the first tally:
+// 3 different worker threads, one per list.
+// Sniffing in tally_flowers itself, or every
+// list on one thread, fails the check.
 ```
 '''
 
@@ -79,7 +91,20 @@ starter = '''
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
-use std::thread;
+use std::thread::{self, ThreadId};
+
+// Hazel's visitor book: which threads sniffed flowers. Leave it alone.
+static SNIFFERS: Mutex<Vec<ThreadId>> = Mutex::new(Vec::new());
+
+// A worker sniffs a flower to learn its name (and signs the visitor book).
+fn sniff(flower: &str) -> String {
+    let me = thread::current().id();
+    let mut sniffers = SNIFFERS.lock().unwrap();
+    if !sniffers.contains(&me) {
+        sniffers.push(me);
+    }
+    flower.to_string()
+}
 
 // Every worker pours its haul into the one shared honey jar.
 fn fill_jar(hauls: Vec<u32>) -> u32 {
@@ -98,7 +123,7 @@ fn fill_jar(hauls: Vec<u32>) -> u32 {
     total
 }
 
-// One worker per list of visits; all of them count into ONE shared map.
+// One worker per list of visits; each sniffs its flowers and counts them into ONE shared map.
 // Return (flower, count) pairs sorted by flower name.
 fn tally_flowers(visits: Vec<Vec<String>>) -> Vec<(String, u32)> {
     todo!()
@@ -125,8 +150,33 @@ tests = '''
         assert_eq!(fill_jar(vec![]), 0);
     }
 
+    use std::sync::MutexGuard;
+
+    // One tally at a time: they all share Hazel's visitor book.
+    static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+
+    fn my_turn() -> MutexGuard<'static, ()> {
+        let turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+        SNIFFERS.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        turn
+    }
+
+    fn check_sniffers(lists_with_flowers: usize) {
+        let sniffers = SNIFFERS.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        assert!(
+            !sniffers.contains(&std::thread::current().id()),
+            "tally_flowers sniffed flowers itself: each list's worker thread should do its own sniffing"
+        );
+        assert_eq!(
+            sniffers.len(),
+            lists_with_flowers,
+            "every list of visits needs its own worker thread that sniffs its flowers with `sniff`"
+        );
+    }
+
     #[test]
     fn tallies_flowers_from_every_worker() {
+        let _turn = my_turn();
         let visits = vec![
             strs(&["clover", "heather"]),
             strs(&["clover"]),
@@ -138,34 +188,50 @@ tests = '''
             ("thyme".to_string(), 1),
         ];
         assert_eq!(tally_flowers(visits), expected);
+        check_sniffers(3);
     }
 
     #[test]
     fn no_visits() {
+        let _turn = my_turn();
         assert_eq!(tally_flowers(vec![]), vec![]);
         assert_eq!(tally_flowers(vec![vec![], vec![]]), vec![]);
+        check_sniffers(0);
     }
 
     #[test]
     fn a_whole_meadow() {
+        let _turn = my_turn();
         let names = ["aster", "borage", "clover", "daisy"];
         let visits: Vec<Vec<String>> =
             (0..20).map(|w| (0..40).map(|i| names[(w + i) % 4].to_string()).collect()).collect();
         let expected: Vec<(String, u32)> = names.iter().map(|n| (n.to_string(), 200)).collect();
         assert_eq!(tally_flowers(visits), expected);
+        check_sniffers(20);
     }
 '''
 
 hints = [
-  '''The compiler says `Rc<Mutex<u32>>` cannot be sent between threads safely. Swap `Rc::new` for `Arc::new` and `Rc::clone` for `Arc::clone`. Nothing else in `fill_jar` needs to change.''',
-  '''For `tally_flowers`: `let tally = Arc::new(Mutex::new(HashMap::new()));`. In the loop, clone the `Arc` for each worker, then inside the thread: `let mut map = tally.lock().unwrap();` and `*map.entry(flower).or_insert(0) += 1;` for every flower.''',
-  '''After joining all workers, read the result: `let map = tally.lock().unwrap(); let mut pairs: Vec<(String, u32)> = map.iter().map(|(k, v)| (k.clone(), *v)).collect(); pairs.sort(); pairs`.''',
+  '''Read the E0277 error on `fill_jar`: "`Rc<Mutex<u32>>` cannot be sent between threads safely". The `Mutex` is fine; it's the kind of shared ownership around it that isn't allowed to cross into another thread.''',
+  '''`Arc` is the thread-safe `Rc`: same `new` and `clone`, atomic counter. For `tally_flowers`, share one `Arc<Mutex<HashMap<String, u32>>>`: each worker gets its own `Arc::clone`, locks the map, and counts with `entry(...).or_insert(0)`. Join every worker before you read the map.''',
+  '''In `fill_jar`, `Rc::new` -> `Arc::new` and `Rc::clone` -> `Arc::clone`. Then `let tally = Arc::new(Mutex::new(HashMap::new())); let mut workers = Vec::new(); for flowers in visits { let tally = Arc::clone(&tally); workers.push(thread::spawn(move || { let mut map = tally.lock().unwrap(); for flower in flowers { *map.entry(sniff(&flower)).or_insert(0) += 1; } })); } for w in workers { w.join().unwrap(); } let map = tally.lock().unwrap(); let mut pairs: Vec<(String, u32)> = map.iter().map(|(k, v)| (k.clone(), *v)).collect(); pairs.sort(); pairs`''',
 ]
 
 solution = '''
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
-use std::thread;
+use std::thread::{self, ThreadId};
+
+static SNIFFERS: Mutex<Vec<ThreadId>> = Mutex::new(Vec::new());
+
+fn sniff(flower: &str) -> String {
+    let me = thread::current().id();
+    let mut sniffers = SNIFFERS.lock().unwrap();
+    if !sniffers.contains(&me) {
+        sniffers.push(me);
+    }
+    flower.to_string()
+}
 
 fn fill_jar(hauls: Vec<u32>) -> u32 {
     let jar = Arc::new(Mutex::new(0));
@@ -191,7 +257,7 @@ fn tally_flowers(visits: Vec<Vec<String>>) -> Vec<(String, u32)> {
         workers.push(thread::spawn(move || {
             let mut map = tally.lock().unwrap();
             for flower in flowers {
-                *map.entry(flower).or_insert(0) += 1;
+                *map.entry(sniff(&flower)).or_insert(0) += 1;
             }
         }));
     }

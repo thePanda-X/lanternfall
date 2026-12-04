@@ -3,7 +3,7 @@ chapter = "Capítulo 1: Datos y flujo de control"
 
 intro = [
   { say = "¡Pleamar! El pueblo pesquero más grande del archipiélago. Antes era ruidoso, alegre, apestoso..." },
-  { say = "Ahora está tan callado... Nadie ha salido a navegar desde que la Estática trastocó las máquinas del puerto." },
+  { say = "Ahora está tan callado... Ni una sola vela en el agua." },
   { say = "¡Una barca! ¡Ha llegado una barca de verdad! ¡Aquí, rápido!" },
 ]
 
@@ -28,7 +28,7 @@ idle = [
   { say = "Las redes no se remiendan solas. Bueno... estas igual sí, con el programa adecuado." },
 ]
 done = [
-  { say = "Te he bajado la pasarela del norte. El Capitán Brine está en el muelle norte, refunfuñando, como siempre." },
+  { say = "La pasarela del norte ya aguanta. El Capitán Brine está en el muelle norte, refunfuñando, como siempre." },
 ]
 
 [[npc]]

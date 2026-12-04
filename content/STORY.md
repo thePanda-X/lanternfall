@@ -2,7 +2,16 @@
 
 Shared brief for everyone writing island content. Chapters 0-2 (Wreck Shore, Tidewater,
 Warden's Isle) are finished: read them as the reference for tone, pacing, file format and
-lesson style (`content/islands/*.toml`, `content/challenges/0*-2*.toml`).
+lesson style (`content/islands/*.toml`, `content/challenges/0*-2*.toml`). In ch1,
+`launch_counter` recommends `loop` + `break value` for the step count (a `while` also passes;
+forbid rules are plain substrings, so it isn't enforced).
+
+House rules for every challenge: **hints** go from vague to concrete: hint 1 points at the
+problem (which compiler error or check to read, and what it means) without solving code,
+hint 2 names the API or concept, hint 3 may be the full solution. **Rewards** vary: a gate
+tile is drawn as a broken bridge that mends, so only say "bridge" when the challenge really
+opens a `[gates]` entry; otherwise use other beats (a lantern relit, a ferry, a rope ladder, a
+path cleared, a map fragment...), and don't open every intro with "since the Static...".
 
 ## The arc
 
@@ -85,7 +94,9 @@ Surveyor Juno (villager, tint), a sign.
 3. `weather_glass` — enums carrying data, destructuring, match guards, `if let`.
 4. `guild_ledger` — `impl` blocks, associated fns (`new`), `#[derive(Debug, Clone, PartialEq)]`.
 5. `lantern_message` — capstone: the `Tide` + `Message` enums above, constructors and a
-   `describe()`/`to_line()` method with match. Beacon relights.
+   `describe()`/`to_line()` method with match; `needs_reply` is true for `Report`/`Ping`,
+   false for `Ack`/`Quit`. Protocol values never contain spaces, so tests and examples use
+   spaceless islands (`Tidewater`, `Cartographers`). Beacon relights.
 
 ### Ch4 — The Wreckyard (`wreckyard`)
 "Chapter 4: Option, Result & Errors". A salvage yard of wrecked ships; nothing is
@@ -93,22 +104,31 @@ guaranteed to be there or to work. Cast: Salvager Rusk (salvager), Tallykeeper P
 (clerk or villager), the Crane (gears).
 1. `empty_crates` — `Option`, `match`, `if let`, `unwrap_or`, `map`.
 2. `cracked_gauges` — `Result`, `parse` errors, `match` on `Ok`/`Err`.
-3. `chain_hoist` — the `?` operator, early returns, `ok_or`.
+3. `chain_hoist` — the `?` operator, early returns, `ok_or` (and `ok_or_else`: the lazy
+   version, which builds the error only on `None`).
 4. `salvage_error` — a custom error enum, `impl Display`, `impl From<ParseIntError>`.
 5. `salvage_manifest` — capstone: parse a multi-line manifest into `Vec<Item>` returning
    `Result<_, ParseError>`; when to `panic!` vs return errors. Define the protocol-ready
    `ParseError` enum (`Empty`, `UnknownCommand(String)`, `MissingField(&'static str)`,
    `BadNumber(String)`, `BadTide(String)`, `UnknownField(String)`) — or a subset, but keep
-   these names for what you include. **(unlocks Format on Save)**
+   these names for what you include. The starter gives `ParseError` and its `Display`
+   (`empty line`, `unknown command: X`, `missing field: X`, `bad number: X`, `bad tide: X`,
+   `unknown field: X`; chapters 7-9 rely on these texts); the player writes `parse_tide`,
+   `parse_item` (first problem left to right, then missing fields in name/weight/tide order),
+   `parse_manifest` (skips blank lines) and `share_per_boat` (`panic!` on zero boats).
+   `Box<dyn Error>` comes later, in ch9. **(unlocks Format on Save)**
 
 ### Ch5 — The Archive (`archive`)
 "Chapter 5: Collections & Iterators". The great library of Keeper logs, shuffled by the
 Static. Cast: Archivist Moth (elder, tint), Page Lio (villager, `voice = "kid"`), a sign.
 1. `shelf_order` — `Vec`: push, index, `get`, sort, dedup, `contains`, slices.
-2. `card_catalog` — `HashMap`: insert, get, `entry().or_insert`. **(unlocks Symbol Outline)**
-3. `reading_lamps` — iterator adapters: `map`, `filter`, `sum`, `count`, `collect`, `enumerate`.
+2. `card_catalog` — `HashMap`: insert, get, `entry().or_insert`; `HashSet` in
+   `first_repeat` (the first title borrowed twice). **(unlocks Symbol Outline)**
+3. `reading_lamps` — iterator adapters: `map`, `filter`, `sum`, `count`, `collect`, `enumerate`;
+   `zip` + `fold`/`filter` in `dimmed(yesterday, today)`.
 4. `keepers_index` — closures (capture, `move`), `sort_by_key`, `max_by_key`, grouping into
-   `HashMap<String, Vec<_>>`.
+   `HashMap<String, Vec<_>>`. Introduces `Fn`/`FnMut`/`FnOnce` (it returns `impl Fn`), so the
+   hive's `thread::spawn` (`FnOnce + Send + 'static`) builds on it.
 5. `the_index` — capstone: index the Keeper logs (word counts / per-island reports, top-N).
 
 ### Ch6 — Clockwork Foundry (`foundry`)
@@ -117,8 +137,13 @@ interchangeable. Cast: Smith Brann (smith), Apprentice Ivy (villager, tint), the
 Assembly Line (gears).
 1. `part_trait` — define and implement a trait for several structs.
 2. `generic_crate` — generic functions and structs with trait bounds, `where` clauses.
-3. `standard_fittings` — default methods, `impl Display`, derives, `PartialOrd`.
+3. `standard_fittings` — default methods, `impl Display`, derives, `PartialOrd`. The
+   `Copy` rule: every field must be `Copy`, and the type can't own heap data or implement
+   `Drop`. `Washer::fits` must work at `0` and at `u32::MAX` (tested), teaching
+   `checked_`/`saturating_` arithmetic.
 4. `lifetime_tongs` — lifetimes: functions returning references, a struct holding `&str`.
+   Ferrous's E0106 advice explains `<'a>` on functions and structs first, an owned `String`
+   second.
 5. `assembly_line` — capstone: inline `mod` with `pub`, `use`, trait objects
    (`Vec<Box<dyn Part>>`) vs generics. **(unlocks Rename Symbol)**
 
@@ -137,9 +162,16 @@ Cast: Operator Wren (villager, tint), the old Keeper's log (sign), Ferrous.
 "Chapter 8: Concurrency". Worker automatons used to run the network in parallel; the
 Static has scrambled them — and here it appears in person. Cast: Queen Cogsworth
 (automaton, tint), Worker Nine (automaton), the Static (static), Ferrous.
-1. `spawn_workers` — `thread::spawn`, `join`, `move` closures, `JoinHandle<T>`.
+1. `spawn_workers` — `thread::spawn`, `join`, `move` closures (`FnOnce + Send + 'static`),
+   `JoinHandle<T>`.
 2. `message_tubes` — `mpsc` channels, multiple producers, `recv` loops. **(unlocks Inlay Hints)**
-3. `shared_honey` — `Arc<Mutex<T>>`, lock scope, `Send`/`Sync` intuition.
+3. `shared_honey` — `Arc<Mutex<T>>`, lock scope, `Send`/`Sync` intuition. Opens by recalling
+   the `Rc` from the Signal Tower (`Rc<RefCell>`, ch7) and why it can't cross threads.
+
+The hive's checks require real concurrency, not just correct results: given helpers
+(`inspect`, `taste`, `sniff`) record a roll call of which threads did the work and how many
+ran at once, so spawning-then-joining one at a time, or doing the work on the caller's
+thread, fails with a clear message (no tight timing; safe on 2-core CI).
 4. `scoped_swarm` — `thread::scope` borrowing, avoiding deadlocks.
 5. `coordinate_hive` — capstone: a worker pool over a job channel that processes protocol
    lines, rejects garbage ("the Static's noise"), and collects results. The Static retreats

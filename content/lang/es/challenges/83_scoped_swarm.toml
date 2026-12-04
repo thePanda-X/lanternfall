@@ -7,7 +7,7 @@ intro = [
 ]
 outro = [
   { say = "¡CLAC-CLAC-CLAC-CLAC! ¡Todas las lanzaderas tejiendo! ¡El panal se queda en casa! ¡El registro fluye!" },
-  { say = "Puente norte: abierto. Plataforma de la baliza: adelante. Allí espera algo frío. CLAC. Al telar no le gusta." },
+  { say = "Puente norte: tejido. Tejido ENTERO. Plataforma de la baliza: adelante. Allí espera algo frío. CLAC. Al telar no le gusta." },
   { say = "Rust ha frenado todas las carreras de datos al compilar. Pero los interbloqueos son errores de lógica: ningún lenguaje puede descartarlos por ti. Mantén los guards poco tiempo y casi nunca te toparás con uno." },
 ]
 
@@ -54,7 +54,7 @@ task = '''
 
 `chunk_size` ya viene hecha. Nunca devuelve 0, ni siquiera con un panal vacío.
 
-Si Ferrous desenchufa a los 5 segundos, esa es la congelación: mira la última comprobación que empezó y nunca terminó.
+Si Ferrous desenchufa a los 15 segundos, esa es la congelación: mira la última comprobación que empezó y nunca terminó.
 '''
 
 examples = '''
@@ -177,9 +177,9 @@ tests = '''
 '''
 
 hints = [
-  '''`comb_total` toma prestado `cells`, pero `thread::spawn` exige datos que puedan vivir para siempre. Envuelve el bucle en `thread::scope(|s| { ... })` y usa `s.spawn(...)` en lugar de `thread::spawn(...)`. Deja el `move` (mueve la referencia `chunk` al hilo) y devuelve la suma desde la closure del ámbito.''',
-  '''Para `cap_cells`: `let size = chunk_size(cells.len(), shuttles); thread::scope(|s| { for chunk in cells.chunks_mut(size) { s.spawn(move || { for c in chunk.iter_mut() { *c = (*c).min(100); } }); } });`''',
-  '''El registro: `entries` es un guard del cerrojo, y lo mantiene cerrado hasta el final de la función. Las lanzaderas esperan al cerrojo, y el ámbito espera a las lanzaderas. Añade `drop(entries);` justo después del `println!`.''',
+  '''Lee el error de `comb_total` (E0521, datos prestados que escapan de la función): cada `chunk` toma prestado de `cells`, que es de quien llama, pero `thread::spawn` quiere datos que puedan vivir más que la función. Luego `ledger_total`: compila, pero se congela. Pregúntate cuánto tiempo mantiene `entries` el registro bloqueado.''',
+  '''`thread::scope(|s| { ... })` hace join de todos los hilos lanzados con `s.spawn` antes de devolver, así que esos hilos pueden tomar prestado `cells`. `chunks_mut` le da a cada lanzadera su propio trozo `&mut` para `cap_cells`. Y un `MutexGuard` mantiene su cerrojo hasta que se suelta: `drop(...)` lo termina antes.''',
+  '''`comb_total`: mete el bucle dentro de `thread::scope(|s| { ... })`, usa `s.spawn(move || chunk.iter().sum::<u32>())` y devuelve la suma de los join desde el scope. `cap_cells`: `let size = chunk_size(cells.len(), shuttles); thread::scope(|s| { for chunk in cells.chunks_mut(size) { s.spawn(move || { for c in chunk.iter_mut() { *c = (*c).min(100); } }); } });`. `ledger_total`: añade `drop(entries);` justo después del `println!`.''',
 ]
 
 solution = '''

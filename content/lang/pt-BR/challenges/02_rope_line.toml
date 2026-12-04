@@ -114,9 +114,9 @@ tests = '''
 '''
 
 hints = [
-  '''Leia a linha `help:` do compilador no primeiro erro. Ela aponta direto para o problema em `rope_needed`.''',
-  '''`is_safe` pode ser uma única expressão: `depth <= 30`. Nem precisa de `if`!''',
-  '''Para `crate_for`, encadeie: `if kg < 10 { 1 } else if kg < 50 { 2 } else { 3 }`. Lembre: nada de ponto e vírgula dentro dos ramos.''',
+  '''Leia o primeiro erro, E0308 `mismatched types`, em `rope_needed`: a função promete um `u32`, mas o corpo produz `()`, nada. A linha `help:` aponta o caractere culpado.''',
+  '''O valor de um bloco é a sua última expressão, e um `;` transforma uma expressão numa instrução que não produz nada. `is_safe` é uma única comparação, e `crate_for` é uma expressão `if` / `else if` / `else`.''',
+  '''`rope_needed`: tire o `;` depois de `depth * 2 + knots`. `is_safe`: `depth <= 30`. `crate_for`: `if kg < 10 { 1 } else if kg < 50 { 2 } else { 3 }`, sem ponto e vírgula dentro dos ramos.''',
 ]
 
 solution = '''

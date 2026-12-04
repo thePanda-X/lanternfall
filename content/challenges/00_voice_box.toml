@@ -73,9 +73,9 @@ My boiler holds 3 gallons.
 '''
 
 hints = [
-  '''Put `{}` in the string wherever a value should go, then list the variable after the string: `println!("I am {}", name);`''',
-  '''You can also name the variable inside the braces: `println!("I am {name}");`''',
-  '''You need two `println!` calls, one per line. Watch the punctuation: the first line ends with a period.''',
+  '''Compare the output with Ferrous's two lines: right now the program prints the placeholder text `...`, and typing the values into the strings yourself is rejected. The strings need spots where the variables go.''',
+  '''In a `println!` string, `{}` marks a spot, filled by the values listed after the string, in order. You can also put a variable's name straight inside the braces: `{name}`.''',
+  '''Two `println!` calls, one per line: `println!("I am {name}, built in {year}.");` and `println!("My boiler holds {gallons} gallons.");`. Mind the period at the end of the first line.''',
 ]
 
 forbid = [

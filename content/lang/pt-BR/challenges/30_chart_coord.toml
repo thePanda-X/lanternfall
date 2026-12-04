@@ -2,12 +2,12 @@ title = "Os alfinetes de mapa do Tam"
 
 intro = [
   { say = "Você é Vigia? Ah, que bom. Ah, não. Não olhe as cartas. Por favor, não olhe as cartas." },
-  { say = "Eu anoto cada alfinete como dois números. Desde que a Estática chegou, metade está ao contrário! (5, 2) é cinco a leste ou cinco ao norte? NINGUÉM SABE." },
+  { say = "Eu anoto cada alfinete como dois números. E a Estática virou metade deles ao contrário! (5, 2) é cinco a leste ou cinco ao norte? NINGUÉM SABE." },
   { say = "Dois números soltos numa tupla, e nada dizendo quem é quem. Você precisa de uma struct: dados com campos nomeados." },
 ]
 outro = [
   { say = "`x` é leste, `y` é norte, e está ESCRITO, bem ali no código. Nunca mais uso uma tupla solta para um alfinete." },
-  { say = "A Agrimensora Juno está lá no morro da rosa dos ventos. Vou baixar a ponte leste para você chegar até ela." },
+  { say = "Ouviu esse rangido? A ponte leste acabou de juntar as tábuas de novo. A Agrimensora Juno está lá no morro da rosa dos ventos, vá dar um oi." },
 ]
 
 lesson = '''
@@ -163,9 +163,9 @@ tests = '''
 '''
 
 hints = [
-  '''`pin` é uma linha só: `Coord { x, y }`. Em `from_tam`, desestruture a tupla primeiro: `let (y, x) = pin;` e depois monte a `Coord` do mesmo jeito.''',
-  '''Dentro de um método, chegue aos campos por `self` e `other`: `self.x - other.x`. Inteiros têm um método `.abs()` para o valor absoluto.''',
-  '''`shift` altera a coordenada no lugar e não retorna nada: `self.x += dx;` e o mesmo para `y`.''',
+  '''Todas as funções ainda estão em `todo!()`, então cada teste entra em pânico com `not yet implemented`. O nome do teste que falha diz qual função ele verifica. Comece por `pin`: ela só precisa construir um `Coord`.''',
+  '''Atalho de inicialização de campos: quando uma variável tem o mesmo nome de um campo, basta escrever o nome. Em `from_tam`, desestruture a tupla primeiro; repare em qual número vem antes. Nos métodos, chegue aos campos por `self` e `other`. Inteiros têm um método `.abs()`.''',
+  '''`pin`: `Coord { x, y }`. `from_tam`: `let (y, x) = pin; Coord { x, y }`. `distance_to`: `(self.x - other.x).abs() + (self.y - other.y).abs()`. `shift`: `self.x += dx; self.y += dy;`.''',
 ]
 
 solution = '''

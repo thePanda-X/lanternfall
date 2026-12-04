@@ -69,6 +69,8 @@ PING
 ACK 42
 QUIT
 ```
+
+Words are separated by single spaces, so a value can never contain one: islands go on the wire as one word, like `Tidewater` or `Wreckyard`.
 '''
 
 task = '''
@@ -162,7 +164,7 @@ tests = '''
 
     #[test]
     fn messages_compare_and_clone() {
-        let m = Message::report("Wreck Shore", 3, Tide::Low);
+        let m = Message::report("Wreckyard", 3, Tide::Low);
         let copy = m.clone();
         assert_eq!(m, copy, "a cloned message equals the original");
         assert_ne!(Message::Ack(1), Message::Ack(2), "different numbers, different acks");
@@ -192,9 +194,9 @@ tests = '''
 '''
 
 hints = [
-  '''Write the enum right where the TODO is, with `#[derive(Debug, Clone, PartialEq)]` on the line above. The variants are listed in the task; `Report` has named fields like a struct.''',
-  '''`report` builds the variant: `Message::Report { island: island.to_string(), wind, tide }`. In `to_line`, `match self` and destructure: `Message::Report { island, wind, tide } => format!("REPORT island={island} wind={wind} tide={}", tide.word()),`.''',
-  '''The other arms: `Message::Ping => "PING".to_string(),` and `Message::Ack(n) => format!("ACK {n}"),`. `needs_reply` is one line: `matches!(self, Message::Report { .. } | Message::Ping)`.''',
+  '''The first error says it cannot find type `Message` (E0412): the enum hasn't been written yet. Define it where the TODO is. The task lists the four variants, and `Report` has named fields, like a struct.''',
+  '''Put `#[derive(Debug, Clone, PartialEq)]` above the enum. In `to_line`, `match self` and destructure each variant; `format!` builds the lines and `tide.word()` gives `HIGH` or `LOW`. `needs_reply` is a one-liner with `matches!` and two patterns joined by `|`.''',
+  '''`enum Message { Report { island: String, wind: u32, tide: Tide }, Ping, Ack(u32), Quit }`. `report`: `Message::Report { island: island.to_string(), wind, tide }`. `to_line`: `match self { Message::Report { island, wind, tide } => format!("REPORT island={island} wind={wind} tide={}", tide.word()), Message::Ping => "PING".to_string(), Message::Ack(n) => format!("ACK {n}"), Message::Quit => "QUIT".to_string() }`. `needs_reply`: `matches!(self, Message::Report { .. } | Message::Ping)`.''',
 ]
 
 solution = '''

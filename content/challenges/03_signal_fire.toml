@@ -117,9 +117,9 @@ tests = '''
 '''
 
 hints = [
-  '''For `total_flashes`: `for hour in 1..=hours { ... }` and inside, `total += if hour % 2 == 0 { hour } else { 1 };`''',
-  '''For `first_dark_hour`: keep `let mut fuel = fuel;` (shadowing makes a mutable copy) and `let mut hour = 1;`. Loop while there's enough fuel for the current hour.''',
-  '''`while fuel >= hour { fuel -= hour; hour += 1; }` then return `hour`.''',
+  '''The failing checks name the function at fault: `four_hours` fails because `total_flashes` never adds anything yet, and the `first_dark_hour` checks stop at `todo!()`. Trace the task's examples by hand first: 4 hours = 1 + 2 + 1 + 4.''',
+  '''`total_flashes` is a `for` over the inclusive range `1..=hours`; `%` tells even hours from odd ones, and an `if` expression can pick what to add. `first_dark_hour` doesn't know how long it will run, so it's a `while` loop. Shadow `fuel` with a `let mut` copy so you can subtract from it.''',
+  '''`for hour in 1..=hours { total += if hour % 2 == 0 { hour } else { 1 }; }`. And `let mut fuel = fuel; let mut hour = 1; while fuel >= hour { fuel -= hour; hour += 1; } hour`''',
 ]
 
 solution = '''

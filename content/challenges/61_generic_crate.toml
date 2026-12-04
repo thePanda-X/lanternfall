@@ -11,7 +11,7 @@ intro = [
 ]
 outro = [
   { who = "Apprentice Ivy", say = "One crate type for everything. Cogs, springs, even plain words! I'm deleting SO much code." },
-  { who = "Apprentice Ivy", say = "Inspector Gauge is up north in the standards hall. I'll lower the bridge. Don't let her measure you, she does that." },
+  { who = "Apprentice Ivy", say = "Inspector Gauge is up north in the standards hall. I'll crank the bridge down for you -- ignore the squeak. Don't let her measure you, she does that." },
 ]
 
 lesson = '''
@@ -250,9 +250,9 @@ tests = '''
 '''
 
 hints = [
-  '''`heaviest` calls `.weight()` on a `T`, but nothing says a `T` has one. Add the bound: `fn heaviest<T: Part>(parts: &[T]) -> Option<&T>`.''',
-  '''`total_weight` can loop over `&self.items` and add up `item.weight()`. Or use iterators: `self.items.iter().map(|p| p.weight()).sum()`.''',
-  '''`fn same_weight<A, B>(a: &A, b: &B) -> bool where A: Part, B: Part { a.weight() == b.weight() }`''',
+  '''Read the error in `heaviest`: no method named `weight` found for `&T`. Inside a generic function `T` could be any type at all, so the compiler only lets you call what the bounds promise, and there are none yet. `same_weight` doesn't exist yet either: the task describes it.''',
+  '''Add a trait bound so `T` must implement `Part`. `total_weight` sits in an `impl<T: Part>` block, so it can already call `.weight()` on each item: add them up with a loop or `iter().map(...).sum()`. For `same_weight`, take two type parameters and list their bounds in a `where` clause.''',
+  '''`fn heaviest<T: Part>(parts: &[T]) -> Option<&T>` (the body stays). `total_weight`: `self.items.iter().map(|p| p.weight()).sum()`. `fn same_weight<A, B>(a: &A, b: &B) -> bool where A: Part, B: Part { a.weight() == b.weight() }`.''',
 ]
 
 solution = '''

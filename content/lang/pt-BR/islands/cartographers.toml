@@ -10,7 +10,7 @@ intro = [
 
 complete = [
   { say = "A baliza da Guilda está acesa. Escute: ela está mandando o primeiro relatório em um ano." },
-  { say = "Baixei a ponte velha para o mirante oeste. Em dia claro, dá para ver o Ferro-Velho de lá. Dias claros andam raros." },
+  { say = "E a ponte velha para o mirante oeste se consertou sozinha. Em dia claro, dá para ver o Ferro-Velho de lá. Dias claros andam raros." },
   { say = "Quatro balizas! E levamos a carta da Guilda com a gente. Próxima parada: o Ferro-Velho, onde nada tem garantia de estar onde deveria." },
 ]
 

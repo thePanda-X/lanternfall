@@ -108,9 +108,9 @@ tests = '''
 '''
 
 hints = [
-  '''Primeiro, o erro de movimento em `main`: passe `&ledger` em vez de `ledger`, para que ele seja emprestado em vez de movido.''',
-  '''Depois, a assinatura: `fn count_words(text: &str) -> usize`. O corpo nem precisa mudar!''',
-  '''`longest_entry`: `let mut longest = 0; for line in ledger.lines() { if line.len() > longest { longest = line.len(); } } longest`''',
+  '''Comece pelo erro em `main`, E0382 `borrow of moved value: ledger`: chamar `count_words(ledger)` move a `String` para dentro da função, e depois `main` não consegue mais imprimi-la.''',
+  '''Empreste em vez de entregar: `&` toma emprestado. Depois faça o parâmetro ser o tipo de string emprestada que também aceita literais, `&str` (um `&String` vira um sozinho); o corpo não muda. `longest_entry` pode percorrer `.lines()` e comparar cada `.len()`.''',
+  '''`fn count_words(text: &str) -> usize`, `count_words(&ledger)` em `main`, e `longest_entry`: `let mut longest = 0; for line in ledger.lines() { if line.len() > longest { longest = line.len(); } } longest`''',
 ]
 
 solution = '''

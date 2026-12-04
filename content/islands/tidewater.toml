@@ -7,7 +7,7 @@ spawn = [19, 19]
 
 intro = [
   { who = "Ferrous", say = "Tidewater! The biggest fishing village in the archipelago. It used to be noisy, cheerful, smelly..." },
-  { who = "Ferrous", say = "Now it's so quiet. Nobody has sailed since the Static scrambled the harbor machines." },
+  { who = "Ferrous", say = "Now it's so quiet. Not a single sail out on the water." },
   { who = "Harbormaster Nell", say = "A boat! An actual boat came in! Over here, quickly!" },
 ]
 
@@ -71,7 +71,7 @@ idle = [
   { who = "Old Pike", say = "Nets don't mend themselves. Well... these ones might, with the right program." },
 ]
 done = [
-  { who = "Old Pike", say = "I lowered the footbridge north for you. Captain Brine is up at the north pier, grumbling as usual." },
+  { who = "Old Pike", say = "The north footbridge holds again. Captain Brine is up at the north pier, grumbling as usual." },
 ]
 
 [[npc]]

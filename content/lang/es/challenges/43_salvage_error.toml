@@ -187,9 +187,9 @@ tests = '''
 '''
 
 hints = [
-  '''Copia la forma de `impl fmt::Display for TagError` de la lección y rellena los tres mensajes. Cada brazo es un `write!(f, "...")`, sin punto y coma.''',
-  '''`impl From<ParseIntError> for TagError { fn from(e: ParseIntError) -> TagError { TagError::BadWeight(e) } }`''',
-  '''`tag_report`: `match parse_tag(tag) { Ok((name, kg)) => format!("{name}: {kg} kg"), Err(e) => format!("rechazada: {e}") }`. El `{e}` usa tu `Display`.''',
+  '''Lee el error del `?` que va tras `parse` (E0277): `?` no pudo convertir el error a `TagError`. `?` convierte los errores con `From`, y nada le dice aún a Rust cómo convertir un `ParseIntError` en un `TagError`. `tag_report` también necesitará tu `Display`.''',
+  '''Dos bloques `impl`, con la forma de los de la lección: `impl fmt::Display for TagError` (un `match self` con un `write!` por variante, sin punto y coma) e `impl From<ParseIntError> for TagError` (un `from` que envuelve el error en `BadWeight`).''',
+  '''`impl fmt::Display for TagError { fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result { match self { TagError::Empty => write!(f, "etiqueta vacía"), TagError::NoWeight => write!(f, "la etiqueta no tiene peso"), TagError::BadWeight(e) => write!(f, "peso incorrecto: {e}") } } }`, `impl From<ParseIntError> for TagError { fn from(e: ParseIntError) -> TagError { TagError::BadWeight(e) } }`, y `tag_report`: `match parse_tag(tag) { Ok((name, kg)) => format!("{name}: {kg} kg"), Err(e) => format!("rechazada: {e}") }`.''',
 ]
 
 solution = '''

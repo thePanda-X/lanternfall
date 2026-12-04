@@ -196,9 +196,9 @@ tests = '''
 '''
 
 hints = [
-  '''`shelve`: `if !shelf.contains(&volume) { shelf.push(volume); }`. `contains` pide una referencia, de ahí el `&`.''',
-  '''`tidy`: `shelf.sort();` y luego `shelf.dedup();` -- en ese orden, porque `dedup` solo quita vecinos. `volume_at`: `shelf.get(pos)` devuelve `Option<&u32>`; añade `.copied()`.''',
-  '''`middle`: `if shelf.len() < 3 { &[] } else { &shelf[1..shelf.len() - 1] }`. El final del rango es exclusivo, así que `len() - 1` deja fuera el último tomo.''',
+  '''El starter compila, así que lee las comprobaciones que fallan. `volume_at` entra en pánico con `index out of bounds`: `shelf[pos]` revienta cuando `pos` se pasa del final, y la máquina necesita un `None` en su lugar. Las demás funciones siguen siendo `todo!()`.''',
+  '''`Vec` ya trae las herramientas: `contains` (recibe una referencia) y `push` para `shelve`; `sort` y luego `dedup` para `tidy` (`dedup` solo quita vecinos); `get` devuelve un `Option<&u32>`, y `.copied()` lo convierte en `Option<u32>`; un slice por rango `&shelf[a..b]` para `middle`.''',
+  '''`shelve`: `if !shelf.contains(&volume) { shelf.push(volume); }`. `tidy`: `shelf.sort(); shelf.dedup();`. `volume_at`: `shelf.get(pos).copied()`. `middle`: `if shelf.len() < 3 { &[] } else { &shelf[1..shelf.len() - 1] }` (el final del rango es exclusivo).''',
 ]
 
 solution = '''

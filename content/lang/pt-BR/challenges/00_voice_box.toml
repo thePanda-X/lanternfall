@@ -70,9 +70,9 @@ Minha caldeira comporta 3 galões.
 '''
 
 hints = [
-  '''Coloque `{}` na string onde um valor deve entrar e liste a variável depois da string: `println!("Eu sou {}", name);`''',
-  '''Você também pode escrever o nome da variável dentro das chaves: `println!("Eu sou {name}");`''',
-  '''Você precisa de duas chamadas a `println!`, uma por linha. Atenção à pontuação: a primeira linha termina com ponto final.''',
+  '''Compare a saída com as duas falas do Ferrous: agora o programa imprime o texto provisório `...`, e digitar os valores direto nas strings é recusado. As strings precisam de lugares para as variáveis.''',
+  '''Numa string de `println!`, `{}` marca um lugar, preenchido pelos valores escritos depois da string, em ordem. Você também pode pôr o nome de uma variável direto entre as chaves: `{name}`.''',
+  '''Duas chamadas de `println!`, uma por linha: `println!("Eu sou {name}, construído em {year}.");` e `println!("Minha caldeira comporta {gallons} galões.");`. Cuidado com o ponto no fim da primeira linha.''',
 ]
 
 forbid = [

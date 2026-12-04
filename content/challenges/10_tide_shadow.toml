@@ -109,9 +109,9 @@ tests = '''
 '''
 
 hints = [
-  '''`raw.trim()` returns a `&str` without the leading and trailing whitespace.''',
-  '''`raw.trim().parse().unwrap_or(0)` -- since the function returns `u32`, Rust infers which type to parse into.''',
-  '''For the report: `let depth = parse_depth(raw);`, choose the status with an `if` expression, then `format!("Depth {depth}m: {status}")`.''',
+  '''Both functions stop at `todo!()`. Start with `parse_depth`: the readings carry stray spaces, which make `parse` fail, and the garbage examples must come out as `0` rather than a panic.''',
+  '''`str::trim` drops whitespace at both ends; `parse()` gives a `Result`, and `unwrap_or(0)` takes the number or falls back to `0`. The function's return type tells `parse` which number type to make.''',
+  '''`raw.trim().parse().unwrap_or(0)`. For the report: `let depth = parse_depth(raw);`, pick the status with an `if` expression, then `format!("Depth {depth}m: {status}")`.''',
 ]
 
 solution = '''

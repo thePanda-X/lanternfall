@@ -75,8 +75,9 @@ El Guardián tiene la linterna de latón
 '''
 
 hints = [
-  '''Lee el error: `value borrowed here after move`. La línea `let gift = lantern;` sacó el String de `lantern` (lo movió).''',
-  '''Dale al Guardián una copia: `let gift = lantern.clone();`''',
+  '''Lee el error: E0382, `borrow of moved value: lantern`. La línea `let gift = lantern;` no copia el `String`, lo *mueve*, así que `lantern` ya no tiene nada cuando se ejecuta el primer `println!`.''',
+  '''Las dos variables necesitan su propio `String`. `.clone()` hace una copia completa e independiente de un valor.''',
+  '''`let gift = lantern.clone();`''',
 ]
 
 forbid = [

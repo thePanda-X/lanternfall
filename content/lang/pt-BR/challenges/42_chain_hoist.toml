@@ -51,6 +51,7 @@ let rest = order
 ```
 
 - `ok_or(err)`: `Some(v)` vira `Ok(v)`, `None` vira `Err(err)`.
+- `ok_or_else(|| err)`: o mesmo, mas **preguiçoso**. `ok_or` constrói o valor de erro sempre, mesmo quando há um `Some` e ninguém precisa dele; `ok_or_else` só chama a closure no `None`. Quando criar o erro custa algo (um `to_string()`, um `format!`), prefira `ok_or_else(|| "não é uma ordem LIFT".to_string())`. Para um valor barato, como uma variante de enum, `ok_or` serve.
 - `map_err(|e| ...)`: muda o **erro** dentro de um `Result`, e deixa o `Ok` em paz. Aqui transformamos um `ParseIntError` na nossa própria mensagem `String`:
 
 ```rust
@@ -164,16 +165,16 @@ tests = '''
 '''
 
 hints = [
-  '''Primeiro a assinatura: o `?` precisa de uma função que retorne um `Result`. Deixe-a `fn order_weight(order: &str) -> Result<u32, String>`, e embrulhe o valor final: `Ok(kg)`.''',
-  '''`strip_prefix` dá um `Option`, então transforme-o num `Result` primeiro: `.ok_or("não é uma ordem LIFT".to_string())?`. Para o número: `let kg: u32 = rest.trim().parse().map_err(|e| format!("peso inválido: {e}"))?;` Depois `if kg > 500 { return Err(format!("pesado demais: {kg}")); }`.''',
-  '''`total_load`: `let mut total = 0; for order in orders { total += order_weight(order)?; } Ok(total)`''',
+  '''Leia o erro no primeiro `?` (E0277): o operador `?` só pode ser usado numa função que retorna `Result` ou `Option`. `order_weight` retorna um simples `u32`, então o `?` não tem para onde mandar o erro.''',
+  '''Retorne `Result<u32, String>` e embrulhe o peso final em `Ok`. `strip_prefix` dá um `Option`: `ok_or_else` (ou `ok_or`) o transforma num `Result` com a sua mensagem. `parse` falha com um `ParseIntError`: `map_err` o transforma na sua `String`. Depois, `?` nos dois. `total_load` pode usar `?` dentro do laço.''',
+  '''`fn order_weight(order: &str) -> Result<u32, String> { let rest = order.strip_prefix("LIFT ").ok_or_else(|| "não é uma ordem LIFT".to_string())?; let kg: u32 = rest.trim().parse().map_err(|e| format!("peso inválido: {e}"))?; if kg > 500 { return Err(format!("pesado demais: {kg}")); } Ok(kg) }`. `total_load`: `let mut total = 0; for order in orders { total += order_weight(order)?; } Ok(total)`.''',
 ]
 
 solution = '''
 fn order_weight(order: &str) -> Result<u32, String> {
     let rest = order
     .strip_prefix("LIFT ")
-    .ok_or("não é uma ordem LIFT".to_string())?;
+    .ok_or_else(|| "não é uma ordem LIFT".to_string())?;
     let kg: u32 = rest.trim().parse().map_err(|e| format!("peso inválido: {e}"))?;
     if kg > 500 {
         return Err(format!("pesado demais: {kg}"));

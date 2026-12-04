@@ -141,9 +141,9 @@ tests = '''
 '''
 
 hints = [
-  '''O compilador diz que `parse()` dá um `Result`, mas a função promete um `u32`. Mude a assinatura: `fn read_gauge(text: &str) -> Result<u32, ParseIntError>`. O corpo pode ficar como está.''',
-  '''`gauge_report`: `match read_gauge(text) { Ok(n) => format!("pressão {n}"), Err(e) => format!("rachado: {e}") }`''',
-  '''`tally`: dois contadores `let mut`, depois `for r in readings { match read_gauge(r) { Ok(n) => total += n, Err(_) => cracked += 1 } }`, depois `(total, cracked)`.''',
+  '''Leia o erro em `text.trim().parse()`: E0308, mismatched types, esperava `u32` e encontrou um `Result`. `parse` pode falhar, mas a assinatura promete um número que sempre existe.''',
+  '''Faça a assinatura dizer a verdade: retorne `Result<u32, ParseIntError>` e o corpo pode ficar como está. Em `gauge_report` e `tally`, faça `match` nos dois casos, `Ok(n)` e `Err(e)`; `{e}` imprime a mensagem do erro.''',
+  '''`fn read_gauge(text: &str) -> Result<u32, ParseIntError>`. `gauge_report`: `match read_gauge(text) { Ok(n) => format!("pressão {n}"), Err(e) => format!("rachado: {e}") }`. `tally`: `let mut total = 0; let mut cracked = 0; for r in readings { match read_gauge(r) { Ok(n) => total += n, Err(_) => cracked += 1 } } (total, cracked)`.''',
 ]
 
 solution = '''

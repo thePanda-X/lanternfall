@@ -30,7 +30,7 @@ idle = [
   { say = "BZZT. Obrera Nueve: operativa. Obrera Nueve: sola. Resto de obreras: esperando órdenes." },
 ]
 done = [
-  { say = "Todas las obreras lanzadas, todas las obreras unidas con join. Ninguna obrera se queda atrás. ¡BZZT! El puente a la corte de la Reina está bajado." },
+  { say = "Todas las obreras lanzadas, todas las obreras unidas con join. Ninguna obrera se queda atrás. ¡BZZT! La pasarela a la corte de la Reina vuelve a aguantar peso." },
   { say = "Obrera Nueve tiene una palabra favorita nueva. Es 'move'. Ahora Obrera Nueve se mueve por todas partes." },
 ]
 
@@ -57,7 +57,7 @@ idle = [
   { say = "Abejas de verdad y abejas de relojería, codo con codo. Las de verdad comparten mejor, siento decirlo." },
 ]
 done = [
-  { say = "Un tarro, una tapa, muchas obreras, y ni una gota derramada. He bajado el puente oeste hacia el Telar de Panal." },
+  { say = "Un tarro, una tapa, muchas obreras, y ni una gota derramada. El puente oeste hacia el Telar de Panal también está reparado." },
 ]
 
 [[npc]]
@@ -66,7 +66,7 @@ idle = [
   { say = "CLAC. CLAC. Tejiendo panal. Tejiendo panal. Muchas lanzaderas. Un panal. CLAC." },
 ]
 done = [
-  { say = "¡CLAC-CLAC-CLAC! ¡Todas las lanzaderas en un mismo ámbito! El puente norte está abierto... CLAC... allí espera algo frío." },
+  { say = "¡CLAC-CLAC-CLAC! ¡Todas las lanzaderas en un mismo ámbito! Puente norte: tejido entero... CLAC... allí espera algo frío." },
 ]
 
 [[npc]]

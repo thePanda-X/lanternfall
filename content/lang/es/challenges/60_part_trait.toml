@@ -2,7 +2,7 @@ title = "Piezas intercambiables"
 
 intro = [
   { say = "¡Visitas! Cuidado con las chispas. Bienvenidos a la Fundición de Relojería, donde nació cada engranaje del archipiélago." },
-  { say = "Nuestra regla era sencilla: cualquier pieza, de cualquier banco, encaja en cualquier máquina. Desde la Estática, cada banco troquela a su manera. ¡Nada encaja!" },
+  { say = "Nuestra regla era sencilla: cualquier pieza, de cualquier banco, encaja en cualquier máquina. Luego la tormenta descuadró todos los bancos. Ahora cada uno troquela a su manera, ¡y nada encaja!" },
   { say = "Mi báscula necesita que cada pieza responda a dos preguntas: ¿cómo te llamas y cuánto pesas?" },
   { say = "Tipos distintos, mismas preguntas. En Rust, un conjunto compartido de preguntas se llama *trait*." },
 ]
@@ -185,9 +185,9 @@ tests = '''
 '''
 
 hints = [
-  '''El compilador dice que a `Spring` le faltan `name` y `weight`. Copia las dos firmas de métodos del trait dentro de `impl Part for Spring { }` y dales cuerpo, igual que en el impl de `Cog`.''',
-  '''Los otros dos impls son iguales: `impl Part for Lens { ... }` e `impl Part for u32 { ... }`. Dentro del impl de `u32`, `self` es un `&u32`, así que el peso es `*self`.''',
-  '''`label` llama a los métodos del trait: `format!("{} ({}g)", part.name(), part.weight())`.''',
+  '''Lee el primer error, E0046 en `impl Part for Spring`: no están implementados todos los elementos del trait, faltan `name` y `weight`. Un bloque `impl Part for ...` tiene que definir todos los métodos que declara el trait. `Lens` y `u32` aún no tienen impl, de ahí los errores siguientes.''',
+  '''Copia las dos firmas del trait en cada impl y dales cuerpo, como hace `Cog`. Puedes implementar tu propio trait para un tipo integrado: en `impl Part for u32`, `self` es un `&u32`, así que el peso es `*self`. `label` solo llama a los métodos del trait sobre `part`.''',
+  '''`impl Part for Spring { fn name(&self) -> String { format!("spring-{}", self.coils) } fn weight(&self) -> u32 { self.coils * 3 + 1 } }`. La misma forma para `Lens` (`format!("lens-{}mm", self.mm)`, `self.mm / 2`) y para `u32` (`"scrap".to_string()`, `*self`). `label`: `format!("{} ({}g)", part.name(), part.weight())`.''',
 ]
 
 solution = '''

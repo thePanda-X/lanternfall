@@ -3,7 +3,7 @@ title = "La Cadena de Montaje"
 intro = [
   { say = "*KA-CHUNK* ... *KA-CHUNK* ... TIPO DE PIEZA INCORRECTO. CADENA DETENIDA. *fzzt*" },
   { say = "Ahí la tienes. La Cadena de Montaje construyó la linterna de cada baliza del archipiélago. Cada engranaje, muelle y lente pasó por aquí." },
-  { say = "La Estática le revolvió el programa. Ahora el cajón de piezas está cerrado a cal y canto, y la cinta solo acepta UN tipo de pieza por tanda. ¡Y una linterna necesita de todo!" },
+  { say = "Algo de esa tormenta le cruzó los cables. Ahora el cajón de piezas está cerrado a cal y canto, y la cinta solo acepta UN tipo de pieza por tanda. ¡Y una linterna necesita de todo!" },
   { say = "Aquí está todo lo de la fundición a la vez: módulos y `pub`, traits y una idea nueva. Una cinta que lleve tipos *distintos* juntos." },
 ]
 outro = [
@@ -283,9 +283,9 @@ tests = '''
 '''
 
 hints = [
-  '''Empieza por la privacidad: añade `pub` a `trait Part`, a `fn new` en `impl Cog` y al campo `coils`. Los métodos de un trait no necesitan su propio `pub`: son tan públicos como el trait.''',
-  '''La cinta: `pub struct AssemblyLine { parts: Vec<Box<dyn Part>> }`, y luego `impl AssemblyLine { ... }` con `pub fn new() -> AssemblyLine` y `pub fn add(&mut self, part: Box<dyn Part>)`. Quita todos los `<T>`.''',
-  '''`total_weight`: `self.parts.iter().map(|p| p.weight()).sum()`. `manifest`: `self.parts.iter().map(|p| p.label()).collect()`. Las llamadas a métodos atraviesan el `Box` sin más.''',
+  '''Empieza por E0603 `trait Part is private`: todo lo que hay dentro de `mod parts` es privado salvo que diga `pub`, y tanto `mod line` como `main` entran desde fuera. Luego la cinta: `AssemblyLine<T>` guarda un solo tipo `T`, pero `main` añade un `Box<Cog>`, un `Box<Spring>` y un `Box<Lens>`.''',
+  '''Haz `pub` el trait, `Cog::new` y el campo `coils` (los métodos de un trait son tan públicos como el trait). Para una cinta de piezas mezcladas, guarda objetos trait, `Box<dyn Part>`, y quita el `<T>` del struct y de su impl. Las llamadas a métodos atraviesan el `Box`, así que `iter().map(...)` sirve para los dos totales.''',
+  '''`pub trait Part`, `pub fn new`, `pub coils: u32`. Luego `pub struct AssemblyLine { parts: Vec<Box<dyn Part>> }` e `impl AssemblyLine { pub fn new() -> AssemblyLine { AssemblyLine { parts: Vec::new() } } pub fn add(&mut self, part: Box<dyn Part>) { self.parts.push(part); } ... }`. `total_weight`: `self.parts.iter().map(|p| p.weight()).sum()`. `manifest`: `self.parts.iter().map(|p| p.label()).collect()`.''',
 ]
 
 solution = '''

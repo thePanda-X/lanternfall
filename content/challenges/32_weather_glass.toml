@@ -10,7 +10,7 @@ intro = [
 ]
 outro = [
   { who = "Surveyor Juno", say = "\"Fog, 800 m visibility. Survey: yes.\" Oh, I've missed that little voice." },
-  { who = "Surveyor Juno", say = "I'll raise the north bridge to the Guild Hall. Guildmaster Orla has been asking about you." },
+  { who = "Surveyor Juno", say = "And look, the north bridge to the Guild Hall has its planks back. Guildmaster Orla has been asking about you." },
   { who = "Ferrous", say = "An enum whose variants carry data... Remember this one. The Lantern Network speaks in exactly this shape." },
 ]
 
@@ -191,9 +191,9 @@ tests = '''
 '''
 
 hints = [
-  '''Guards don't count for exhaustiveness: the compiler worries about thick fog and heavy rain. Add a last arm `_ => false,` to `can_survey`.''',
-  '''For `forecast`, one `match` with an arm per case, each producing a `String`: `Weather::Fog { visibility } => format!("fog, {visibility} m visibility"),`. Use `"clear".to_string()` for the clear arm.''',
-  '''Put the lightning storm first: `Weather::Storm { wind, lightning: true } => format!("storm, wind {wind}, lightning!"),` then `Weather::Storm { wind, .. } => ...`. For `storm_wind`: `if let Weather::Storm { wind, .. } = w { *wind } else { 0 }`.''',
+  '''`can_survey` doesn't compile: E0004, non-exhaustive patterns, with fog and rain not covered. The guarded arms only match *some* fog and *some* rain, and the compiler never counts guards when it checks that every case is handled.''',
+  '''A last catch-all arm (`_ =>`) covers whatever the guards let through. For `forecast`, one `match` with a `format!` per arm. Arms are tried top to bottom, so put the storm with `lightning: true` before the other storms. `storm_wind` is a job for `if let`.''',
+  '''`can_survey`: add `_ => false,` at the end. `forecast`: `match w { Weather::Clear => "clear".to_string(), Weather::Fog { visibility } => format!("fog, {visibility} m visibility"), Weather::Rain(mm) => format!("rain, {mm} mm"), Weather::Storm { wind, lightning: true } => format!("storm, wind {wind}, lightning!"), Weather::Storm { wind, .. } => format!("storm, wind {wind}") }`. `storm_wind`: `if let Weather::Storm { wind, .. } = w { *wind } else { 0 }`.''',
 ]
 
 solution = '''

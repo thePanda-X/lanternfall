@@ -10,7 +10,7 @@ intro = [
 ]
 outro = [
   { who = "Old Pike", say = "Look at that. Sorted, weighed, and the little ones back in the sea where they belong." },
-  { who = "Old Pike", say = "I'll lower the footbridge to the north side. Captain Brine has been stuck over there for weeks." },
+  { who = "Old Pike", say = "I'll lay new planks on the north footbridge. Captain Brine has been stuck over there for weeks." },
 ]
 
 lesson = '''
@@ -105,9 +105,9 @@ tests = '''
 '''
 
 hints = [
-  '''For `heaviest`, start with `let mut best = (0, catch[0]);` then loop with `for (i, &w) in catch.iter().enumerate()`.''',
-  '''Only replace `best` when `w > best.1`. Using `>` instead of `>=` keeps the first fish on ties.''',
-  '''For `split_catch`: two `let mut` totals, one loop with an `if`, and finally return `(keep, back)`.''',
+  '''Both functions stop at `todo!()`. Watch the edge cases the checks use: in `heaviest`, ties go to the **first** fish (two 9 kg fish in the first example), and in `split_catch` a fish of exactly 10 kg is kept.''',
+  '''`.iter().enumerate()` gives each fish's index along with its weight. Remember the best `(index, weight)` tuple so far and replace it only on a strictly heavier fish. `split_catch` needs two running totals, returned together as a tuple.''',
+  '''`heaviest`: `let mut best = (0, catch[0]); for (i, &w) in catch.iter().enumerate() { if w > best.1 { best = (i, w); } } best`. `split_catch`: two `let mut` totals, one `for w in catch` with an `if w >= 10`, then `(keep, back)`.''',
 ]
 
 solution = '''

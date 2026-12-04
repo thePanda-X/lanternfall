@@ -157,9 +157,9 @@ tests = '''
 '''
 
 hints = [
-  '''`crate_label` is a `match contents { Some(item) => ..., None => ... }`. Build the text with `format!("crate of {item}")`, and turn `"empty crate"` into a `String` with `.to_string()`.''',
-  '''`weight_or_zero` is one call: `weight.unwrap_or(0)`. And `with_crate` is `weight.map(|kg| kg + 5)`.''',
-  '''For `first_full`, loop with `for (i, c) in crates.iter().enumerate()` and `if c.is_some() { return Some(i); }`. After the loop, return `None`.''',
+  '''Every function is still `todo!()`, so the tests panic with `not yet implemented`. Each one takes an `Option`: for each, decide what should happen for a `Some` and what for a `None`.''',
+  '''`crate_label` is a `match` with a `Some(item)` arm and a `None` arm. `Option` has ready-made helpers for the next two: `unwrap_or` (a fallback for `None`) and `map` (change the value inside a `Some`, leave `None` alone). For `first_full`: `.iter().enumerate()` and `is_some()`.''',
+  '''`crate_label`: `match contents { Some(item) => format!("crate of {item}"), None => "empty crate".to_string() }`. `weight_or_zero`: `weight.unwrap_or(0)`. `with_crate`: `weight.map(|kg| kg + 5)`. `first_full`: `for (i, c) in crates.iter().enumerate() { if c.is_some() { return Some(i); } } None`.''',
 ]
 
 solution = '''

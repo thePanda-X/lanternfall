@@ -10,7 +10,7 @@ intro = [
 
 complete = [
   { say = "La baliza del Gremio está encendida. Escucha: está enviando su primer informe en un año." },
-  { say = "He bajado el viejo puente del mirador oeste. En los días claros se ve el Desguace desde allí. Aunque ya casi no hay días claros." },
+  { say = "Y el viejo puente del mirador oeste se ha reparado solo. En los días claros se ve el Desguace desde allí. Aunque ya casi no hay días claros." },
   { say = "¡Cuatro balizas! Y llevamos con nosotros la carta del Gremio. Próxima parada: el Desguace, donde nada tiene garantizado estar donde debería." },
 ]
 

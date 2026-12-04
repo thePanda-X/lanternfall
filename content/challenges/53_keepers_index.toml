@@ -5,7 +5,7 @@ mode = "test"
 
 intro = [
   { who = "Archivist Moth", say = "You've earned the restricted stacks. These are the Keepers' own logs: every Keeper, every island, every year they kept watch." },
-  { who = "Archivist Moth", say = "My index-engine sorts and sifts them, but it takes its instructions as little rules: 'sort by this', 'keep only that'. The Static scrambled the rules." },
+  { who = "Archivist Moth", say = "My index-engine sorts and sifts them, but it takes its instructions as little rules: 'sort by this', 'keep only that'. The night the Static came, every rule card in the drawer went blank." },
   { who = "Ferrous", say = "Little rules you pass around as values -- closures! Rust's lambdas. The Rust-specific part is how they *capture* the variables around them: by borrowing, or by taking ownership with `move`." },
 ]
 outro = [
@@ -46,6 +46,15 @@ fn at_least(min: u32)
 ```
 
 Every closure has its own unnamed type, so we write `impl Fn(u32) -> bool`: "some type you can call with a `u32` that returns a `bool`". The same syntax works for parameters: `fn apply(rule: impl Fn(u32) -> bool)`.
+
+# `Fn`, `FnMut`, `FnOnce`
+What a closure does with its captures decides which of three traits it implements, and so where you may pass it:
+
+- `Fn`: only **reads** its captures. It can be called any number of times. Our rules are `Fn`.
+- `FnMut`: **changes** its captures (bumps a counter, pushes to a `Vec`). It can be called many times, but needs `&mut` access, so you hold it in a `let mut`.
+- `FnOnce`: **consumes** something it captured (moves it out, drops it), so it can be called only once.
+
+Every `Fn` is also `FnMut`, and every closure is at least `FnOnce`. So a parameter `impl FnOnce()` accepts any closure, and `impl Fn()` is the strictest thing to ask for. `move` is about *how* a closure captures (by value), not which trait it gets: a `move` closure that only reads is still `Fn`. You'll meet `FnOnce` again in the Hive: `thread::spawn` runs its closure exactly once.
 
 # Sorting and picking by key
 ```rust
@@ -246,9 +255,9 @@ tests = '''
 '''
 
 hints = [
-  '''The compiler's `help:` says it: the closure borrows `min_pages`, but `min_pages` dies when `at_least` returns. Write `move |log| log.pages >= min_pages` so the closure keeps its own copy.''',
-  '''`count_where`: `logs.iter().filter(|l| rule(l)).count()`. `sort_by_year`: `logs.sort_by_key(|l| l.year);` (it's stable). `longest_log`: `logs.iter().max_by_key(|l| (l.pages, l.year))`.''',
-  '''Grouping: `let mut map = HashMap::new(); for l in logs { map.entry(l.island.clone()).or_default().push(l.keeper.clone()); } map`. The function signature tells `or_default` that the values are `Vec<String>`.''',
+  '''Read the error E0373: the closure may outlive `at_least`, but it borrows `min_pages`, which is dropped when `at_least` returns. The rule you hand back would point at a variable that no longer exists.''',
+  '''Put `move` in front of the closure so it owns its own copy of `min_pages`. For the rest: `filter` + `count` (call `rule` like a function), `sort_by_key` (it's stable), `max_by_key` with a tuple key to break ties, and `entry(...).or_default()` to group.''',
+  '''`move |log| log.pages >= min_pages`. `count_where`: `logs.iter().filter(|l| rule(l)).count()`. `sort_by_year`: `logs.sort_by_key(|l| l.year);`. `longest_log`: `logs.iter().max_by_key(|l| (l.pages, l.year))`. `keepers_by_island`: `let mut map: HashMap<String, Vec<String>> = HashMap::new(); for l in logs { map.entry(l.island.clone()).or_default().push(l.keeper.clone()); } map`.''',
 ]
 
 solution = '''

@@ -43,7 +43,7 @@ idle = [
   { say = "Todo endereço aponta para algum lugar. Um slice de string é a mesma coisa: aponta para dentro do original." },
 ]
 done = [
-  { say = "Baixei a ponte do tribunal. O Guardião está esperando por você. Boa sorte." },
+  { say = "O caminho para o tribunal está aberto. O Guardião está esperando por você. Boa sorte." },
 ]
 
 [[npc]]

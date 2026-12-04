@@ -5,7 +5,7 @@ mode = "test"
 
 intro = [
   { who = "Smith Brann", say = "Visitors! Mind the sparks. Welcome to the Clockwork Foundry, where every gear in the archipelago was born." },
-  { who = "Smith Brann", say = "Our rule was simple: any part, from any bench, fits any machine. Since the Static, every bench stamps its parts differently. Nothing fits!" },
+  { who = "Smith Brann", say = "Our rule was simple: any part, from any bench, fits any machine. Then the storm knocked every bench out of true. Now each one stamps its parts its own way, and nothing fits!" },
   { who = "Smith Brann", say = "My scale needs every part to answer two questions: what are you called, and how heavy are you?" },
   { who = "Ferrous", say = "Different types, same questions. In Rust, a shared set of questions is called a *trait*." },
 ]
@@ -188,9 +188,9 @@ tests = '''
 '''
 
 hints = [
-  '''The compiler says `Spring` is missing `name` and `weight`. Copy the two method signatures from the trait into `impl Part for Spring { }` and give them bodies, just like the `Cog` impl.''',
-  '''The other two impls look the same: `impl Part for Lens { ... }` and `impl Part for u32 { ... }`. Inside the `u32` impl, `self` is a `&u32`, so the weight is `*self`.''',
-  '''`label` calls the trait methods: `format!("{} ({}g)", part.name(), part.weight())`.''',
+  '''Read the first error, E0046 on `impl Part for Spring`: not all trait items implemented, `name` and `weight` are missing. An `impl Part for ...` block must define every method the trait declares. `Lens` and `u32` have no impl at all yet, hence the later errors.''',
+  '''Copy the two signatures from the trait into each impl and give them bodies, like `Cog` does. You may implement your own trait for a built-in type: in `impl Part for u32`, `self` is a `&u32`, so the weight is `*self`. `label` just calls the trait methods on `part`.''',
+  '''`impl Part for Spring { fn name(&self) -> String { format!("spring-{}", self.coils) } fn weight(&self) -> u32 { self.coils * 3 + 1 } }`. The same shape for `Lens` (`format!("lens-{}mm", self.mm)`, `self.mm / 2`) and for `u32` (`"scrap".to_string()`, `*self`). `label`: `format!("{} ({}g)", part.name(), part.weight())`.''',
 ]
 
 solution = '''

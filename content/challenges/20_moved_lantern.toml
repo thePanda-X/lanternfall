@@ -78,8 +78,9 @@ The Warden holds the brass lantern
 '''
 
 hints = [
-  '''Read the error: `value borrowed here after move`. The line `let gift = lantern;` moved the String out of `lantern`.''',
-  '''Give the Warden a copy instead: `let gift = lantern.clone();`''',
+  '''Read the error: E0382, `borrow of moved value: lantern`. The line `let gift = lantern;` doesn't copy the `String`, it *moves* it, so `lantern` holds nothing by the time the first `println!` runs.''',
+  '''Both variables need a `String` of their own. `.clone()` makes a full, independent copy of a value.''',
+  '''`let gift = lantern.clone();`''',
 ]
 
 forbid = [

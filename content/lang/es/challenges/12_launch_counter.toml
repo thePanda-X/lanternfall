@@ -45,7 +45,7 @@ Los parámetros también son inmutables por defecto. Para cambiar uno localmente
 '''
 
 task = '''
-- `steps_to_calm(height)`: si la altura es par, divídela entre dos; si es impar, multiplícala por tres y súmale 1. Cuenta los pasos hasta que la altura llegue a 1. Usa `loop` y `break` con un valor.
+- `steps_to_calm(height)`: si la altura es par, divídela entre dos; si es impar, multiplícala por tres y súmale 1. Cuenta los pasos hasta que la altura llegue a 1. No puedes saber de antemano cuántos pasos habrá, y para eso justo sirve `loop` con `break steps;` (un `break` que devuelve un valor). Un `while` también valdría, pero prueba la herramienta nueva.
 - `launch_index(waves)`: encuentra el primer índice `i` en el que `waves[i]` y `waves[i + 1]` son ambos menores que 3. Devuelve `-1` si no hay ningún sitio así.
 '''
 
@@ -120,9 +120,9 @@ tests = '''
 '''
 
 hints = [
-  '''Cambia el parámetro a `mut height: u64` para poder actualizarlo, y lleva la cuenta con `let mut steps = 0;`.''',
-  '''Dentro del `loop`: si `height <= 1`, `break steps;`. Si no, actualiza la altura con una expresión `if` y suma 1 a `steps`. Haz que el `loop` sea la última expresión de la función.''',
-  '''Para `launch_index`: `for i in 0..waves.len() - 1` y dentro, `if waves[i] < 3 && waves[i + 1] < 3 { return i as i32; }`. Después del bucle, devuelve `-1`.''',
+  '''Las dos funciones se paran en `todo!()`. En `steps_to_calm` no se sabe de antemano cuántos pasos habrá, y `height` aún no puede cambiar porque el parámetro no es `mut`. En `launch_index`, cuidado con el último índice: `waves[i + 1]` tiene que quedar dentro del array.''',
+  '''`loop` se repite hasta un `break`, y `break steps;` hace que todo el `loop` valga `steps`, así que el `loop` puede ser la última expresión de la función. Para `launch_index`, un `for` sobre `0..waves.len() - 1` con un `return` anticipado; `as i32` convierte el índice.''',
+  '''`fn steps_to_calm(mut height: u64) -> u32 { let mut steps = 0; loop { if height <= 1 { break steps; } height = if height % 2 == 0 { height / 2 } else { height * 3 + 1 }; steps += 1; } }`. `launch_index`: `for i in 0..waves.len() - 1 { if waves[i] < 3 && waves[i + 1] < 3 { return i as i32; } }` y luego `-1`.''',
 ]
 
 solution = '''

@@ -181,9 +181,9 @@ tests = '''
 '''
 
 hints = [
-  '''El error dice que el patrón `Direction::West` no está cubierto. Añade el brazo que falta: `Direction::West => 'W',`. Luego escribe `turn_right` y `step` igual: un `match self` con cuatro brazos.''',
-  '''En `walk`, ten `let mut x = 0;` y `let mut y = 0;`, y recorre `route.chars()`. Convierte cada char en una dirección con un `match`: `'N' => Direction::North,` ... y `_ => continue,` para todo lo demás.''',
-  '''Después da el paso: `let (dx, dy) = dir.step(); x += dx; y += dy;`. Tras el bucle, devuelve `(x, y)`.''',
+  '''Lee el error del `match self` de `letter`: E0004, non-exhaustive patterns, `Direction::West` not covered. Un `match` sobre un enum tiene que cubrir todas las variantes, y a este se le ha olvidado una dirección.''',
+  '''Añade el brazo que falta y escribe `turn_right` y `step` igual: un `match self` con un brazo por dirección. En `walk`, recorre `route.chars()` y convierte cada letra en una `Direction` con un `match`; un brazo comodín `_` puede hacer `continue` para saltarse las marcas de la Estática.''',
+  '''`letter` necesita `Direction::West => 'W',`. `walk`: `let (mut x, mut y) = (0, 0); for c in route.chars() { let dir = match c { 'N' => Direction::North, 'E' => Direction::East, 'S' => Direction::South, 'W' => Direction::West, _ => continue }; let (dx, dy) = dir.step(); x += dx; y += dy; } (x, y)`.''',
 ]
 
 solution = '''

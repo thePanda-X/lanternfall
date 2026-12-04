@@ -35,7 +35,7 @@ say = "A trait requirement isn't met. The usual suspects: (1) `?` in a function 
 say = "Wrong number of arguments: the function wants a different count than you gave it. Compare your call with the function's signature."
 
 [E0106]
-say = "The compiler needs to know where a returned reference comes from. If you return a `&str`, it must point into one of the inputs. Usually you can either return an owned `String`, or take a `&str` parameter and return a slice of it."
+say = "A reference is missing its lifetime: the compiler can't tell how long it stays valid. If a function returns a reference and has several reference inputs, name a lifetime and tie the result to the inputs it may borrow from: `fn longer<'a>(a: &'a str, b: &'a str) -> &'a str`. A struct that holds a reference declares one too: `struct WorkOrder<'a> { part: &'a str }`, then `impl<'a> WorkOrder<'a>`. If the value doesn't need to borrow at all, returning or storing an owned `String` also works."
 
 [E0381]
 say = "A variable is used before it was ever given a value. Rust has no 'undefined' or default value: give the variable a value on every path before reading it."

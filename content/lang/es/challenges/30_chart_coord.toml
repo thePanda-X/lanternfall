@@ -2,12 +2,12 @@ title = "Las chinchetas de Tam"
 
 intro = [
   { say = "¿Eres Vigía? Ay, qué bien. Ay, no. No mires las cartas. Por favor, no mires las cartas." },
-  { say = "Apunto cada chincheta como dos números. ¡Desde que llegó la Estática, la mitad están al revés! ¿(5, 2) es cinco al este o cinco al norte? NADIE LO SABE." },
+  { say = "Apunto cada chincheta como dos números. ¡Y la Estática ha dado la vuelta a la mitad! ¿(5, 2) es cinco al este o cinco al norte? NADIE LO SABE." },
   { say = "Dos números a pelo en una tupla, y nada que diga cuál es cuál. Lo que necesitas es un struct: datos con campos con nombre." },
 ]
 outro = [
   { say = "`x` es el este, `y` es el norte, y lo PONE, ahí mismo, en el código. No vuelvo a usar una tupla a pelo para una chincheta." },
-  { say = "La Agrimensora Juno está en la colina de la brújula. Voy a bajar el puente del este para que puedas llegar hasta ella." },
+  { say = "¡Escucha ese crujido! El puente del este acaba de recomponer sus tablones. La Agrimensora Juno está en la colina de la brújula; ve a saludarla." },
 ]
 
 lesson = '''
@@ -163,9 +163,9 @@ tests = '''
 '''
 
 hints = [
-  '''`pin` es una sola línea: `Coord { x, y }`. Para `from_tam`, desestructura primero la tupla: `let (y, x) = pin;` y luego construye la `Coord` de la misma forma.''',
-  '''Dentro de un método, llegas a los campos a través de `self` y `other`: `self.x - other.x`. Los enteros tienen un método `.abs()` para el valor absoluto.''',
-  '''`shift` modifica la coordenada en el sitio y no devuelve nada: `self.x += dx;` y lo mismo para `y`.''',
+  '''Todas las funciones siguen en `todo!()`, así que cada test entra en pánico con `not yet implemented`. El nombre del test que falla te dice qué función comprueba. Empieza por `pin`: solo tiene que construir un `Coord`.''',
+  '''Atajo de inicialización de campos: si una variable se llama igual que un campo, basta con escribir el nombre. En `from_tam`, desestructura antes la tupla; fíjate en qué número va primero. En los métodos, llega a los campos a través de `self` y `other`. Los enteros tienen un método `.abs()`.''',
+  '''`pin`: `Coord { x, y }`. `from_tam`: `let (y, x) = pin; Coord { x, y }`. `distance_to`: `(self.x - other.x).abs() + (self.y - other.y).abs()`. `shift`: `self.x += dx; self.y += dy;`.''',
 ]
 
 solution = '''

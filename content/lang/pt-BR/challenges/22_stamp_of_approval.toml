@@ -112,9 +112,9 @@ tests = '''
 '''
 
 hints = [
-  '''`stamp` precisa de `document: &mut String`.''',
-  '''`stamp_both` pode simplesmente chamar `stamp(a);` e `stamp(b);`. Eles já são `&mut String`.''',
-  '''Para `revoke`: `let mark = " [APROVADO]"; if document.ends_with(mark) { let keep = document.len() - mark.len(); document.truncate(keep); }`''',
+  '''Leia o E0596, `cannot borrow *document as mutable, as it is behind a & reference`: `stamp` recebeu só um empréstimo compartilhado, somente leitura, então não pode mudar a `String`.''',
+  '''Uma função que muda o argumento recebe um empréstimo mutável, `&mut`. `stamp_both` já tem dois e pode repassá-los. Para `revoke`, `ends_with` olha o fim de uma string e `truncate` corta uma `String` para um tamanho em bytes.''',
+  '''`fn stamp(document: &mut String)`. `stamp_both`: `stamp(a); stamp(b);`. `revoke`: `let mark = " [APROVADO]"; if document.ends_with(mark) { let keep = document.len() - mark.len(); document.truncate(keep); }`''',
 ]
 
 solution = '''

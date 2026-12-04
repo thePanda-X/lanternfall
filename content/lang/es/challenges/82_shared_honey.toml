@@ -7,7 +7,7 @@ intro = [
 ]
 outro = [
   { say = "Cinco mil cincuenta gotas. Exactamente cinco mil cincuenta. Me dan ganas de llorar." },
-  { say = "He bajado el puente oeste. El Telar de Panal está por allí, traqueteando. Habla un poco raro." },
+  { say = "El puente oeste está reparado, tablón a tablón. El Telar de Panal está por allí, traqueteando. Habla un poco raro." },
   { say = "De Rc a Arc, y todos los accesos a través del cerrojo. El compilador ni siquiera dejó arrancar la versión con la carrera. A eso se refieren los rustáceos con 'concurrencia sin miedo'." },
 ]
 
@@ -16,7 +16,7 @@ lesson = '''
 Los canales mueven datos de un sitio a otro. Pero a veces muchos hilos necesitan de verdad los **mismos** datos: un tarro de miel, un recuento. Te hacen falta dos cosas: propiedad compartida y un cerrojo.
 
 # `Arc`: propiedad compartida entre hilos
-Quizá conozcas `Rc` (contador de referencias): varios propietarios, y se libera cuando se va el último. Su contador no es seguro entre hilos, así que el compilador se niega a enviar un `Rc` a otro hilo (error E0277: "`Rc<...>` cannot be sent between threads safely").
+¿Recuerdas el `Rc` que usaste en la Torre de Señales? Varios propietarios de un mismo valor, que se libera cuando se va el último. Su contador no es seguro entre hilos, así que el compilador se niega a enviar un `Rc` a otro hilo (error E0277: "`Rc<...>` cannot be sent between threads safely").
 
 `Arc` es el contador de referencias **atómico**: la misma idea, con un contador seguro entre hilos y algo más lento. Por eso Rust tiene los dos: solo pagas por las operaciones atómicas cuando las necesitas.
 
@@ -37,6 +37,8 @@ En Java o C#, el cerrojo va separado de los datos que protege, y nada te impide 
 }   // aquí se suelta el guard: desbloqueado
 ```
 
+En la Torre de Señales, `Rc` iba con `RefCell` para permitir cambios; entre hilos, la pareja es `Arc` + `Mutex`.
+
 `lock()` devuelve un **guard**. Mientras exista, tienes los datos; cuando se suelta (al final de su ámbito o con `drop(guard)`), el cerrojo se abre de nuevo. No hay ningún `unlock()` que olvidar. Devuelve un `Result` porque un cerrojo queda "envenenado" si un hilo entró en pánico mientras lo tenía. Lo habitual es responder con `.unwrap()`.
 
 # `Send` y `Sync`
@@ -45,11 +47,16 @@ Son traits marcadores que el compilador controla por ti:
 - `Sync`: se puede **compartir** (`&T`) entre hilos sin peligro. `Mutex<T>` lo es, y por eso `Arc<Mutex<T>>` es la combinación clásica.
 
 Casi nunca los implementarás tú. Son el motivo por el que en Rust las carreras de datos son errores de compilación.
+
+# Un `static Mutex` no necesita `Arc`
+Un `static` vive durante todo el programa, así que todos los hilos ya pueden llegar a él: `static LOG: Mutex<Vec<u32>> = Mutex::new(Vec::new());`. La función `sniff` que te damos guarda así su libro de visitas. `Arc` es para datos que creas en tiempo de ejecución, como el tarro de Hazel.
 '''
 
 task = '''
 - Arregla `fill_jar(hauls)`: una obrera por cosecha la vierte en el tarro compartido. Devuelve el total del tarro cuando hayan terminado todas las obreras.
-- Implementa `tally_flowers(visits)`: una obrera por cada lista de visitas. Cada obrera cuenta sus flores en un único `HashMap<String, u32>` compartido. Devuelve el recuento como pares `(flower, count)`, **ordenados** por el nombre de la flor.
+- Implementa `tally_flowers(visits)`: un **hilo** obrero por cada lista de visitas. Cada obrera huele cada una de sus flores con `sniff` y la cuenta en un único `HashMap<String, u32>` compartido. Devuelve el recuento como pares `(flower, count)`, **ordenados** por el nombre de la flor.
+
+`sniff` ya viene dada: devuelve el nombre de la flor y firma el libro de visitas de Hazel con el hilo que la ha olido. Déjala como está. Las comprobaciones leen el libro, así que cada lista se tiene que oler en su propio hilo obrero, no en `tally_flowers`.
 '''
 
 examples = '''
@@ -69,6 +76,12 @@ tally_flowers(vec![
   //  ("tomillo", 1)]
 tally_flowers(vec![])              // []
 tally_flowers(vec![vec![], vec![]]) // []
+
+// El libro de visitas tras el primer recuento:
+// 3 hilos obreros distintos, uno por lista.
+// Oler en el propio tally_flowers, o todas
+// las listas en un solo hilo, no pasa la
+// comprobación.
 ```
 '''
 
@@ -76,7 +89,20 @@ starter = '''
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
-use std::thread;
+use std::thread::{self, ThreadId};
+
+// El libro de visitas de Hazel: qué hilos han olido flores. No lo toques.
+static SNIFFERS: Mutex<Vec<ThreadId>> = Mutex::new(Vec::new());
+
+// Una obrera huele una flor para saber su nombre (y firma el libro de visitas).
+fn sniff(flower: &str) -> String {
+    let me = thread::current().id();
+    let mut sniffers = SNIFFERS.lock().unwrap();
+    if !sniffers.contains(&me) {
+        sniffers.push(me);
+    }
+    flower.to_string()
+}
 
 // Cada obrera vierte su cosecha en el único tarro de miel compartido.
 fn fill_jar(hauls: Vec<u32>) -> u32 {
@@ -95,7 +121,7 @@ fn fill_jar(hauls: Vec<u32>) -> u32 {
     total
 }
 
-// Una obrera por lista de visitas; todas cuentan en UN solo mapa compartido.
+// Una obrera por lista de visitas; cada una huele sus flores y las cuenta en UN solo mapa compartido.
 // Devuelve pares (flower, count) ordenados por el nombre de la flor.
 fn tally_flowers(visits: Vec<Vec<String>>) -> Vec<(String, u32)> {
     todo!()
@@ -122,47 +148,88 @@ tests = '''
         assert_eq!(fill_jar(vec![]), 0);
     }
 
+    use std::sync::MutexGuard;
+
+    // Un recuento cada vez: todos comparten el libro de visitas de Hazel.
+    static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+
+    fn my_turn() -> MutexGuard<'static, ()> {
+        let turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+        SNIFFERS.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        turn
+    }
+
+    fn check_sniffers(lists_with_flowers: usize) {
+        let sniffers = SNIFFERS.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        assert!(
+            !sniffers.contains(&std::thread::current().id()),
+            "tally_flowers ha olido flores él mismo: el hilo obrero de cada lista debería oler sus propias flores"
+        );
+        assert_eq!(
+            sniffers.len(),
+            lists_with_flowers,
+            "cada lista de visitas necesita su propio hilo obrero que huela sus flores con `sniff`"
+        );
+    }
+
     #[test]
     fn tallies_flowers_from_every_worker() {
+        let _turn = my_turn();
         let visits = vec![
-            strs(&["jara", "romero"]),
-            strs(&["jara"]),
-            strs(&["tomillo", "jara", "romero"]),
+            strs(&["clover", "heather"]),
+            strs(&["clover"]),
+            strs(&["thyme", "clover", "heather"]),
         ];
         let expected = vec![
-            ("jara".to_string(), 3),
-            ("romero".to_string(), 2),
-            ("tomillo".to_string(), 1),
+            ("clover".to_string(), 3),
+            ("heather".to_string(), 2),
+            ("thyme".to_string(), 1),
         ];
         assert_eq!(tally_flowers(visits), expected);
+        check_sniffers(3);
     }
 
     #[test]
     fn no_visits() {
+        let _turn = my_turn();
         assert_eq!(tally_flowers(vec![]), vec![]);
         assert_eq!(tally_flowers(vec![vec![], vec![]]), vec![]);
+        check_sniffers(0);
     }
 
     #[test]
     fn a_whole_meadow() {
-        let names = ["amapola", "borraja", "clavel", "dalia"];
+        let _turn = my_turn();
+        let names = ["aster", "borage", "clover", "daisy"];
         let visits: Vec<Vec<String>> =
             (0..20).map(|w| (0..40).map(|i| names[(w + i) % 4].to_string()).collect()).collect();
         let expected: Vec<(String, u32)> = names.iter().map(|n| (n.to_string(), 200)).collect();
         assert_eq!(tally_flowers(visits), expected);
+        check_sniffers(20);
     }
 '''
 
 hints = [
-  '''El compilador dice que `Rc<Mutex<u32>>` no se puede enviar entre hilos de forma segura. Cambia `Rc::new` por `Arc::new` y `Rc::clone` por `Arc::clone`. No hace falta cambiar nada más en `fill_jar`.''',
-  '''Para `tally_flowers`: `let tally = Arc::new(Mutex::new(HashMap::new()));`. En el bucle, clona el `Arc` para cada obrera, y dentro del hilo: `let mut map = tally.lock().unwrap();` y `*map.entry(flower).or_insert(0) += 1;` para cada flor.''',
-  '''Cuando hayas hecho `join` de todas las obreras, lee el resultado: `let map = tally.lock().unwrap(); let mut pairs: Vec<(String, u32)> = map.iter().map(|(k, v)| (k.clone(), *v)).collect(); pairs.sort(); pairs`.''',
+  '''Lee el error E0277 de `fill_jar`: "`Rc<Mutex<u32>>` cannot be sent between threads safely". El `Mutex` está bien; lo que no puede pasar a otro hilo es el tipo de propiedad compartida que lo envuelve.''',
+  '''`Arc` es el `Rc` seguro entre hilos: los mismos `new` y `clone`, con un contador atómico. Para `tally_flowers`, comparte un único `Arc<Mutex<HashMap<String, u32>>>`: cada obrera recibe su propio `Arc::clone`, bloquea el mapa y cuenta con `entry(...).or_insert(0)`. Haz join de todas las obreras antes de leer el mapa.''',
+  '''En `fill_jar`, `Rc::new` -> `Arc::new` y `Rc::clone` -> `Arc::clone`. Luego `let tally = Arc::new(Mutex::new(HashMap::new())); let mut workers = Vec::new(); for flowers in visits { let tally = Arc::clone(&tally); workers.push(thread::spawn(move || { let mut map = tally.lock().unwrap(); for flower in flowers { *map.entry(sniff(&flower)).or_insert(0) += 1; } })); } for w in workers { w.join().unwrap(); } let map = tally.lock().unwrap(); let mut pairs: Vec<(String, u32)> = map.iter().map(|(k, v)| (k.clone(), *v)).collect(); pairs.sort(); pairs`''',
 ]
 
 solution = '''
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
-use std::thread;
+use std::thread::{self, ThreadId};
+
+static SNIFFERS: Mutex<Vec<ThreadId>> = Mutex::new(Vec::new());
+
+fn sniff(flower: &str) -> String {
+    let me = thread::current().id();
+    let mut sniffers = SNIFFERS.lock().unwrap();
+    if !sniffers.contains(&me) {
+        sniffers.push(me);
+    }
+    flower.to_string()
+}
 
 fn fill_jar(hauls: Vec<u32>) -> u32 {
     let jar = Arc::new(Mutex::new(0));
@@ -188,7 +255,7 @@ fn tally_flowers(visits: Vec<Vec<String>>) -> Vec<(String, u32)> {
         workers.push(thread::spawn(move || {
             let mut map = tally.lock().unwrap();
             for flower in flowers {
-                *map.entry(flower).or_insert(0) += 1;
+                *map.entry(sniff(&flower)).or_insert(0) += 1;
             }
         }));
     }

@@ -6,7 +6,7 @@ mode = "test"
 intro = [
   { who = "Guildmaster Orla", say = "So you're the Keeper who untangled Tam's pins and calmed Juno's glass. Welcome to the Guild Hall." },
   { who = "Guildmaster Orla", say = "Every chart we draw is entered in the ledger: its name, its surveyor, its revision. Apprentices get copies. Old copies are checked against new ones." },
-  { who = "Guildmaster Orla", say = "But the ledger program can't copy a chart, compare two charts, or even print one. Since the Static, it's forgotten everything except how to complain." },
+  { who = "Guildmaster Orla", say = "But the ledger program can't copy a chart, compare two charts, or even print one. It's forgotten everything except how to complain. Static in its gears, I suspect." },
   { who = "Ferrous", say = "Copying, comparing, printing... Rust won't do any of those for a struct unless you ask. Luckily, asking takes one line." },
 ]
 outro = [
@@ -200,9 +200,9 @@ tests = '''
 '''
 
 hints = [
-  '''The compiler is unhappy about `.clone()`, `!=` and `{:?}`. One line above `struct Chart` fixes all three: `#[derive(Debug, Clone, PartialEq)]`.''',
-  '''`new`: `Self { name: name.to_string(), surveyor: surveyor.to_string(), revision: 1 }`. `revise`: `self.revision += 1;`.''',
-  '''`copy_for`: `Chart { surveyor: apprentice.to_string(), ..self.clone() }`. `is_newer_than`: `self.name == other.name && self.revision > other.revision`.''',
+  '''Read the errors in `main`: no method named `clone` (E0599), `!=` cannot be applied to `Chart` (E0369), and `Chart` doesn't implement `Debug` (E0277). Three errors, one cause: Rust won't copy, compare or print a struct unless you ask it to.''',
+  '''One `#[derive(...)]` line above `struct Chart` asks for all three: `Debug`, `Clone`, `PartialEq`. For `copy_for`, struct update syntax (`..something`) fills in every field you don't name yourself.''',
+  '''`#[derive(Debug, Clone, PartialEq)]`. `new`: `Self { name: name.to_string(), surveyor: surveyor.to_string(), revision: 1 }`. `revise`: `self.revision += 1;`. `copy_for`: `Chart { surveyor: apprentice.to_string(), ..self.clone() }`. `is_newer_than`: `self.name == other.name && self.revision > other.revision`.''',
 ]
 
 solution = '''
