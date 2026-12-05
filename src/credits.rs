@@ -21,7 +21,7 @@ impl Credits {
 
     /// Draw a frame. Returns true when the player continues past the end (or skips).
     pub fn frame(&mut self, pressed: bool) -> bool {
-        self.t += get_frame_time();
+        self.t += ui::frame_time();
         let t = self.t;
         let sw = ui::sw();
         let sh = ui::sh();

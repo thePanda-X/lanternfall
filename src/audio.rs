@@ -211,7 +211,8 @@ pub fn update(dt: f32) {
         let mut guard = a.borrow_mut();
         // Reborrow the RefMut as a plain &mut so the fields can be borrowed separately.
         let a = &mut *guard;
-        let step = dt / FADE_TIME;
+        // A negative step would make `clamp(-step, step)` panic (min > max).
+        let step = dt.max(0.0) / FADE_TIME;
         let d = a.duck_target - a.duck;
         a.duck += d.clamp(-step, step);
         for l in a.music.iter_mut().chain(a.ambience.iter_mut()).chain(a.fading.iter_mut()) {
@@ -337,6 +338,23 @@ mod tests {
         assert_eq!(group_of("voice_kid_10"), "voice_kid");
         assert_eq!(group_of("music_title"), "music_title");
         assert_eq!(group_of("sfx_run"), "sfx_run");
+    }
+
+    #[test]
+    fn negative_dt_does_not_panic() {
+        // The wall clock stepping back gave a frame time of about -0.24s and crashed here.
+        AUDIO.with(|a| {
+            let mut a = a.borrow_mut();
+            a.duck = 1.0;
+            a.duck_target = 0.7;
+            a.music = Some(Loop { name: "music_title".into(), level: 0.5, target: 1.0, ducks: true });
+        });
+        update(-0.2417);
+        AUDIO.with(|a| {
+            let a = a.borrow();
+            assert_eq!(a.duck, 1.0);
+            assert_eq!(a.music.as_ref().unwrap().level, 0.5);
+        });
     }
 
     #[test]

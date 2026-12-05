@@ -299,17 +299,8 @@ fn lookup(name: &'static str) -> (PathBuf, bool) {
 /// The first candidate whose `--version` works; else the first that starts at all (e.g. a
 /// rustup proxy with no toolchain installed, so the error can be shown); else just `name`.
 fn find_tool(name: &str) -> (PathBuf, bool) {
-    let mut candidates = vec![PathBuf::from(name)];
-    let exe = format!("{name}{}", std::env::consts::EXE_SUFFIX);
-    if let Some(home) = std::env::var_os("CARGO_HOME") {
-        candidates.push(PathBuf::from(home).join("bin").join(&exe));
-    }
-    let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" });
-    if let Some(home) = home {
-        candidates.push(PathBuf::from(home).join(".cargo").join("bin").join(&exe));
-    }
     let mut starts = None;
-    for c in candidates {
+    for c in tool_candidates(name, cfg!(target_os = "macos")) {
         match command(&c).arg("--version").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status() {
             Ok(s) if s.success() => return (c, true),
             Ok(_) => {
@@ -319,6 +310,27 @@ fn find_tool(name: &str) -> (PathBuf, bool) {
         }
     }
     (starts.unwrap_or_else(|| PathBuf::from(name)), false)
+}
+
+/// Where to look for a Rust tool, in order: PATH, then the cargo bin folders. On macOS also
+/// Homebrew's (`/opt/homebrew/bin` on Apple Silicon, `/usr/local/bin` on Intel, where the
+/// standalone Rust installer goes too): a game opened from Finder gets launchd's PATH
+/// (`/usr/bin:/bin:/usr/sbin:/sbin`), not the shell's, so `brew install rust` isn't on it.
+fn tool_candidates(name: &str, mac: bool) -> Vec<PathBuf> {
+    let mut candidates = vec![PathBuf::from(name)];
+    let exe = format!("{name}{}", std::env::consts::EXE_SUFFIX);
+    if let Some(home) = std::env::var_os("CARGO_HOME") {
+        candidates.push(PathBuf::from(home).join("bin").join(&exe));
+    }
+    let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" });
+    if let Some(home) = home {
+        candidates.push(PathBuf::from(home).join(".cargo").join("bin").join(&exe));
+    }
+    if mac {
+        candidates.push(Path::new("/opt/homebrew/bin").join(&exe));
+        candidates.push(Path::new("/usr/local/bin").join(&exe));
+    }
+    candidates
 }
 
 /// rustup's error when it has no toolchain to run ("no default is configured").
@@ -1106,6 +1118,17 @@ fn pretty_test_name(name: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn homebrew_rust_is_found_on_macos() {
+        // Opened from Finder, PATH is launchd's and misses Homebrew's bin folders.
+        let mac = tool_candidates("rustc", true);
+        assert!(mac.contains(&PathBuf::from("/opt/homebrew/bin/rustc")));
+        assert!(mac.contains(&PathBuf::from("/usr/local/bin/rustc")));
+        assert_eq!(mac[0], PathBuf::from("rustc"), "PATH still wins");
+        let other = tool_candidates("rustc", false);
+        assert!(!other.iter().any(|p| p.starts_with("/opt/homebrew")));
+    }
 
     #[test]
     fn parses_rustc_versions() {

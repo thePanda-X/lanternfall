@@ -268,7 +268,51 @@ mod sys {
     }
 }
 
-#[cfg(not(windows))]
+/// macOS: the general pasteboard. miniquad 0.4's `window::clipboard_get/set` are no-ops on
+/// macOS (its `MacosClipboard` is a stub), so copy and paste did nothing there.
+#[cfg(target_os = "macos")]
+mod sys {
+    use macroquad::miniquad::native::apple::apple_util::{nsstring_to_string, str_to_nsstring};
+    use macroquad::miniquad::native::apple::frameworks::{BOOL, ObjcId, YES, class, msg_send, nil, sel, sel_impl};
+
+    #[link(name = "AppKit", kind = "framework")]
+    unsafe extern "C" {
+        static NSPasteboardTypeString: ObjcId;
+    }
+
+    fn pasteboard() -> ObjcId {
+        unsafe { msg_send![class!(NSPasteboard), generalPasteboard] }
+    }
+
+    pub fn sequence() -> u32 {
+        let count: isize = unsafe { msg_send![pasteboard(), changeCount] };
+        count as u32
+    }
+
+    pub fn get() -> Result<Option<String>, ()> {
+        let s: ObjcId = unsafe { msg_send![pasteboard(), stringForType: NSPasteboardTypeString] };
+        if s == nil {
+            return Ok(None);
+        }
+        Ok(Some(nsstring_to_string(s)).filter(|t| !t.is_empty()))
+    }
+
+    pub fn set(text: &str) -> bool {
+        let pb = pasteboard();
+        let s = str_to_nsstring(text);
+        unsafe {
+            let _: isize = msg_send![pb, clearContents];
+            let ok: BOOL = msg_send![pb, setString: s forType: NSPasteboardTypeString];
+            ok == YES
+        }
+    }
+
+    pub fn busy_reason() -> String {
+        "the pasteboard refused the text".into()
+    }
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
 mod sys {
     pub fn sequence() -> u32 {
         0

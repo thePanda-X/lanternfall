@@ -81,7 +81,7 @@ impl Dialogue {
         let chars: Vec<char> = line.say.chars().collect();
         let total = chars.len() as f32;
         let before = self.shown as usize;
-        self.shown = (self.shown + get_frame_time() * self.chars_per_sec).min(total);
+        self.shown = (self.shown + ui::frame_time() * self.chars_per_sec).min(total);
         // Voice babble for the letters that just appeared.
         if let Some(voice) = &speaker.voice {
             let new_letters = chars[before.min(chars.len())..(self.shown as usize).min(chars.len())]

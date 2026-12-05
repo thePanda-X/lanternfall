@@ -102,6 +102,13 @@ pub fn scale_for(setting: u16) -> f32 {
     }
 }
 
+/// Seconds since the last frame, never negative. Use this instead of `get_frame_time()`:
+/// macroquad measures frames with the wall clock (`SystemTime`), so when the OS steps the
+/// clock back (NTP sync, waking from sleep) its frame time goes negative.
+pub fn frame_time() -> f32 {
+    get_frame_time().max(0.0)
+}
+
 /// Apply the UI scale setting for this frame and switch to the UI camera.
 pub fn begin_frame(setting: u16) {
     let s = scale_for(setting);

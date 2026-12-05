@@ -410,7 +410,7 @@ impl CodingScreen {
 
     /// Draws the screen (with its open/close animation) and handles input.
     pub fn frame(&mut self, input: &FrameInput, content: &Content, progress: &mut Progress) -> CodingEvent {
-        let dt = get_frame_time().min(0.05);
+        let dt = ui::frame_time().min(0.05);
         if self.anim_t == 0.0 {
             audio::play("ui_editor_open");
         }

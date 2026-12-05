@@ -744,7 +744,7 @@ impl Game {
     // ----- main update -----------------------------------------------------------
 
     fn frame(&mut self) {
-        let dt = get_frame_time();
+        let dt = ui::frame_time();
         self.time += dt;
         let input = self.input.poll();
         // A copy is written once Ctrl+C/X are released (see clipboard.rs).
@@ -1029,7 +1029,7 @@ impl Game {
     /// Music and ambience follow the current screen.
     fn update_music(&self) {
         audio::set_ducked(matches!(self.mode, Mode::Dialogue(_)));
-        audio::update(get_frame_time());
+        audio::update(ui::frame_time());
         let (music, amb) = match self.mode {
             Mode::Splash(_) => {
                 // Quiet; the title music starts when the splash ends.

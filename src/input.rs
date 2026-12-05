@@ -41,6 +41,14 @@ fn ctrl_for(m: KeyMods, mac: bool) -> bool {
     (m.ctrl && !m.alt) || (mac && m.logo)
 }
 
+/// Whether a character event is text the player typed. Control characters aren't, and on
+/// macOS neither is U+F700-U+F8FF: Cocoa reports arrows, Home/End, Page Up/Down, forward
+/// Delete and F1-F35 with characters from that range (`NSUpArrowFunctionKey` = U+F700...),
+/// and miniquad passes them on as typed text.
+fn is_typed(c: char, mac: bool) -> bool {
+    !c.is_control() && !(mac && ('\u{F700}'..='\u{F8FF}').contains(&c))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -54,6 +62,19 @@ mod tests {
         assert!(ctrl_for(ctrl, false) && ctrl_for(ctrl, true));
         let altgr = KeyMods { ctrl: true, alt: true, ..Default::default() };
         assert!(!ctrl_for(altgr, false), "AltGr isn't a shortcut");
+    }
+
+    #[test]
+    fn macos_function_key_chars_are_not_typed() {
+        // Up arrow, Home, forward Delete, F5, and the end of Apple's range.
+        for c in ['\u{F700}', '\u{F729}', '\u{F728}', '\u{F708}', '\u{F8FF}'] {
+            assert!(!is_typed(c, true), "U+{:04X} is a key, not text", c as u32);
+            assert!(is_typed(c, false), "other systems don't use the range for keys");
+        }
+        for c in ['a', 'ñ', '{', '€', '\u{F6FF}'] {
+            assert!(is_typed(c, true));
+        }
+        assert!(!is_typed('\u{7f}', true) && !is_typed('\t', false));
     }
 }
 
@@ -85,7 +106,7 @@ impl EventHandler for Collector {
         if keylog() {
             crate::log::info(&format!("char {character:?} {keymods:?}"));
         }
-        if character.is_control() || is_ctrl(keymods) {
+        if !is_typed(character, cfg!(target_os = "macos")) || is_ctrl(keymods) {
             return;
         }
         self.frame.chars.push(character);

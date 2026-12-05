@@ -54,7 +54,7 @@ impl UnlockCard {
             self.sounded = true;
             audio::play("sfx_item");
         }
-        self.t += get_frame_time();
+        self.t += ui::frame_time();
         let t = self.t;
         let sw = ui::sw();
         let sh = ui::sh();
