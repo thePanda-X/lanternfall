@@ -1,0 +1,31 @@
+---
+// One frame of one of the game's sprite sheets, scaled by whole pixels.
+import type { Sheet } from "../lib/sprites";
+
+interface Props {
+  sheet: Sheet;
+  scale?: number;
+  col?: number;
+  row?: number;
+  class?: string;
+  label?: string;
+}
+const { sheet, scale = 4, col = 0, row = 0, class: cls = "", label } = Astro.props;
+const style = [
+  `--w:${sheet.w}`,
+  `--h:${sheet.h}`,
+  `--sw:${sheet.img.width}`,
+  `--sh:${sheet.img.height}`,
+  `--s:${scale}`,
+  `--fx:${col}`,
+  `--fy:${row}`,
+  `background-image:url(${sheet.img.src})`,
+].join(";");
+---
+
+<span
+  class:list={["sprite", cls]}
+  style={style}
+  role={label ? "img" : undefined}
+  aria-label={label}
+  aria-hidden={label ? undefined : "true"}></span>

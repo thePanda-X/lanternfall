@@ -1,0 +1,32 @@
+---
+import ForgeReplay from "./ForgeReplay.astro";
+import { dict, rich, type Locale } from "../i18n";
+
+interface Props {
+  locale: Locale;
+}
+const { locale } = Astro.props;
+const t = dict(locale);
+---
+
+<section class="section forge" id="forge" data-section="forge">
+  <div class="wrap">
+    <div class="head reveal">
+      <h2>{t.forge.heading}</h2>
+      <p class="lede" set:html={rich(t.forge.body)} />
+    </div>
+    <div class="reveal">
+      <ForgeReplay locale={locale} />
+    </div>
+  </div>
+</section>
+
+<style>
+  .forge {
+    background: linear-gradient(180deg, var(--bg), #0b0e16);
+    border-block: 2px solid var(--panel-light);
+  }
+  .head {
+    margin-bottom: 2.5rem;
+  }
+</style>

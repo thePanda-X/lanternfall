@@ -1,0 +1,248 @@
+---
+import Sprite from "./Sprite.astro";
+import { SPRITES } from "../lib/sprites";
+import { LOCALES, dict, homePath, type Locale } from "../i18n";
+
+interface Props {
+  locale: Locale;
+  sections: { id: string; label: string }[];
+}
+const { locale, sections } = Astro.props;
+const t = dict(locale);
+const current = LOCALES.find((l) => l.code === locale)!;
+---
+
+<header class="site-header">
+  <div class="bar wrap">
+    <a class="brand" href={homePath(locale)} aria-label="Lanternfall">
+      <Sprite sheet={SPRITES.iconLantern} scale={1} />
+      <span>Lanternfall</span>
+    </a>
+
+    <nav class="links" aria-label="Lanternfall">
+      {sections.filter((s) => s.label).map((s) => <a href={`#${s.id}`}>{s.label}</a>)}
+    </nav>
+
+    <!-- The game's HUD shows an island's beacons as little squares; so does the site. -->
+    <div class="progress" role="group" aria-label={t.nav.progress}>
+      {
+        sections.map((s) => (
+          <button type="button" class="pip" data-progress-beacon={s.id} title={s.label || undefined} aria-label={s.label || s.id} />
+        ))
+      }
+      <span class="visually-hidden" aria-live="polite"><span data-progress-count>0</span>/{sections.length}</span>
+    </div>
+
+    <div class="tools">
+      <button
+        type="button"
+        class="icon-btn"
+        data-sound-toggle
+        data-label-on={t.sound.on}
+        data-label-off={t.sound.off}
+        aria-pressed="false"
+        aria-label={t.sound.off}
+        title={t.sound.off}
+      >
+        <svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true" shape-rendering="crispEdges">
+          <path fill="currentColor" d="M1 6h3V5h1V4h1V3h1V2h2v12H7v-1H6v-1H5v-1H4v-1H1z"></path>
+          <g class="waves" fill="currentColor">
+            <path d="M11 6h1v4h-1z"></path>
+            <path d="M13 4h1v8h-1z"></path>
+          </g>
+          <g class="mute" fill="currentColor"><rect x="11" y="6" width="1" height="1"></rect><rect x="12" y="7" width="1" height="1"></rect><rect x="13" y="8" width="1" height="1"></rect><rect x="14" y="9" width="1" height="1"></rect><rect x="14" y="6" width="1" height="1"></rect><rect x="13" y="7" width="1" height="1"></rect><rect x="12" y="8" width="1" height="1"></rect><rect x="11" y="9" width="1" height="1"></rect></g>
+        </svg>
+      </button>
+
+      <details class="lang">
+        <summary aria-label={t.nav.language}>
+          
+          <span>{current.code === "pt-br" ? "PT" : current.code.toUpperCase()}</span>
+        </summary>
+        <ul>
+          {
+            LOCALES.map((l) => (
+              <li>
+                <a href={homePath(l.code)} hreflang={dict(l.code).htmlLang} lang={dict(l.code).htmlLang} aria-current={l.code === locale ? "true" : undefined}>
+                  {l.name}
+                </a>
+              </li>
+            ))
+          }
+        </ul>
+      </details>
+
+      <a class="btn btn-primary get" href="#download">{t.nav.download}</a>
+    </div>
+  </div>
+</header>
+
+<style>
+  .site-header {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    height: var(--header-h);
+    background: rgb(14 17 25 / 0.86);
+    backdrop-filter: blur(8px);
+    border-bottom: 2px solid var(--panel-light);
+  }
+  .bar {
+    height: 100%;
+    display: flex;
+    align-items: center;
+    gap: 1.25rem;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    font-family: var(--font-display);
+    font-size: 1.75rem;
+    color: var(--accent);
+    text-decoration: none;
+    letter-spacing: 0.02em;
+  }
+  .links {
+    display: flex;
+    gap: 1.1rem;
+    font-family: var(--font-mono);
+    font-size: 0.85rem;
+  }
+  .links a {
+    color: var(--dim);
+    text-decoration: none;
+  }
+  .links a:hover {
+    color: var(--text);
+  }
+  .progress {
+    display: flex;
+    gap: 5px;
+    margin-left: auto;
+  }
+  .pip {
+    width: 11px;
+    height: 11px;
+    padding: 0;
+    border: 0;
+    background: var(--faint);
+    cursor: pointer;
+    transition: background 0.3s, box-shadow 0.3s;
+  }
+  .pip:hover {
+    background: var(--dim);
+  }
+  .pip:global(.lit) {
+    background: var(--accent);
+    box-shadow: 0 0 8px 1px rgb(242 169 59 / 0.55);
+    animation: pip-light 0.9s ease-out;
+  }
+  @keyframes pip-light {
+    0% { background: var(--faint); box-shadow: none; }
+    40% { background: var(--gold5); }
+    100% { background: var(--accent); }
+  }
+  .tools {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .icon-btn,
+  .lang summary {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    height: 38px;
+    min-width: 38px;
+    justify-content: center;
+    padding: 0 0.55rem;
+    border: 2px solid var(--border);
+    background: var(--panel);
+    color: var(--dim);
+    font-family: var(--font-mono);
+    font-size: 0.8rem;
+    cursor: pointer;
+  }
+  .icon-btn:hover,
+  .lang summary:hover {
+    color: var(--text);
+  }
+  .icon-btn[aria-pressed="true"] {
+    color: var(--accent);
+    border-color: var(--accent-dark);
+  }
+  .icon-btn .waves {
+    display: none;
+  }
+  .icon-btn[aria-pressed="true"] .waves {
+    display: inline;
+  }
+  .icon-btn[aria-pressed="true"] .mute {
+    display: none;
+  }
+  .lang {
+    position: relative;
+  }
+  .lang summary {
+    list-style: none;
+  }
+  .lang summary::-webkit-details-marker {
+    display: none;
+  }
+  .lang ul {
+    position: absolute;
+    right: 0;
+    top: calc(100% + 6px);
+    margin: 0;
+    padding: 4px;
+    list-style: none;
+    background: var(--panel);
+    border: 2px solid var(--accent);
+    min-width: 190px;
+    box-shadow: 4px 4px 0 rgb(0 0 0 / 0.45);
+  }
+  .lang a {
+    display: block;
+    padding: 0.45rem 0.75rem;
+    color: var(--text);
+    text-decoration: none;
+    font-family: var(--font-mono);
+    font-size: 0.9rem;
+  }
+  .lang a:hover {
+    background: var(--panel-light);
+  }
+  .lang a[aria-current] {
+    color: var(--accent);
+    box-shadow: inset 3px 0 0 var(--accent);
+  }
+  .get {
+    padding: 0.65em 1em;
+    font-size: 0.85rem;
+  }
+
+  @media (max-width: 1060px) {
+    .links {
+      display: none;
+    }
+  }
+  @media (max-width: 620px) {
+    .brand span {
+      display: none;
+    }
+    .bar {
+      gap: 0.75rem;
+    }
+    .progress {
+      gap: 4px;
+    }
+    .pip {
+      width: 9px;
+      height: 9px;
+    }
+    .get {
+      display: none;
+    }
+  }
+</style>

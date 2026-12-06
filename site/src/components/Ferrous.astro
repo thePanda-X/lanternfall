@@ -1,0 +1,139 @@
+---
+// Ferrous keeps the visitor company in the corner: a line per section (progress.ts tells him
+// which), a different quip per click. Hidden on small screens and with reduced motion he
+// just doesn't type.
+import Sprite from "./Sprite.astro";
+import { SPRITES } from "../lib/sprites";
+import { dict, type Locale } from "../i18n";
+
+interface Props {
+  locale: Locale;
+}
+const t = dict(Astro.props.locale);
+---
+
+<aside class="ferrous" data-ferrous data-lines={JSON.stringify(t.ferrous.lines)} data-clicks={JSON.stringify(t.ferrous.click)}>
+  <p class="bubble" data-bubble aria-live="polite">{t.ferrous.lines.top}</p>
+  <button type="button" class="crab" data-crab aria-label={t.ferrous.label}>
+    <Sprite sheet={SPRITES.crab} scale={4} class="anim" />
+  </button>
+</aside>
+
+<script>
+  import { sfx } from "../scripts/sound";
+
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const root = document.querySelector<HTMLElement>("[data-ferrous]");
+  if (root) {
+    const bubble = root.querySelector<HTMLElement>("[data-bubble]")!;
+    const crab = root.querySelector<HTMLButtonElement>("[data-crab]")!;
+    const lines: Record<string, string> = JSON.parse(root.dataset.lines!);
+    const clicks: string[] = JSON.parse(root.dataset.clicks!);
+    let typing = 0;
+    let clickN = 0;
+    let current = "";
+    let hideTimer = 0;
+
+    const say = (text: string) => {
+      if (text === current) return;
+      current = text;
+      const gen = ++typing;
+      bubble.classList.remove("hide");
+      // Say it, then step back so the bubble never sits on the page for long.
+      clearTimeout(hideTimer);
+      hideTimer = window.setTimeout(() => bubble.classList.add("hide"), 5500);
+      if (reduceMotion) {
+        bubble.textContent = text;
+        return;
+      }
+      // The game's typewriter, at its "fast" speed.
+      let i = 0;
+      const step = () => {
+        if (gen !== typing) return;
+        i += 2;
+        bubble.textContent = text.slice(0, i);
+        if (i < text.length) setTimeout(step, 16);
+      };
+      step();
+    };
+
+    root.addEventListener("lf-say", (e) => {
+      const id = (e as CustomEvent<string>).detail;
+      if (lines[id]) say(lines[id]);
+    });
+    crab.addEventListener("click", () => {
+      say(clicks[clickN++ % clicks.length]);
+      sfx(`voice_ferrous_${clickN % 3}`, 0.5);
+      crab.classList.remove("hop");
+      void crab.offsetWidth;
+      crab.classList.add("hop");
+    });
+  }
+</script>
+
+<style>
+  .ferrous {
+    position: fixed;
+    right: 1.25rem;
+    bottom: 1rem;
+    z-index: 40;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0.6rem;
+    pointer-events: none;
+  }
+  .bubble {
+    position: relative;
+    margin: 0;
+    max-width: 230px;
+    transition: opacity 0.4s, transform 0.4s;
+    min-height: 2.6em;
+    padding: 0.6rem 0.8rem;
+    background: var(--panel);
+    border: 2px solid var(--accent);
+    box-shadow: 4px 4px 0 rgb(0 0 0 / 0.45);
+    font-family: var(--font-mono);
+    font-size: 0.8rem;
+    line-height: 1.45;
+    color: var(--text);
+    pointer-events: auto;
+  }
+  .bubble:global(.hide) {
+    opacity: 0;
+    transform: translateY(6px);
+    pointer-events: none;
+  }
+  .bubble::after {
+    content: "";
+    position: absolute;
+    right: 22px;
+    bottom: -10px;
+    width: 12px;
+    height: 10px;
+    background: var(--accent);
+    clip-path: polygon(0 0, 100% 0, 50% 100%);
+  }
+  .crab {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+    pointer-events: auto;
+    filter: drop-shadow(3px 3px 0 rgb(0 0 0 / 0.5));
+  }
+  .crab:global(.hop) {
+    animation: hop 0.35s steps(4);
+  }
+  @keyframes hop {
+    50% {
+      transform: translateY(-12px);
+    }
+  }
+  /* Only where the page's side margin has room for him. */
+  @media (max-width: 1240px) {
+    .ferrous {
+      display: none;
+    }
+  }
+</style>

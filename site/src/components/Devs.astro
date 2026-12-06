@@ -1,0 +1,239 @@
+---
+// Same three lines in the visitor's language and in Rust: the comparison the lessons make.
+// The language picker is a plain radio group, so it works without JavaScript.
+import { highlightLine, type Lang } from "../lib/highlight";
+import { dict, rich, type Locale } from "../i18n";
+
+interface Props {
+  locale: Locale;
+}
+const t = dict(Astro.props.locale);
+const c = t.devs.comments;
+
+/** Lines of [code, comment]; comments line up in one column. */
+const block = (lang: Lang, rows: [string, string][]) => {
+  const mark = lang === "python" ? "#" : "//";
+  const width = Math.max(...rows.map(([code]) => code.length)) + 2;
+  return rows.map(([code, note]) => highlightLine(note ? `${code.padEnd(width)}${mark} ${note}` : code, lang)).join("\n");
+};
+
+const others: { id: "python" | "javascript" | "cpp"; name: string; lang: Lang; html: string }[] = [
+  {
+    id: "python",
+    name: "Python",
+    lang: "python",
+    html: block("python", [
+      ['a = ["lantern"]', ""],
+      ["b = a", c.share],
+      ["print(a)", c.fine],
+    ]),
+  },
+  {
+    id: "javascript",
+    name: "JavaScript",
+    lang: "javascript",
+    html: block("javascript", [
+      ['const a = ["lantern"];', ""],
+      ["const b = a;", c.shareArray],
+      ["console.log(a);", c.fine],
+    ]),
+  },
+  {
+    id: "cpp",
+    name: "C++",
+    lang: "cpp",
+    html: block("cpp", [
+      ['std::string a = "lantern";', ""],
+      ["std::string b = a;", c.copy],
+      ["std::cout << a;", c.fine],
+    ]),
+  },
+];
+const rust = block("rust", [
+  ['let a = String::from("lantern");', ""],
+  ["let b = a;", c.moves],
+  ['println!("{a}");', c.error],
+]);
+---
+
+<section class="section devs" id="devs" data-section="devs">
+  <div class="wrap">
+    <div class="cols">
+      <div class="reveal">
+        <h2>{t.devs.heading}</h2>
+        <p class="lede" set:html={rich(t.devs.body)} />
+      </div>
+
+      <div class="compare reveal">
+        <fieldset class="picker">
+          <legend>{t.devs.compare}</legend>
+          {
+            others.map((o, i) => (
+              <label>
+                <input type="radio" name="compare-lang" value={o.id} checked={i === 0} />
+                <span>{o.name}</span>
+              </label>
+            ))
+          }
+        </fieldset>
+        {
+          others.map((o) => (
+            <div class={`pair pair-${o.id}`}>
+              <div class="snippet">
+                <span class="file">{o.name}</span>
+                <pre><code set:html={o.html} /></pre>
+              </div>
+              <div class="snippet rust">
+                <span class="file">Rust</span>
+                <pre><code set:html={rust} /></pre>
+              </div>
+              <p class="caption" set:html={rich(t.devs.caption[o.id])} />
+            </div>
+          ))
+        }
+      </div>
+    </div>
+
+    <ul class="facts">
+      {
+        t.devs.facts.map((f, i) => (
+          <li class="reveal" style={`transition-delay:${i * 0.08}s`}>
+            <span class="value">{f.value}</span>
+            <span class="label">{f.label}</span>
+          </li>
+        ))
+      }
+    </ul>
+  </div>
+</section>
+
+<style>
+  .devs {
+    background: #0b0e16;
+    border-block: 2px solid var(--panel-light);
+  }
+  .cols {
+    display: grid;
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+    gap: 3rem;
+    align-items: start;
+  }
+  .picker {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    border: 0;
+    margin: 0 0 1rem;
+    padding: 0;
+  }
+  legend {
+    float: left;
+    margin-right: 0.5rem;
+    font-family: var(--font-mono);
+    font-size: 0.85rem;
+    color: var(--dim);
+  }
+  .picker label {
+    cursor: pointer;
+  }
+  .picker input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .picker span {
+    display: inline-block;
+    padding: 0.35rem 0.8rem;
+    border: 2px solid var(--border);
+    background: var(--panel);
+    font-family: var(--font-mono);
+    font-size: 0.85rem;
+    color: var(--dim);
+  }
+  .picker input:checked + span {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: var(--panel-light);
+  }
+  .picker input:focus-visible + span {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .pair {
+    display: none;
+  }
+  .compare:has(input[value="python"]:checked) .pair-python,
+  .compare:has(input[value="javascript"]:checked) .pair-javascript,
+  .compare:has(input[value="cpp"]:checked) .pair-cpp {
+    display: block;
+  }
+  .snippet {
+    position: relative;
+    background: var(--code-bg);
+    border: 2px solid var(--panel-light);
+    margin-bottom: 0.75rem;
+  }
+  .snippet.rust {
+    border-color: var(--accent-dark);
+  }
+  .file {
+    display: inline-block;
+    padding: 0.15rem 0.7rem;
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    color: var(--dim);
+    background: var(--panel);
+  }
+  .rust .file {
+    color: var(--accent);
+  }
+  pre {
+    margin: 0;
+    padding: 0.8rem 1rem 1rem;
+    overflow-x: auto;
+    font-family: var(--font-mono);
+    font-size: 0.85rem;
+    line-height: 1.6;
+  }
+  pre code {
+    color: var(--text);
+    font-size: inherit;
+  }
+  .caption {
+    color: var(--story);
+    font-size: 0.98rem;
+  }
+  .facts {
+    list-style: none;
+    margin: 4rem 0 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 1rem;
+  }
+  .facts li {
+    padding: 1.2rem 1.2rem 1rem;
+    border-top: 3px solid var(--accent);
+    background: var(--panel);
+  }
+  .value {
+    display: block;
+    font-family: var(--font-display);
+    font-size: 3.2rem;
+    color: var(--accent);
+    line-height: 1;
+  }
+  .label {
+    color: var(--story);
+    font-size: 0.95rem;
+  }
+  @media (max-width: 900px) {
+    .cols {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .facts {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+</style>

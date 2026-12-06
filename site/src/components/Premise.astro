@@ -1,0 +1,123 @@
+---
+import Sprite from "./Sprite.astro";
+import { SPRITES } from "../lib/sprites";
+import { dict, rich, type Locale } from "../i18n";
+
+interface Props {
+  locale: Locale;
+}
+const t = dict(Astro.props.locale);
+const [dark, shore, hands] = t.premise.beats;
+---
+
+<section class="section premise" id="story" data-section="story">
+  <div class="wrap">
+    <h2 class="reveal">{t.premise.heading}</h2>
+    <ol class="beats">
+      <li class="beat reveal">
+        <div class="art art-dark" aria-hidden="true">
+          <Sprite sheet={SPRITES.beacon} scale={3} />
+          <span class="noise"></span>
+        </div>
+        <h3>{dark.title}</h3>
+        <p set:html={rich(dark.body)} />
+      </li>
+      <li class="beat reveal">
+        <div class="art art-shore" aria-hidden="true">
+          <Sprite sheet={SPRITES.boat} scale={3} col={2} class="tilt" />
+          <Sprite sheet={SPRITES.keeper} scale={4} />
+        </div>
+        <h3>{shore.title}</h3>
+        <p set:html={rich(shore.body)} />
+      </li>
+      <li class="beat reveal">
+        <div class="art art-hands" aria-hidden="true">
+          <Sprite sheet={SPRITES.crab} scale={6} class="anim" />
+        </div>
+        <h3>{hands.title}</h3>
+        <p set:html={rich(hands.body)} />
+      </li>
+    </ol>
+  </div>
+</section>
+
+<style>
+  .beats {
+    list-style: none;
+    padding: 0;
+    margin: 3rem 0 0;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: clamp(1.5rem, 3vw, 2.5rem);
+    counter-reset: beat;
+  }
+  .beat {
+    position: relative;
+  }
+  .beat:nth-child(2) {
+    transition-delay: 0.12s;
+  }
+  .beat:nth-child(3) {
+    transition-delay: 0.24s;
+  }
+  .beat p {
+    color: var(--story);
+  }
+  .art {
+    height: 170px;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    gap: 1rem;
+    margin-bottom: 1.25rem;
+    background: var(--panel);
+    border: 2px solid var(--border);
+    box-shadow: 4px 4px 0 rgb(0 0 0 / 0.45);
+    padding-bottom: 18px;
+    position: relative;
+    overflow: hidden;
+  }
+  /* A strip of sand along the bottom of the shore and crab panels. */
+  .art-shore::before,
+  .art-hands::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 22px;
+    background: #d4b679;
+    box-shadow: inset 0 3px 0 #e8d29c;
+  }
+  .art-shore :global(.sprite),
+  .art-hands :global(.sprite) {
+    position: relative;
+  }
+  .art-dark {
+    background: #0b0e18;
+  }
+  /* The Static: faint grey specks around the dead beacon that slowly fade in and out.
+     Nothing jumps or flashes: fast flicker here made the page hard to look at. */
+  .noise {
+    position: absolute;
+    inset: 0;
+    background-image: radial-gradient(rgb(138 147 168 / 0.35) 1.5px, transparent 1.6px),
+      radial-gradient(rgb(138 147 168 / 0.2) 1.5px, transparent 1.6px);
+    background-size: 23px 19px, 31px 27px;
+    background-position: 0 0, 11px 7px;
+    animation: static 5s ease-in-out infinite alternate;
+  }
+  @keyframes static {
+    from { opacity: 0.25; }
+    to { opacity: 0.7; }
+  }
+  .tilt {
+    transform: rotate(-8deg) translateY(10px);
+  }
+  @media (max-width: 860px) {
+    .beats {
+      grid-template-columns: minmax(0, 1fr);
+      max-width: 520px;
+    }
+  }
+</style>

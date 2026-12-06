@@ -1,0 +1,284 @@
+/* Lanternfall site styles. Colors are the game's own (src/ui.rs `pal` and art/palette.hex),
+   so the site and the game feel like one thing. */
+
+@import "@fontsource/jersey-10/400.css";
+@import "@fontsource/ibm-plex-sans/400.css";
+@import "@fontsource/ibm-plex-sans/400-italic.css";
+@import "@fontsource/ibm-plex-sans/600.css";
+@import "@fontsource-variable/jetbrains-mono";
+
+:root {
+  /* UI (game: pal::*) */
+  --bg: #0e1119;
+  --panel: #171c29;
+  --panel-light: #222a3d;
+  --border: #3a4560;
+  --code-bg: #0b0e15;
+  --code-line: #151a26;
+  --text: #e6e1cf;
+  --dim: #8a93a8;
+  --faint: #4d566b;
+  --accent: #f2a93b;
+  --accent-dark: #7a5418;
+  --err: #f06b62;
+  --ok: #8bd17c;
+  --inline-code: #f0b97a;
+  --strong: #fff0c2;
+  --story: #b7c3dd;
+  /* syntax (game: pal::SYN_*) */
+  --syn-keyword: #e5875a;
+  --syn-type: #7dcfff;
+  --syn-string: #a6d189;
+  --syn-comment: #6b7394;
+  --syn-macro: #c6a0f6;
+  --syn-func: #8aadf4;
+  /* art palette */
+  --ink: #1d1b26;
+  --blue1: #1b3550;
+  --blue2: #234f78;
+  --gold3: #d9a441;
+  --gold4: #f2c45a;
+  --gold5: #ffe28a;
+
+  --font-display: "Jersey 10", ui-monospace, monospace;
+  --font-body: "IBM Plex Sans", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, "Cascadia Code", Consolas, monospace;
+
+  --wrap: 1120px;
+  --gutter: clamp(1rem, 4vw, 2rem);
+  --header-h: 64px;
+  color-scheme: dark;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: calc(var(--header-h) + 16px);
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: 1.0625rem;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+
+img {
+  max-width: 100%;
+  height: auto;
+}
+
+a {
+  color: var(--accent);
+  text-underline-offset: 3px;
+}
+a:hover {
+  color: var(--gold5);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
+  font-weight: 400;
+  line-height: 1.05;
+  letter-spacing: 0.01em;
+  font-variant-ligatures: none;
+  margin: 0 0 0.5em;
+  text-wrap: balance;
+}
+h2 {
+  font-size: clamp(2.5rem, 5.6vw, 3.9rem);
+  color: var(--strong);
+}
+h3 {
+  font-size: 1.75rem;
+  color: var(--strong);
+}
+p {
+  margin: 0 0 1em;
+  text-wrap: pretty;
+}
+
+code {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  color: var(--inline-code);
+}
+strong {
+  color: var(--strong);
+  font-weight: 600;
+}
+
+.wrap {
+  max-width: var(--wrap);
+  margin-inline: auto;
+  padding-inline: var(--gutter);
+}
+
+.section {
+  padding-block: clamp(4rem, 8vw, 6.5rem);
+  position: relative;
+}
+
+.lede {
+  font-size: 1.2rem;
+  color: var(--story);
+  max-width: 62ch;
+}
+
+/* A game-style panel: flat, a 2px border, a hard drop shadow. */
+.panel {
+  background: var(--panel);
+  border: 2px solid var(--border);
+  box-shadow: 4px 4px 0 rgb(0 0 0 / 0.45);
+}
+
+/* Buttons look like the game's: flat, bordered, the primary one in lantern amber. */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6em;
+  font-family: var(--font-mono);
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1;
+  padding: 0.95em 1.4em;
+  border: 2px solid var(--border);
+  background: var(--panel-light);
+  color: var(--text);
+  text-decoration: none;
+  cursor: pointer;
+  box-shadow: 4px 4px 0 rgb(0 0 0 / 0.45);
+  transition: transform 0.08s, box-shadow 0.08s, background 0.15s;
+}
+.btn:hover {
+  background: var(--border);
+  color: var(--text);
+}
+.btn:active {
+  transform: translate(2px, 2px);
+  box-shadow: 2px 2px 0 rgb(0 0 0 / 0.45);
+}
+.btn-primary {
+  background: var(--accent);
+  border-color: var(--gold5);
+  color: var(--ink);
+}
+.btn-primary:hover {
+  background: var(--gold4);
+  color: var(--ink);
+}
+
+/* Pixel sprites: never smoothed. */
+.pixel,
+.sprite {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+/* One frame of a sprite sheet: --w/--h frame size, --sw/--sh sheet size, --s scale,
+   --fx/--fy frame column/row. */
+.sprite {
+  display: inline-block;
+  width: calc(var(--w) * var(--s) * 1px);
+  height: calc(var(--h) * var(--s) * 1px);
+  background-repeat: no-repeat;
+  background-size: calc(var(--sw) * var(--s) * 1px) calc(var(--sh) * var(--s) * 1px);
+  background-position: calc(var(--fx, 0) * var(--w) * var(--s) * -1px) calc(var(--fy, 0) * var(--h) * var(--s) * -1px);
+  flex: none;
+}
+
+/* Loop through a sheet row's frames (--frames, default 4). */
+.sprite.anim {
+  animation: sprite-frames 0.9s steps(var(--frames, 4)) infinite;
+}
+@keyframes sprite-frames {
+  from {
+    background-position-x: 0;
+  }
+  to {
+    background-position-x: calc(var(--w) * var(--s) * var(--frames, 4) * -1px);
+  }
+}
+
+/* Code tokens, in the game editor's colors. */
+.tok-keyword { color: var(--syn-keyword); }
+.tok-type { color: var(--syn-type); }
+.tok-string { color: var(--syn-string); }
+.tok-comment { color: var(--syn-comment); }
+.tok-macro { color: var(--syn-macro); }
+.tok-func { color: var(--syn-func); }
+.tok-number { color: #ef9f76; }
+.tok-format { color: var(--inline-code); }
+
+.visually-hidden {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.skip-link {
+  position: absolute;
+  left: 1rem;
+  top: -100px;
+  z-index: 100;
+  background: var(--accent);
+  color: var(--ink);
+  padding: 0.5rem 1rem;
+  font-family: var(--font-mono);
+}
+.skip-link:focus {
+  top: 1rem;
+}
+
+/* Fade-and-rise as a section comes into view (progress.ts adds .seen). */
+.reveal {
+  opacity: 0;
+  transform: translateY(18px);
+  transition: opacity 0.7s ease, transform 0.7s ease;
+}
+.reveal.seen {
+  opacity: 1;
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .reveal {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
+
+/* Without JS, everything is visible. */
+.no-js .reveal {
+  opacity: 1;
+  transform: none;
+}

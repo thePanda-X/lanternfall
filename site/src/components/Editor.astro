@@ -1,0 +1,166 @@
+---
+import Sprite from "./Sprite.astro";
+import { UPGRADE_ICONS } from "../lib/sprites";
+import { dict, rich, type Locale } from "../i18n";
+
+interface Props {
+  locale: Locale;
+}
+const t = dict(Astro.props.locale);
+// A row of locked cards hints at the rest; the count line says how many.
+const LOCKED = 4;
+---
+
+<section class="section editor" id="editor" data-section="editor">
+  <div class="wrap">
+    <div class="intro">
+      <div class="reveal">
+        <h2>{t.editor.heading}</h2>
+        <p class="lede" set:html={rich(t.editor.body)} />
+      </div>
+      <div class="vim panel reveal">
+        <h3>{t.editor.vim.title}</h3>
+        <p set:html={rich(t.editor.vim.body)} />
+        <pre class="vimbar" aria-hidden="true"><span class="mode">NORMAL</span> ciw<span class="cursor">▍</span>     <span class="dim">main.rs  3:15</span></pre>
+      </div>
+    </div>
+
+    <p class="label reveal">{t.editor.unlocked}</p>
+    <ul class="cards">
+      {
+        t.editor.upgrades.map((u, i) => (
+          <li class="card panel reveal" style={`transition-delay:${i * 0.08}s`}>
+            <span class="icon">
+              <Sprite sheet={UPGRADE_ICONS[u.id]} scale={2} />
+            </span>
+            <h3>{u.name}</h3>
+            <p>{u.body}</p>
+          </li>
+        ))
+      }
+      {
+        Array.from({ length: LOCKED }, (_, i) => (
+          <li class="card locked reveal" style={`transition-delay:${(i % 4) * 0.06}s`} aria-hidden={i > 0 ? "true" : undefined}>
+            <span class="icon">?</span>
+            <h3>{t.editor.locked}</h3>
+            <p>{t.editor.lockedBody}</p>
+          </li>
+        ))
+      }
+    </ul>
+    <p class="count reveal">{t.editor.lockedCount}</p>
+  </div>
+</section>
+
+<style>
+  .intro {
+    display: grid;
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+    gap: 2.5rem;
+    align-items: end;
+  }
+  .vim {
+    padding: 1.4rem 1.5rem 1.2rem;
+  }
+  .vim p {
+    color: var(--story);
+    font-size: 0.98rem;
+  }
+  .vimbar {
+    margin: 0;
+    padding: 0.4rem 0.6rem;
+    background: var(--code-bg);
+    font-family: var(--font-mono);
+    font-size: 0.85rem;
+    color: var(--text);
+    white-space: pre;
+    overflow: hidden;
+  }
+  .mode {
+    background: var(--accent);
+    color: var(--ink);
+    padding: 0 0.4rem;
+    margin-right: 0.6rem;
+    font-weight: 700;
+  }
+  .cursor {
+    color: var(--accent);
+    animation: blink 1s steps(1) infinite;
+  }
+  .dim {
+    color: var(--dim);
+  }
+  @keyframes blink {
+    50% {
+      opacity: 0;
+    }
+  }
+  .label {
+    margin: 4rem 0 1rem;
+    font-family: var(--font-mono);
+    font-size: 0.85rem;
+    color: var(--dim);
+  }
+  .cards {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 1rem;
+  }
+  .card {
+    padding: 1.1rem 1.1rem 1rem;
+  }
+  .card h3 {
+    font-size: 1.45rem;
+    margin: 0.75rem 0 0.35rem;
+  }
+  .card p {
+    margin: 0;
+    color: var(--story);
+    font-size: 0.92rem;
+    line-height: 1.5;
+  }
+  .icon {
+    display: grid;
+    place-items: center;
+    width: 76px;
+    height: 76px;
+    background: var(--bg);
+    border: 2px solid var(--accent-dark);
+  }
+  .locked {
+    background: repeating-linear-gradient(135deg, #12161f 0 10px, #10131b 10px 20px);
+    border: 2px dashed var(--border);
+  }
+  .locked .icon {
+    border: 2px dashed var(--border);
+    font-family: var(--font-display);
+    font-size: 2.2rem;
+    color: var(--faint);
+  }
+  .locked h3 {
+    color: var(--dim);
+  }
+  .locked p {
+    color: var(--faint);
+  }
+  .count {
+    margin-top: 1.5rem;
+    font-family: var(--font-mono);
+    font-size: 0.9rem;
+    color: var(--dim);
+  }
+  @media (max-width: 860px) {
+    .intro {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  /* One column: a single locked card makes the point. */
+  @media (max-width: 520px) {
+    .locked ~ .locked {
+      display: none;
+    }
+  }
+</style>

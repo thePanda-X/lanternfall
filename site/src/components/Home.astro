@@ -1,0 +1,64 @@
+---
+import Base from "../layouts/Base.astro";
+import Header from "./Header.astro";
+import Hero from "./Hero.astro";
+import Premise from "./Premise.astro";
+import Forge from "./Forge.astro";
+import Learn from "./Learn.astro";
+import Editor from "./Editor.astro";
+import Devs from "./Devs.astro";
+import Gallery from "./Gallery.astro";
+import Download from "./Download.astro";
+import Faq from "./Faq.astro";
+import Footer from "./Footer.astro";
+import Ferrous from "./Ferrous.astro";
+import { dict, type Locale } from "../i18n";
+
+interface Props {
+  locale: Locale;
+}
+const { locale } = Astro.props;
+const t = dict(locale);
+
+// One header beacon per section; the ones with a label also appear in the header's links.
+const sections = [
+  { id: "story", label: t.nav.story },
+  { id: "forge", label: t.nav.forge },
+  { id: "learn", label: t.nav.learn },
+  { id: "editor", label: t.nav.editor },
+  { id: "devs", label: "" },
+  { id: "gallery", label: "" },
+  { id: "download", label: t.nav.download },
+];
+---
+
+<Base locale={locale}>
+  <Header locale={locale} sections={sections} />
+  <main id="main">
+    <Hero locale={locale} />
+    <Premise locale={locale} />
+    <Forge locale={locale} />
+    <Learn locale={locale} />
+    <Editor locale={locale} />
+    <Devs locale={locale} />
+    <Gallery locale={locale} />
+    <Download locale={locale} />
+    <Faq locale={locale} />
+  </main>
+  <Footer locale={locale} />
+  <Ferrous locale={locale} />
+</Base>
+
+<script>
+  import { initSoundToggles } from "../scripts/sound";
+  import { initProgress } from "../scripts/progress";
+  import { initSeas } from "../scripts/sea";
+  import { initReplays } from "../scripts/replay";
+  import { initDownload } from "../scripts/download";
+
+  initSoundToggles();
+  initProgress();
+  initReplays();
+  initSeas();
+  initDownload();
+</script>

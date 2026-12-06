@@ -1,0 +1,123 @@
+---
+import { SPRITES } from "../lib/sprites";
+import { dict, rich, type Locale } from "../i18n";
+
+interface Props {
+  locale: Locale;
+}
+const t = dict(Astro.props.locale);
+---
+
+<section class="hero" id="top" data-section="top">
+  <div class="scene" aria-hidden="true">
+    <canvas class="pixel" data-sea data-lit="dark" data-lighthouse={SPRITES.lighthouse.img.src} data-boat={SPRITES.boat.img.src}
+    ></canvas>
+  </div>
+  <div class="copy wrap">
+    <h1>
+      <span class="title">Lanternfall</span>
+      <span class="tagline">{t.hero.tagline}</span>
+    </h1>
+    <p class="intro" set:html={rich(t.hero.intro)} />
+    <div class="actions">
+      <a class="btn btn-primary big" href="#download">
+        <svg viewBox="0 0 8 8" width="16" height="16" aria-hidden="true" shape-rendering="crispEdges">
+          <path fill="currentColor" d="M3 0h2v4h2v1H6v1H5v1H3V6H2V5H1V4h2zM0 7h8v1H0z"></path>
+        </svg>
+        {t.hero.cta}
+      </a>
+      <a class="btn ghost" href="#forge">{t.hero.watch}</a>
+    </div>
+    <p class="platforms">{t.hero.platforms}</p>
+  </div>
+</section>
+
+<style>
+  .hero {
+    position: relative;
+    min-height: min(88vh, 820px);
+    display: flex;
+    align-items: center;
+    overflow: hidden;
+    background: #0b0e18;
+    border-bottom: 2px solid var(--panel-light);
+    margin-top: calc(var(--header-h) * -1);
+    padding-top: var(--header-h);
+  }
+  .scene {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+  }
+  .scene canvas {
+    display: block;
+  }
+  /* Keep the copy readable over the sky, without a visible box. */
+  .scene::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, rgb(8 10 18 / 0.78) 0%, rgb(8 10 18 / 0.45) 45%, transparent 70%);
+  }
+  .copy {
+    position: relative;
+    width: 100%;
+    padding-block: 5rem 7rem;
+  }
+  h1 {
+    margin: 0 0 1.25rem;
+    display: grid;
+    gap: 0.6rem;
+  }
+  .title {
+    font-size: clamp(4.2rem, 13vw, 8.5rem);
+    color: var(--accent);
+    line-height: 0.95;
+    letter-spacing: 0.01em;
+    text-shadow: 5px 5px 0 rgb(0 0 0 / 0.55);
+  }
+  .tagline {
+    font-size: clamp(1.9rem, 4.4vw, 2.8rem);
+    color: var(--text);
+  }
+  .intro {
+    max-width: 46ch;
+    font-size: 1.15rem;
+    color: var(--story);
+  }
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.9rem;
+    margin-top: 2rem;
+  }
+  .big {
+    font-size: 1.1rem;
+    padding: 1.05em 1.6em;
+  }
+  .ghost {
+    background: rgb(23 28 41 / 0.7);
+  }
+  .platforms {
+    margin-top: 1rem;
+    font-family: var(--font-mono);
+    font-size: 0.85rem;
+    color: var(--dim);
+  }
+  /* Phones: the sea becomes a strip under the copy, so the Lighthouse isn't behind the text. */
+  @media (max-width: 700px) {
+    .hero {
+      align-items: flex-start;
+    }
+    .scene {
+      top: auto;
+      height: 260px;
+    }
+    .scene::after {
+      background: linear-gradient(180deg, #0b0e18 0%, transparent 40%);
+    }
+    .copy {
+      padding-block: 2.5rem 250px;
+    }
+  }
+</style>

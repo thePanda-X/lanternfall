@@ -1,0 +1,90 @@
+---
+import Sprite from "./Sprite.astro";
+import { SPRITES } from "../lib/sprites";
+import { LOCALES, dict, homePath, type Locale } from "../i18n";
+import { REPO_URL } from "../lib/links";
+
+interface Props {
+  locale: Locale;
+}
+const { locale } = Astro.props;
+const t = dict(locale);
+---
+
+<footer class="footer">
+  <div class="wrap row">
+    <div class="who">
+      <Sprite sheet={SPRITES.iconLantern} scale={1} />
+      <p>{t.footer.madeBy}</p>
+    </div>
+    <ul class="links">
+      <li><a href={REPO_URL} rel="noopener">{t.footer.source}</a></li>
+      <li><a href={`${REPO_URL}/blob/master/CHANGELOG.md`} rel="noopener">{t.footer.changelog}</a></li>
+      <li><a href={`${REPO_URL}/issues`} rel="noopener">{t.footer.bugs}</a></li>
+    </ul>
+    <ul class="langs" aria-label={t.nav.language}>
+      {
+        LOCALES.map((l) => (
+          <li>
+            <a href={homePath(l.code)} lang={dict(l.code).htmlLang} aria-current={l.code === locale ? "true" : undefined}>
+              {l.name}
+            </a>
+          </li>
+        ))
+      }
+    </ul>
+  </div>
+  <p class="wrap legal">{t.footer.licence}</p>
+</footer>
+
+<style>
+  .footer {
+    padding-block: 2.5rem 2rem;
+    background: #080a11;
+    border-top: 2px solid var(--panel-light);
+    font-size: 0.92rem;
+  }
+  .row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1.2rem 2rem;
+  }
+  .who {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+  }
+  .who p {
+    margin: 0;
+    color: var(--text);
+  }
+  ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem 1.2rem;
+    font-family: var(--font-mono);
+    font-size: 0.85rem;
+  }
+  .links a,
+  .langs a {
+    color: var(--dim);
+    text-decoration: none;
+  }
+  .links a:hover,
+  .langs a:hover {
+    color: var(--accent);
+  }
+  .langs a[aria-current] {
+    color: var(--accent);
+  }
+  .legal {
+    margin-top: 1.5rem;
+    color: var(--faint);
+    font-size: 0.82rem;
+  }
+</style>

@@ -1,0 +1,186 @@
+---
+// Early-game screenshots in the visitor's language (captured with the game's LF_SHOT hook;
+// see site/README.md). A native <dialog> shows them full size.
+import type { ImageMetadata } from "astro";
+import { Image } from "astro:assets";
+import { dict, shotFolder, type Locale } from "../i18n";
+
+interface Props {
+  locale: Locale;
+}
+const { locale } = Astro.props;
+const t = dict(locale);
+
+const all = import.meta.glob<{ default: ImageMetadata }>("../assets/shots/*/*.png", { eager: true });
+const ORDER = ["explore_wreck_shore", "coding_error", "dialogue", "unlock", "explore_tidewater", "title"] as const;
+const shots = ORDER.map((name) => ({
+  name,
+  img: all[`../assets/shots/${shotFolder(locale)}/${name}.png`].default,
+  caption: t.gallery.shots[name],
+}));
+---
+
+<section class="section gallery" id="gallery" data-section="gallery">
+  <div class="wrap">
+    <h2 class="reveal">{t.gallery.heading}</h2>
+    <ul class="grid">
+      {
+        shots.map((s, i) => (
+          <li class:list={["reveal", { wide: i === 0 }]} style={`transition-delay:${(i % 3) * 0.08}s`}>
+            <button type="button" class="thumb" data-shot={i} aria-label={s.caption}>
+              <Image src={s.img} alt="" widths={[640, 960, 1280]} sizes={i === 0 ? "(max-width: 760px) 100vw, 740px" : "(max-width: 760px) 100vw, 360px"} format="webp" quality={88} loading="lazy" />
+            </button>
+            <p>{s.caption}</p>
+          </li>
+        ))
+      }
+    </ul>
+  </div>
+
+  <dialog class="lightbox" data-lightbox aria-label={t.gallery.heading}>
+    <form method="dialog" class="close-row">
+      <button class="x" aria-label={t.gallery.close}>×</button>
+    </form>
+    {
+      shots.map((s, i) => (
+        <figure data-full={i} hidden>
+          <Image src={s.img} alt={s.caption} widths={[1280]} sizes="(max-width: 1320px) 96vw, 1280px" format="webp" quality={92} loading="lazy" />
+          <figcaption>{s.caption}</figcaption>
+        </figure>
+      ))
+    }
+    <div class="nav">
+      <button type="button" data-prev aria-label={t.gallery.prev}>←</button>
+      <button type="button" data-next aria-label={t.gallery.next}>→</button>
+    </div>
+  </dialog>
+</section>
+
+<script>
+  for (const box of document.querySelectorAll<HTMLDialogElement>("[data-lightbox]")) {
+    const section = box.closest("section")!;
+    const figures = [...box.querySelectorAll<HTMLElement>("[data-full]")];
+    let at = 0;
+    const show = (i: number) => {
+      at = (i + figures.length) % figures.length;
+      figures.forEach((f, j) => (f.hidden = j !== at));
+    };
+    section.querySelectorAll<HTMLButtonElement>("[data-shot]").forEach((b) =>
+      b.addEventListener("click", () => {
+        show(Number(b.dataset.shot));
+        box.showModal();
+      }),
+    );
+    box.querySelector("[data-prev]")!.addEventListener("click", () => show(at - 1));
+    box.querySelector("[data-next]")!.addEventListener("click", () => show(at + 1));
+    box.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowLeft") show(at - 1);
+      if (e.key === "ArrowRight") show(at + 1);
+    });
+    // A click on the backdrop closes it.
+    box.addEventListener("click", (e) => {
+      if (e.target === box) box.close();
+    });
+  }
+</script>
+
+<style>
+  .grid {
+    list-style: none;
+    margin: 2.5rem 0 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1.5rem;
+  }
+  .wide {
+    grid-column: span 2;
+    grid-row: span 2;
+  }
+  .thumb {
+    display: block;
+    width: 100%;
+    padding: 0;
+    border: 2px solid var(--border);
+    background: var(--panel);
+    box-shadow: 4px 4px 0 rgb(0 0 0 / 0.45);
+    cursor: zoom-in;
+    overflow: hidden;
+  }
+  .thumb:hover {
+    border-color: var(--accent);
+  }
+  .thumb img {
+    display: block;
+    width: 100%;
+    height: auto;
+    transition: transform 0.4s;
+  }
+  .thumb:hover img {
+    transform: scale(1.02);
+  }
+  .grid p {
+    margin: 0.7rem 0 0;
+    color: var(--dim);
+    font-size: 0.92rem;
+  }
+  .lightbox {
+    max-width: min(1300px, 96vw);
+    width: 100%;
+    padding: 0;
+    border: 2px solid var(--accent);
+    background: var(--panel);
+    color: var(--text);
+  }
+  .lightbox::backdrop {
+    background: rgb(5 7 12 / 0.88);
+  }
+  .close-row {
+    display: flex;
+    justify-content: flex-end;
+    margin: 0;
+  }
+  .x,
+  .nav button {
+    font-family: var(--font-mono);
+    font-size: 1.3rem;
+    line-height: 1;
+    width: 44px;
+    height: 44px;
+    border: 0;
+    background: transparent;
+    color: var(--text);
+    cursor: pointer;
+  }
+  .x:hover,
+  .nav button:hover {
+    color: var(--accent);
+  }
+  figure {
+    margin: 0;
+  }
+  figure img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+  figcaption {
+    padding: 0.8rem 1rem 0;
+    color: var(--story);
+  }
+  .nav {
+    display: flex;
+    justify-content: center;
+    gap: 1rem;
+    padding: 0.3rem 0 0.6rem;
+  }
+  @media (max-width: 760px) {
+    .grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .wide {
+      grid-column: auto;
+      grid-row: auto;
+    }
+  }
+</style>

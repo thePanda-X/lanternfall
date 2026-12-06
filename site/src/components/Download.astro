@@ -1,0 +1,226 @@
+---
+// Install steps and the download button. download.ts fills in the latest GitHub release for
+// the visitor's system; without JS (or if GitHub can't be reached) the links go to the
+// releases page. The night sea relights its Lighthouse when this section comes into view.
+import { SPRITES } from "../lib/sprites";
+import { dict, rich, type Locale } from "../i18n";
+import { REPO_URL } from "../lib/links";
+
+interface Props {
+  locale: Locale;
+}
+const t = dict(Astro.props.locale);
+const d = t.download;
+---
+
+<section class="download" id="download" data-section="download">
+  <div class="scene" aria-hidden="true">
+    <canvas class="pixel" data-sea data-lit="on-view" data-px="3" data-lighthouse={SPRITES.lighthouse.img.src} data-boat={SPRITES.boat.img.src}
+    ></canvas>
+  </div>
+
+  <div class="wrap inner">
+    <div class="reveal">
+      <h2>{d.heading}</h2>
+      <p class="lede">{d.body}</p>
+    </div>
+
+    <ol class="steps">
+      {
+        d.steps.map((s, i) => (
+          <li class="step panel reveal" style={`transition-delay:${i * 0.1}s`}>
+            <span class="n">{i + 1}</span>
+            <h3>{s.title}</h3>
+            <p set:html={rich(s.body)} />
+          </li>
+        ))
+      }
+    </ol>
+
+    <div
+      class="get panel reveal"
+      data-download
+      data-label-cta={d.cta}
+      data-label-version={d.version}
+      data-label-not-yet={d.notYet}
+      data-label-not-yet-cta={d.notYetCta}
+      data-label-unavailable={d.unavailable}
+      data-kinds={JSON.stringify(d.kinds)}
+    >
+      <div class="primary">
+        <a class="btn btn-primary big" href={`${REPO_URL}/releases/latest`} data-primary>
+          <svg viewBox="0 0 8 8" width="16" height="16" aria-hidden="true" shape-rendering="crispEdges">
+            <path fill="currentColor" d="M3 0h2v4h2v1H6v1H5v1H3V6H2V5H1V4h2zM0 7h8v1H0z"></path>
+          </svg>
+          <span data-primary-label>{t.hero.cta}</span>
+        </a>
+        <p class="meta" data-meta>{d.loading}</p>
+      </div>
+
+      <div class="mobile" data-mobile hidden>
+        <p>{d.mobile}</p>
+        <button type="button" class="btn" data-share data-label-share={d.share} data-label-copy={d.copy} data-label-copied={d.copied}>
+          {d.copy}
+        </button>
+      </div>
+
+      <details class="others" data-others>
+        <summary>{d.other}</summary>
+        <ul data-asset-list></ul>
+        <p><a href={`${REPO_URL}/releases`} rel="noopener">{d.allReleases}</a></p>
+      </details>
+
+      <details class="warn">
+        <summary>{d.warnings.summary}</summary>
+        <p>{d.warnings.body}</p>
+        <ul>
+          <li set:html={rich(d.warnings.windows)} />
+          <li set:html={rich(d.warnings.macos)} />
+          <li set:html={rich(d.warnings.linux)} />
+        </ul>
+      </details>
+
+      <div class="reqs">
+        <h3>{d.requirements.title}</h3>
+        <ul>{d.requirements.items.map((r) => <li>{r}</li>)}</ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+  /* The night sea sits below the panel, so the relit Lighthouse is the last thing you see. */
+  .download {
+    --scene-h: clamp(300px, 34vw, 460px);
+    position: relative;
+    overflow: hidden;
+    background: #080a12;
+    padding-block: clamp(4rem, 8vw, 6.5rem) calc(var(--scene-h) - 40px);
+    border-top: 2px solid var(--panel-light);
+  }
+  .scene {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: var(--scene-h);
+    overflow: hidden;
+  }
+  .scene canvas {
+    display: block;
+  }
+  .scene::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    /* Melt the scene's sky into the section's background. */
+    background: linear-gradient(180deg, #080a12 0%, rgb(8 10 18 / 0) 35%);
+  }
+  .inner {
+    position: relative;
+  }
+  .steps {
+    list-style: none;
+    margin: 2.5rem 0 2rem;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1.25rem;
+  }
+  .step {
+    padding: 1.3rem 1.3rem 0.6rem;
+    background: rgb(23 28 41 / 0.92);
+  }
+  .n {
+    display: inline-grid;
+    place-items: center;
+    width: 2rem;
+    height: 2rem;
+    background: var(--accent);
+    color: var(--ink);
+    font-family: var(--font-display);
+    font-size: 1.4rem;
+    margin-bottom: 0.6rem;
+  }
+  .step p {
+    color: var(--story);
+    font-size: 0.96rem;
+  }
+  .get {
+    padding: clamp(1.4rem, 3vw, 2rem);
+    background: rgb(23 28 41 / 0.94);
+    border-color: var(--accent-dark);
+    display: grid;
+    gap: 1.2rem;
+  }
+  .primary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1rem 1.5rem;
+  }
+  .big {
+    font-size: 1.1rem;
+    padding: 1.05em 1.6em;
+  }
+  .meta {
+    margin: 0;
+    font-family: var(--font-mono);
+    font-size: 0.85rem;
+    color: var(--dim);
+  }
+  .mobile p {
+    color: var(--story);
+  }
+  details {
+    border-top: 2px solid var(--panel-light);
+    padding-top: 1rem;
+  }
+  summary {
+    cursor: pointer;
+    font-family: var(--font-mono);
+    font-size: 0.9rem;
+    color: var(--text);
+  }
+  summary:hover {
+    color: var(--accent);
+  }
+  details ul {
+    margin: 0.8rem 0;
+    padding-left: 1.2rem;
+    color: var(--story);
+  }
+  details li {
+    margin-bottom: 0.4rem;
+  }
+  details p {
+    margin: 0.8rem 0 0;
+    color: var(--story);
+  }
+  .others :global(.size) {
+    color: var(--faint);
+    font-family: var(--font-mono);
+    font-size: 0.85rem;
+  }
+  .reqs {
+    border-top: 2px solid var(--panel-light);
+    padding-top: 1rem;
+  }
+  .reqs h3 {
+    font-family: var(--font-mono);
+    font-size: 0.9rem;
+    font-weight: 400;
+    color: var(--dim);
+  }
+  .reqs ul {
+    margin: 0;
+    padding-left: 1.2rem;
+    color: var(--story);
+    font-size: 0.95rem;
+  }
+  @media (max-width: 860px) {
+    .steps {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>

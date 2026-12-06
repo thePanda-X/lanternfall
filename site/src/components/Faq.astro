@@ -1,0 +1,68 @@
+---
+import { dict, rich, type Locale } from "../i18n";
+
+interface Props {
+  locale: Locale;
+}
+const t = dict(Astro.props.locale);
+---
+
+<section class="section faq" id="faq">
+  <div class="wrap narrow">
+    <h2 class="reveal">{t.faq.heading}</h2>
+    <div class="items">
+      {
+        t.faq.items.map((item) => (
+          <details class="reveal">
+            <summary>{item.q}</summary>
+            <p set:html={rich(item.a)} />
+          </details>
+        ))
+      }
+    </div>
+  </div>
+</section>
+
+<style>
+  .narrow {
+    max-width: 820px;
+  }
+  .items {
+    margin-top: 2rem;
+    border-top: 2px solid var(--panel-light);
+  }
+  details {
+    border-bottom: 2px solid var(--panel-light);
+  }
+  summary {
+    list-style: none;
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 1.15rem 0.2rem;
+    cursor: pointer;
+    font-family: var(--font-display);
+    font-size: 1.6rem;
+    color: var(--strong);
+  }
+  summary::-webkit-details-marker {
+    display: none;
+  }
+  summary::after {
+    content: "+";
+    font-family: var(--font-mono);
+    color: var(--accent);
+  }
+  details[open] summary::after {
+    content: "−";
+  }
+  summary:hover {
+    color: var(--accent);
+  }
+  details p {
+    margin: 0 0 1.3rem;
+    padding: 0 0.2rem;
+    color: var(--story);
+    max-width: 68ch;
+  }
+</style>

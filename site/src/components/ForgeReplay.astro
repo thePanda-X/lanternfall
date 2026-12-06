@@ -1,0 +1,378 @@
+---
+// A self-playing replay of the coding screen: the Chapter 2 "moved lantern" challenge,
+// with the real rustc output (rebuilt here for each language's strings, so columns and
+// carets match), Ferrous's advice, the .clone() fix being typed, and the beacon relighting.
+// replay.ts drives it; without JS (or with reduced motion) it shows the error state.
+import Sprite from "./Sprite.astro";
+import { SPRITES } from "../lib/sprites";
+import { highlightLine } from "../lib/highlight";
+import { dict, rich, type Locale } from "../i18n";
+
+interface Props {
+  locale: Locale;
+}
+const t = dict(Astro.props.locale);
+const f = t.forge;
+
+const L1 = "fn main() {";
+const L2 = `    let lantern = String::from("${f.code.value}");`;
+const L3a = "    let gift = lantern";
+const L5 = `    println!("${f.code.line1}");`;
+const L6 = `    println!("${f.code.line2}");`;
+const L7 = "}";
+
+// rustc's report, exactly as `rustc main.rs` prints it for this program.
+const caretAt = L5.indexOf("{lantern}") + 1;
+const fixed = `${L3a}.clone();`;
+const rustc: [string, string][] = [
+  [`error[E0382]: borrow of moved value: \`lantern\``, "e"],
+  [` --> main.rs:5:${caretAt + 1}`, "g"],
+  ["  |", "g"],
+  [`2 | ${L2}`, ""],
+  [`  | ${" ".repeat(L2.indexOf("lantern"))}------- move occurs because \`lantern\` has type \`String\`, which does not implement the \`Copy\` trait`, "b"],
+  [`3 | ${L3a};`, ""],
+  [`  | ${" ".repeat(L3a.indexOf("lantern"))}------- value moved here`, "b"],
+  ["4 |", "g"],
+  [`5 | ${L5}`, ""],
+  [`  | ${" ".repeat(caretAt)}^^^^^^^ value borrowed here after move`, "e"],
+  ["  |", "g"],
+  ["help: consider cloning the value if the performance cost is acceptable", "h"],
+  ["  |", "g"],
+  [`3 | ${fixed}`, ""],
+  [`  | ${" ".repeat(fixed.indexOf(".clone"))}++++++++`, "o"],
+];
+
+const program = [f.code.line1, f.code.line2].map((l) => l.replace("{lantern}", f.code.value).replace("{gift}", f.code.value));
+
+const hl = (l: string) => highlightLine(l, "rust");
+const line5 = hl(L5).replace(
+  '<span class="tok-format">{lantern}</span>',
+  '<span class="squiggle" data-squiggle><span class="tok-format">{lantern}</span></span>',
+);
+const lines = [
+  hl(L1),
+  hl(L2),
+  `${hl(L3a)}<span class="fix" data-fix></span><span class="caret" data-caret></span>;`,
+  "",
+  line5,
+  hl(L6),
+  hl(L7),
+];
+---
+
+<div class="replay" data-replay data-state="error">
+  <div class="window panel">
+    <div class="topbar">
+      <div class="where">
+        <span class="chapter">{f.chapter}</span>
+        <span class="challenge">{f.challenge}</span>
+      </div>
+      <span class="run" data-run aria-hidden="true">{f.run}&nbsp;&nbsp;[Ctrl+Enter]</span>
+    </div>
+
+    <div class="panes">
+      <div class="editor" aria-label="main.rs">
+        <div class="tab"><span>main.rs</span></div>
+        <pre class="code"><code>{
+          lines.map((l, i) => (
+            <span class:list={["line", { mark: i === 4 }]} data-line={i + 1}><span class="ln">{i + 1}</span><span class="src" set:html={l || " "} /></span>
+          ))
+        }</code></pre>
+        <div class="status"><span data-status>Ln 5, Col {caretAt + 1}</span></div>
+      </div>
+
+      <div class="output" aria-live="off">
+        <div class="out out-error" data-out="error">
+          <p class="o-line err" data-step>{f.rejected}</p>
+          <p class="o-line ferrous" data-step><span class="who">Ferrous (E0382):</span> <span set:html={rich(f.ferrous)} /></p>
+          <pre class="rustc" data-step>{rustc.map(([text, kind]) => <span class:list={["r", kind && `r-${kind}`]}>{text}{"\n"}</span>)}</pre>
+        </div>
+        <div class="out out-ok" data-out="ok">
+          <p class="o-line ok" data-step>{f.perfect}</p>
+          <pre class="stdout" data-step>{program.join("\n")}</pre>
+          <p class="relit" data-step>
+            <Sprite sheet={SPRITES.beacon} scale={2} class="beacon" />
+            <span>{f.relit}</span>
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button type="button" class="ctl" data-toggle data-label-play={f.play} data-label-pause={f.pause}>{f.play}</button>
+    <button type="button" class="ctl" data-restart>{f.replay}</button>
+  </div>
+</div>
+
+<style>
+  .replay {
+    --mono: var(--font-mono);
+  }
+  .window {
+    background: var(--bg);
+    font-family: var(--mono);
+    font-size: 0.86rem;
+    line-height: 1.55;
+    overflow: hidden;
+  }
+  .topbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem 1rem;
+    padding: 0.7rem 1rem;
+    border-bottom: 2px solid var(--panel-light);
+  }
+  .where {
+    display: grid;
+    line-height: 1.35;
+  }
+  .chapter {
+    color: var(--dim);
+  }
+  .challenge {
+    color: var(--accent);
+  }
+  .run {
+    flex: none;
+    padding: 0.45rem 0.9rem;
+    background: #7a5418;
+    border: 2px solid var(--accent);
+    color: var(--strong);
+    transition: transform 0.08s, background 0.08s;
+  }
+  .run:global(.pressed) {
+    background: var(--accent);
+    color: var(--ink);
+    transform: translate(1px, 1px);
+  }
+  .panes {
+    display: grid;
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+    min-height: 420px;
+  }
+  .editor {
+    display: flex;
+    flex-direction: column;
+    background: var(--code-bg);
+    border-right: 2px solid var(--panel-light);
+    min-width: 0;
+  }
+  .tab {
+    display: flex;
+    border-bottom: 1px solid var(--panel-light);
+    background: var(--panel);
+  }
+  .tab span {
+    padding: 0.3rem 0.9rem;
+    background: var(--code-bg);
+    border-top: 2px solid var(--accent);
+    color: var(--text);
+  }
+  .code {
+    margin: 0;
+    padding: 0.8rem 0;
+    flex: 1;
+    overflow-x: auto;
+    font-family: var(--mono);
+    font-size: inherit;
+    color: var(--text);
+  }
+  .code code {
+    color: inherit;
+    font-size: inherit;
+  }
+  .line {
+    display: flex;
+    white-space: pre;
+  }
+  .ln {
+    flex: none;
+    width: 3.2rem;
+    padding-right: 1rem;
+    text-align: right;
+    color: var(--faint);
+    position: relative;
+  }
+  /* The gutter's red error marker on line 5 (game: a small square). */
+  .replay[data-state="error"] .mark .ln::after,
+  .replay[data-state="typing"] .mark .ln::after {
+    content: "";
+    position: absolute;
+    right: 0.35rem;
+    top: 50%;
+    width: 5px;
+    height: 5px;
+    margin-top: -2px;
+    background: var(--err);
+  }
+  /* .squiggle, .fix and .caret come in through set:html, so they need :global. */
+  .replay[data-state="error"] :global(.squiggle),
+  .replay[data-state="typing"] :global(.squiggle) {
+    text-decoration: underline wavy var(--err);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 4px;
+  }
+  .code :global(.fix) {
+    color: var(--text);
+  }
+  .code :global(.caret) {
+    display: none;
+    width: 0.6ch;
+    margin-left: 0;
+    background: var(--accent);
+    animation: blink 1s steps(1) infinite;
+    vertical-align: text-bottom;
+    height: 1.2em;
+  }
+  .replay[data-state="typing"] :global(.caret) {
+    display: inline-block;
+  }
+  @keyframes blink {
+    50% {
+      opacity: 0;
+    }
+  }
+  .status {
+    display: flex;
+    justify-content: flex-end;
+    padding: 0.25rem 0.9rem;
+    border-top: 1px solid var(--panel-light);
+    color: var(--dim);
+    background: var(--panel);
+  }
+  .output {
+    position: relative;
+    padding: 0.9rem 1rem;
+    background: var(--panel);
+    min-width: 0;
+    overflow: hidden;
+  }
+  .replay[data-state="ok"] .output {
+    box-shadow: inset 0 0 0 2px #4f7a46;
+  }
+  .out {
+    display: none;
+  }
+  .replay[data-state="error"] .out-error,
+  .replay[data-state="typing"] .out-error,
+  .replay[data-state="ok"] .out-ok {
+    display: block;
+  }
+  /* Steps appear one by one while the replay plays (replay.ts adds .shown). */
+  .replay:global(.playing) [data-step] {
+    opacity: 0;
+    transform: translateY(4px);
+    transition: opacity 0.25s, transform 0.25s;
+  }
+  .replay:global(.playing) [data-step]:global(.shown) {
+    opacity: 1;
+    transform: none;
+  }
+  .o-line {
+    margin: 0 0 0.8rem;
+  }
+  .err {
+    color: var(--err);
+  }
+  .ok {
+    color: var(--ok);
+  }
+  .ferrous {
+    color: var(--text);
+    font-family: var(--font-body);
+    font-size: 0.95rem;
+  }
+  .who {
+    color: var(--accent);
+    font-family: var(--mono);
+  }
+  .rustc,
+  .stdout {
+    margin: 0;
+    font-family: var(--mono);
+    font-size: 0.78rem;
+    line-height: 1.45;
+    /* rustc's long messages wrap after their carets, so the carets stay aligned. */
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    color: var(--text);
+  }
+  .stdout {
+    font-size: 0.86rem;
+    padding: 0.6rem 0.8rem;
+    background: var(--code-bg);
+    margin-bottom: 1rem;
+  }
+  .r-g {
+    color: var(--syn-func);
+  }
+  .r-e {
+    color: var(--err);
+  }
+  .r-b {
+    color: var(--syn-func);
+  }
+  .r-h {
+    color: var(--syn-type);
+  }
+  .r-o {
+    color: var(--ok);
+  }
+  .relit {
+    display: flex;
+    align-items: flex-end;
+    gap: 1rem;
+    margin: 0;
+    color: var(--gold5);
+    font-family: var(--font-body);
+  }
+  /* The beacon sputters to life: frames 1-3 of the sheet. */
+  .relit :global(.beacon) {
+    filter: drop-shadow(0 0 0 transparent);
+  }
+  .replay[data-state="ok"] .relit:global(.shown) :global(.beacon) {
+    animation: beacon-lit 2.4s steps(3) infinite;
+    filter: drop-shadow(0 0 10px rgb(255 226 138 / 0.6));
+  }
+  @keyframes beacon-lit {
+    from {
+      background-position-x: calc(var(--w) * var(--s) * -1px);
+    }
+    to {
+      background-position-x: calc(var(--w) * var(--s) * -4px);
+    }
+  }
+  .controls {
+    display: flex;
+    gap: 0.6rem;
+    justify-content: flex-end;
+    margin-top: 0.8rem;
+  }
+  .ctl {
+    font-family: var(--mono);
+    font-size: 0.8rem;
+    padding: 0.4rem 0.8rem;
+    background: var(--panel);
+    color: var(--dim);
+    border: 2px solid var(--border);
+    cursor: pointer;
+  }
+  .ctl:hover {
+    color: var(--text);
+  }
+  @media (max-width: 900px) {
+    .panes {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .editor {
+      border-right: 0;
+      border-bottom: 2px solid var(--panel-light);
+    }
+    .output {
+      min-height: 360px;
+    }
+  }
+</style>
