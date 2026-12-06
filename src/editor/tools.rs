@@ -37,10 +37,12 @@ pub struct Theme {
     pub line: Color,
     pub selection: Color,
     pub cursor: Color,
+    /// Indent guides.
+    pub guide: Color,
 }
 
 pub const DEFAULT_THEME: Theme =
-    Theme { bg: pal::CODE_BG, gutter: pal::PANEL, line: pal::CODE_LINE, selection: pal::SELECTION, cursor: pal::ACCENT };
+    Theme { bg: pal::CODE_BG, gutter: pal::PANEL, line: pal::CODE_LINE, selection: pal::SELECTION, cursor: pal::ACCENT, guide: Color::new(1.0, 1.0, 1.0, 0.07) };
 
 /// "Lighthouse" theme: warm night colors, lantern-gold highlights.
 pub const LANTERN_THEME: Theme = Theme {
@@ -49,6 +51,7 @@ pub const LANTERN_THEME: Theme = Theme {
     line: Color::from_hex(0x221b12),
     selection: Color::from_hex(0x4a3a1c),
     cursor: Color::from_hex(0xffe28a),
+    guide: Color::new(1.0, 0.85, 0.55, 0.08),
 };
 
 pub fn lantern_tok_color(t: Tok) -> Color {

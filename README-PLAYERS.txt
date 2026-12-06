@@ -132,7 +132,9 @@ CONTROLS (the basics)
 ---------------------
   Exploring:  WASD / arrows move, E / Space talk, C codex, Esc pause menu
   Coding:     Ctrl+Enter or F5 run, F1 hint, F2 editor settings (vim mode!),
-              Ctrl+F find (Enter / F3 next), Ctrl+G go to line, Esc back
+              Ctrl+F find (Enter / F3 next), Ctrl+G go to line, Esc back,
+              F8 next error or todo!(), Alt+Up/Down move lines,
+              F4 maximize the editor, Ctrl+= / Ctrl+- code size
 
 New editor tools unlock as you play; each one tells you its keys when you get
 it, and you can review them in the F2 settings panel.

@@ -1120,6 +1120,7 @@ mod tests {
     use super::*;
 
     #[test]
+    #[cfg_attr(not(target_os = "macos"), ignore = "macOS only")]
     fn homebrew_rust_is_found_on_macos() {
         // Opened from Finder, PATH is launchd's and misses Homebrew's bin folders.
         let mac = tool_candidates("rustc", true);

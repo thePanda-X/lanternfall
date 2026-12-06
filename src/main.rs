@@ -1880,6 +1880,9 @@ fn apply_debug_env(game: &mut Game) -> Debug {
     if env("LF_VIM").is_some() {
         game.progress.settings.vim = true;
     }
+    if env("LF_MAXIMIZED").is_some() {
+        game.progress.settings.editor_maximized = true;
+    }
     if let Some(done) = env("LF_DONE") {
         for c in game.content.ordered_challenges() {
             if done == "all" || done.split(',').any(|d| d.trim() == c.id) {

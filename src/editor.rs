@@ -110,6 +110,8 @@ pub enum Request {
     Run,
     RunTests,
     Format,
+    /// Ctrl+= / Ctrl+- / Ctrl+0: make the code font bigger (1), smaller (-1) or the default (0).
+    Zoom(i8),
 }
 
 /// Undo grouping for multi-step edits (a vim insert session is one undo step).
@@ -193,6 +195,54 @@ fn now() -> f64 {
 }
 const UNDO_LIMIT: usize = 300;
 const PAD: f32 = 6.0;
+/// Thickness of the scrollbars along the code (shown when the code doesn't fit the view).
+const BAR: f32 = 10.0;
+
+/// A scrollbar along the code: its track and thumb, and the scroll position it stands for.
+#[derive(Clone, Copy, Debug)]
+struct ScrollBar {
+    vertical: bool,
+    track: Rect,
+    thumb: Rect,
+    /// The furthest scroll position (rows or columns).
+    max: usize,
+}
+
+impl ScrollBar {
+    /// A bar on `track` for a view `visible` rows/columns long, scrolled to `pos` of `max`.
+    fn new(vertical: bool, track: Rect, visible: usize, max: usize, pos: usize) -> Self {
+        let max = max.max(pos).max(1);
+        let len = if vertical { track.h } else { track.w };
+        let thumb_len = (len * visible as f32 / (max + visible) as f32).clamp(24.0_f32.min(len), len);
+        let off = (len - thumb_len) * pos as f32 / max as f32;
+        let thumb = if vertical {
+            Rect::new(track.x, track.y + off, track.w, thumb_len)
+        } else {
+            Rect::new(track.x + off, track.y, thumb_len, track.h)
+        };
+        ScrollBar { vertical, track, thumb, max }
+    }
+
+    /// How far along the track (from its start) a screen point is.
+    fn along(&self, p: Vec2) -> f32 {
+        if self.vertical { p.y - self.track.y } else { p.x - self.track.x }
+    }
+
+    fn thumb_start(&self) -> f32 {
+        if self.vertical { self.thumb.y - self.track.y } else { self.thumb.x - self.track.x }
+    }
+
+    fn thumb_len(&self) -> f32 {
+        if self.vertical { self.thumb.h } else { self.thumb.w }
+    }
+
+    /// The scroll position that puts the thumb's start `at` pixels along the track.
+    fn pos_for(&self, at: f32) -> usize {
+        let len = if self.vertical { self.track.h } else { self.track.w };
+        let room = (len - self.thumb_len()).max(1.0);
+        ((at / room).clamp(0.0, 1.0) * self.max as f32).round() as usize
+    }
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, Default)]
 pub struct Pos {
@@ -244,6 +294,11 @@ pub struct Editor {
     last_edit_time: f64,
     pub markers: Vec<Marker>,
     dragging: bool,
+    /// Dragging a scrollbar: whether it's the vertical one, and where in the thumb it was
+    /// grabbed (pixels).
+    bar_drag: Option<(bool, f32)>,
+    /// Which scrollbars show (horizontal, vertical), as of the last `draw`.
+    bars: (bool, bool),
     last_click: (f64, Pos),
     blink_reset: f64,
     /// Set whenever the text changes; the owner clears it after saving.
@@ -413,6 +468,8 @@ impl Editor {
             last_edit_time: 0.0,
             markers: vec![],
             dragging: false,
+            bar_drag: None,
+            bars: (false, false),
             last_click: (-10.0, Pos::default()),
             line_copy: None,
             blink_reset: 0.0,
@@ -1256,9 +1313,146 @@ impl Editor {
                 self.picker = Some(tools::Picker { query: String::new(), sel: 0 });
             }
             KeyCode::R if ctrl && m.shift && self.features.rename => self.start_rename(),
+            KeyCode::F8 if !ctrl => self.next_problem(!m.shift),
+            // Alt (not AltGr, which Windows reports as Ctrl+Alt) with Up/Down: move the lines;
+            // with Shift too: copy them.
+            KeyCode::Up | KeyCode::Down if m.alt && !m.ctrl => {
+                let up = k == KeyCode::Up;
+                if m.shift { self.copy_lines(up) } else { self.move_lines(up) }
+            }
+            KeyCode::Equal | KeyCode::KpAdd if ctrl => self.requests.push(Request::Zoom(1)),
+            KeyCode::Minus | KeyCode::KpSubtract if ctrl => self.requests.push(Request::Zoom(-1)),
+            KeyCode::Key0 | KeyCode::Kp0 if ctrl => self.requests.push(Request::Zoom(0)),
             _ => return false,
         }
         true
+    }
+
+    // ----- line tools ------------------------------------------------------------
+
+    /// The rows the line commands act on: the selected lines (vim's visual range too), or the
+    /// cursor's line.
+    fn line_range(&self) -> (usize, usize) {
+        match self.display_selection() {
+            // A selection that ends at the very start of a line doesn't take that line along.
+            Some((a, b)) => (a.row, if b.row > a.row && b.col == 0 { b.row - 1 } else { b.row }.min(self.lines.len() - 1)),
+            None => (self.cur.row, self.cur.row),
+        }
+    }
+
+    /// Shift the cursor and the selection (ours or vim's) down by `rows` (up if negative).
+    fn shift_cursor_rows(&mut self, rows: isize) {
+        let shift = |p: &mut Pos| p.row = (p.row as isize + rows).max(0) as usize;
+        shift(&mut self.cur);
+        if let Some(a) = self.anchor.as_mut() {
+            shift(a);
+        }
+        if self.features.vim && self.vim.is_visual() {
+            self.vim.shift_anchor_rows(rows);
+        }
+    }
+
+    /// Alt+Up / Alt+Down: swap the lines with the one above / below.
+    fn move_lines(&mut self, up: bool) {
+        let (s, e) = self.line_range();
+        if (up && s == 0) || (!up && e + 1 >= self.lines.len()) {
+            return;
+        }
+        self.snapshot(EditKind::Other);
+        // The markers travel with their lines (moved here, not dropped as edited).
+        self.marker_base = None;
+        let (from, to) = if up { (s - 1, e) } else { (e + 1, s) };
+        let line = self.lines.remove(from);
+        self.lines.insert(to, line);
+        for m in &mut self.markers {
+            if (s..=e).contains(&m.row) {
+                m.row = if up { m.row - 1 } else { m.row + 1 };
+            } else if m.row == from {
+                m.row = to;
+            }
+        }
+        self.shift_cursor_rows(if up { -1 } else { 1 });
+    }
+
+    /// Shift+Alt+Up / Down: copy the lines above / below themselves. The cursor goes along
+    /// with the copy (so pressing it again keeps copying the same way).
+    fn copy_lines(&mut self, up: bool) {
+        let (s, e) = self.line_range();
+        self.snapshot(EditKind::Other);
+        self.marker_base = None;
+        let block: Vec<Vec<char>> = self.lines[s..=e].to_vec();
+        let n = block.len();
+        self.lines.splice(e + 1..e + 1, block);
+        for m in &mut self.markers {
+            if m.row > e {
+                m.row += n;
+            }
+        }
+        if !up {
+            self.shift_cursor_rows(n as isize);
+        }
+    }
+
+    /// Where `todo!()`s are (outside line comments): what's left to write.
+    fn todo_positions(&self) -> Vec<Pos> {
+        let mut out = vec![];
+        for (row, line) in self.lines.iter().enumerate() {
+            let comment = line.windows(2).position(|w| w == ['/', '/']).unwrap_or(line.len());
+            let mut col = 0;
+            while col + 5 <= comment {
+                if line[col..col + 5] == ['t', 'o', 'd', 'o', '!'] && (col == 0 || !is_ident(line[col - 1])) {
+                    out.push(Pos::new(row, col));
+                    col += 5;
+                } else {
+                    col += 1;
+                }
+            }
+        }
+        out
+    }
+
+    /// F8 / Shift+F8: jump to the next / previous compiler mark or `todo!()`, wrapping around.
+    fn next_problem(&mut self, forward: bool) {
+        // (where, rank: errors before warnings before todo!()s on the same spot, what it is)
+        let mut stops: Vec<(Pos, u8, String)> = self
+            .markers
+            .iter()
+            .map(|m| (self.clamp(Pos::new(m.row, m.col_start)), if m.error { 0 } else { 1 }, m.message.clone()))
+            .chain(self.todo_positions().into_iter().map(|p| (p, 2, tr("todo!() -- your code goes here").to_string())))
+            .collect();
+        if stops.is_empty() {
+            self.set_status(tr("Nothing to jump to: no errors, warnings or todo!()s.").into());
+            return;
+        }
+        // One stop per spot: the most important thing there.
+        stops.sort_by_key(|(p, rank, _)| (*p, *rank));
+        stops.dedup_by_key(|(p, _, _)| *p);
+        let i = if forward {
+            stops.iter().position(|(p, _, _)| *p > self.cur).unwrap_or(0)
+        } else {
+            stops.iter().rposition(|(p, _, _)| *p < self.cur).unwrap_or(stops.len() - 1)
+        };
+        let (p, _, msg) = stops[i].clone();
+        self.completion = None;
+        self.anchor = None;
+        self.cur = p;
+        self.want_col = p.col;
+        if p.row < self.scroll_row || p.row >= self.scroll_row + self.vis_rows {
+            self.scroll_row = p.row.saturating_sub(self.vis_rows / 3);
+        }
+        self.set_status(format!("{}/{}  {msg}", i + 1, stops.len()));
+    }
+
+    /// The indent guides for `row`: its indent, or for a blank line the smaller of the indents
+    /// around it (a blank line inside a block keeps the block's guides).
+    fn guide_indent(&self, row: usize) -> usize {
+        let blank = |r: usize| self.lines[r].iter().all(|c| *c == ' ');
+        if !blank(row) {
+            return self.indent_of(row);
+        }
+        let above = (0..row).rev().take(200).find(|&r| !blank(r)).map(|r| self.indent_of(r));
+        let below = (row + 1..self.lines.len()).take(200).find(|&r| !blank(r)).map(|r| self.indent_of(r));
+        above.unwrap_or(0).min(below.unwrap_or(0))
     }
 
     // ----- quick fixes -----------------------------------------------------------
@@ -1644,9 +1838,50 @@ impl Editor {
         }
         let max_row = self.lines.len().saturating_sub(1) as isize;
         self.scroll_row = (self.scroll_row as isize - dr as isize).clamp(0, max_row) as usize;
-        let longest = self.lines.iter().map(Vec::len).max().unwrap_or(0);
-        let max_col = (longest + 4).saturating_sub(self.vis_cols) as isize;
+        let max_col = self.max_scroll_col() as isize;
         self.scroll_col = (self.scroll_col as isize + dc as isize).clamp(0, max_col.max(0)) as usize;
+    }
+
+    /// The furthest the view scrolls sideways: the longest line plus a little room.
+    fn max_scroll_col(&self) -> usize {
+        let longest = self.lines.iter().map(Vec::len).max().unwrap_or(0);
+        (longest + 4).saturating_sub(self.vis_cols)
+    }
+
+    /// Fit the view to the text area `area` (without the status bar): how many rows and
+    /// columns show, and which scrollbars. Each bar takes room from the other direction (a
+    /// horizontal bar can hide the last row, needing a vertical bar), so settle it in passes.
+    fn layout(&mut self, area: Rect) {
+        let lh = ui::line_h(CODE_FONT);
+        let cw = ui::char_w(CODE_FONT);
+        let gutter = self.gutter_w();
+        let mut bars = (false, false);
+        for _ in 0..3 {
+            let (h, v) = bars;
+            self.vis_cols = ((area.w - gutter - PAD - if v { BAR } else { 0.0 }) / cw).floor().max(4.0) as usize;
+            self.vis_rows = ((area.h - if h { BAR } else { 0.0 } - PAD * 2.0) / lh).floor().max(1.0) as usize;
+            // The cursor (typing past the end) can scroll further than the longest line.
+            let need = (self.max_scroll_col().max(self.scroll_col) > 0, self.lines.len() > self.vis_rows || self.scroll_row > 0);
+            if need == bars {
+                break;
+            }
+            // Bars only ever get added, so this settles.
+            bars = (bars.0 || need.0, bars.1 || need.1);
+        }
+        self.bars = bars;
+    }
+
+    /// The scrollbars showing in the text area `area`: horizontal along the bottom, vertical
+    /// down the right side.
+    fn scrollbars(&self, area: Rect) -> [Option<ScrollBar>; 2] {
+        let (h, v) = self.bars;
+        let left = area.x + self.gutter_w() - 6.0;
+        let right = area.x + area.w - if v { BAR } else { 0.0 };
+        let bottom = area.y + area.h - if h { BAR } else { 0.0 };
+        [
+            h.then(|| ScrollBar::new(false, Rect::new(left, bottom, right - left, BAR), self.vis_cols, self.max_scroll_col(), self.scroll_col)),
+            v.then(|| ScrollBar::new(true, Rect::new(right, area.y, BAR, bottom - area.y), self.vis_rows, self.lines.len().saturating_sub(1), self.scroll_row)),
+        ]
     }
 
     /// Left button pressed at `p`: place the cursor; a second click on the same spot selects
@@ -1709,6 +1944,34 @@ impl Editor {
         // Only the text area: clicks on the status bar below it don't move the cursor.
         let area = Rect::new(area.x, area.y, area.w, area.h - (ui::line_h(UI_FONT) + 6.0));
         let (mx, my) = ui::mouse();
+        // Scrollbars: drag the thumb, or click the track to jump there.
+        let m = vec2(mx, my);
+        let bars = self.scrollbars(area);
+        if self.bar_drag.is_none()
+            && !self.dragging
+            && is_mouse_button_pressed(MouseButton::Left)
+            && let Some(b) = bars.iter().flatten().find(|b| b.track.contains(m))
+        {
+            let grab = if b.thumb.contains(m) { b.along(m) - b.thumb_start() } else { b.thumb_len() / 2.0 };
+            self.bar_drag = Some((b.vertical, grab));
+        }
+        if let Some((vertical, grab)) = self.bar_drag
+            && is_mouse_button_down(MouseButton::Left)
+        {
+            if let Some(b) = bars.iter().flatten().find(|b| b.vertical == vertical) {
+                let pos = b.pos_for(b.along(m) - grab);
+                if vertical {
+                    self.scroll_row = pos;
+                } else {
+                    self.scroll_col = pos;
+                }
+            }
+            return;
+        }
+        if self.bar_drag.take().is_some() {
+            return; // just let go of a scrollbar
+        }
+        let on_bar = bars.iter().flatten().any(|b| b.track.contains(m));
         let inside = area.contains(vec2(mx, my));
         if inside {
             let shift = is_key_down(KeyCode::LeftShift) || is_key_down(KeyCode::RightShift);
@@ -1721,6 +1984,7 @@ impl Editor {
             }
         }
         let ctrl_down = is_key_down(KeyCode::LeftControl) || is_key_down(KeyCode::RightControl);
+        let inside = inside && !on_bar;
         if inside && ctrl_down && self.features.goto_def && is_mouse_button_pressed(MouseButton::Left) {
             let p = self.pos_at(area, mx, my);
             self.goto_definition_at(p);
@@ -1779,8 +2043,8 @@ impl Editor {
         let gutter = self.gutter_w();
         let bar_h = ui::line_h(UI_FONT) + 6.0;
         let area = Rect::new(full.x, full.y, full.w, full.h - bar_h);
-        self.vis_rows = ((area.h - PAD * 2.0) / lh).floor().max(1.0) as usize;
-        self.vis_cols = ((area.w - gutter - PAD) / cw).floor().max(4.0) as usize;
+        self.layout(area);
+        let scrollbars = self.scrollbars(area);
         let max_scroll = self.lines.len().saturating_sub(1);
         self.scroll_row = self.scroll_row.min(max_scroll);
 
@@ -1864,6 +2128,14 @@ impl Editor {
                         draw_rectangle(x, y + 1.0, cw, lh - 2.0, Color::new(0.95, 0.75, 0.3, 0.22));
                         draw_rectangle_lines(x, y + 1.0, cw, lh - 2.0, 1.0, Color::new(0.95, 0.75, 0.3, 0.8));
                     }
+                }
+            }
+
+            // Indent guides: a faint line at each indent level the line sits inside.
+            for c in (0..self.guide_indent(row)).step_by(INDENT) {
+                if c >= self.scroll_col && c < self.scroll_col + self.vis_cols {
+                    let x = (text_x + (c - self.scroll_col) as f32 * cw).round() + 0.5;
+                    draw_line(x, y, x, y + lh, 1.0, theme.guide);
                 }
             }
 
@@ -1953,6 +2225,22 @@ impl Editor {
             }
         }
 
+        if let [Some(_), Some(v)] = scrollbars {
+            // The corner where the two bars meet.
+            draw_rectangle(v.track.x, v.track.y + v.track.h, BAR, BAR, theme.gutter);
+        }
+        for b in scrollbars.iter().flatten() {
+            let (track, thumb) = (b.track, b.thumb);
+            draw_rectangle(track.x, track.y, track.w, track.h, theme.gutter);
+            let hot = self.bar_drag.is_some_and(|(v, _)| v == b.vertical) || (ui::mouse_in(track) && !self.dragging && self.bar_drag.is_none());
+            let c = if hot { pal::DIM } else { pal::BORDER };
+            if b.vertical {
+                draw_rectangle(thumb.x + 2.0, thumb.y + 1.0, thumb.w - 4.0, thumb.h - 2.0, Color::new(c.r, c.g, c.b, 0.75));
+                self.draw_overview(track);
+            } else {
+                draw_rectangle(thumb.x + 1.0, thumb.y + 2.0, thumb.w - 2.0, thumb.h - 4.0, c);
+            }
+        }
         self.draw_status_bar(Rect::new(full.x, area.y + area.h, full.w, bar_h));
 
         if let Some(k) = &self.key_hover {
@@ -1977,6 +2265,30 @@ impl Editor {
             }
             self.draw_completion(area);
             self.draw_picker(area);
+        }
+    }
+
+    /// Marks along the vertical scrollbar for the whole file: find matches, `todo!()`s,
+    /// warnings and errors (most important on top), and the cursor's line.
+    fn draw_overview(&self, track: Rect) {
+        let rows = self.lines.len().max(1) as f32;
+        let y_of = |row: usize| (track.y + track.h * (row as f32 + 0.5) / rows - 1.5).clamp(track.y, track.y + track.h - 3.0);
+        let tick = |row: usize, x: f32, w: f32, c: Color| draw_rectangle(x, y_of(row), w, 3.0, c);
+        let (x, w) = (track.x + 1.0, track.w - 2.0);
+        draw_rectangle(x, y_of(self.cur.row) + 1.0, w, 1.0, pal::TEXT);
+        if let Some(f) = self.find.as_ref().filter(|f| !f.goto_line) {
+            for m in &f.matches {
+                tick(m.row, x, w / 2.0, Color::new(0.95, 0.75, 0.3, 0.6));
+            }
+        }
+        for p in self.todo_positions() {
+            tick(p.row, x, w, pal::ACCENT);
+        }
+        for m in self.markers.iter().filter(|m| !m.error) {
+            tick(m.row, x + w / 2.0, w / 2.0, pal::WARN);
+        }
+        for m in self.markers.iter().filter(|m| m.error) {
+            tick(m.row, x, w, pal::ERR);
         }
     }
 
@@ -2337,6 +2649,109 @@ three
         e.markers.iter().map(|m| m.row).collect()
     }
 
+    fn press(e: &mut Editor, k: KeyCode, alt: bool, shift: bool) {
+        e.process_event(Ev::Key(k, KeyMods { alt, shift, ..Default::default() }));
+    }
+
+    #[test]
+    fn alt_arrows_move_lines_with_their_markers() {
+        let mut e = ed("a\nb\nc\nd");
+        e.markers = vec![marker(1), marker(2)];
+        e.cur = Pos::new(1, 1);
+        press(&mut e, KeyCode::Down, true, false);
+        assert_eq!(e.text(), "a\nc\nb\nd\n");
+        assert_eq!(e.cur, Pos::new(2, 1), "the cursor goes with its line");
+        assert_eq!(marker_rows(&e), [2, 1], "b's mark moved down, c's up");
+        press(&mut e, KeyCode::Up, true, false);
+        press(&mut e, KeyCode::Up, true, false);
+        assert_eq!(e.text(), "b\na\nc\nd\n");
+        press(&mut e, KeyCode::Up, true, false);
+        assert_eq!(e.text(), "b\na\nc\nd\n", "the first line can't go higher");
+        e.feed_keys("<C-z>");
+        assert_eq!(e.text(), "a\nb\nc\nd\n", "one undo step per move");
+
+        // A selection moves all its lines; one ending at the start of a line leaves it out.
+        let mut e = ed("a\nb\nc\nd");
+        e.anchor = Some(Pos::new(0, 0));
+        e.cur = Pos::new(2, 0);
+        press(&mut e, KeyCode::Down, true, false);
+        assert_eq!(e.text(), "c\na\nb\nd\n");
+        assert_eq!((e.anchor, e.cur), (Some(Pos::new(1, 0)), Pos::new(3, 0)), "still selects a and b");
+    }
+
+    #[test]
+    fn shift_alt_arrows_copy_lines() {
+        let mut e = ed("a\nb\nc");
+        e.markers = vec![marker(2)];
+        e.cur = Pos::new(1, 0);
+        press(&mut e, KeyCode::Down, true, true);
+        assert_eq!(e.text(), "a\nb\nb\nc\n");
+        assert_eq!(e.cur.row, 2, "the cursor goes with the copy below");
+        assert_eq!(marker_rows(&e), [3]);
+        press(&mut e, KeyCode::Up, true, true);
+        assert_eq!(e.text(), "a\nb\nb\nb\nc\n");
+        assert_eq!(e.cur.row, 2, "copying up leaves the cursor on the upper one");
+    }
+
+    #[test]
+    fn altgr_arrows_are_not_line_moves() {
+        // Windows reports AltGr as Ctrl+Alt.
+        let mut e = ed("a\nb");
+        e.process_event(Ev::Key(KeyCode::Down, KeyMods { alt: true, ctrl: true, ..Default::default() }));
+        assert_eq!(e.text(), "a\nb\n");
+    }
+
+    #[test]
+    fn todos_are_found_outside_comments() {
+        let e = ed("fn a() { todo!() }\n// todo!() later\nlet x = my_todo!(); todo!(\"b\") // todo!()");
+        assert_eq!(e.todo_positions(), [Pos::new(0, 9), Pos::new(2, 20)]);
+    }
+
+    #[test]
+    fn f8_visits_errors_warnings_and_todos_in_order() {
+        let mut e = ed("fn a() {\n    todo!()\n}\nfn b() {\n    let x = 1;\n    todo!()\n}");
+        let mut warn = marker(4);
+        warn.error = false;
+        warn.col_start = 8;
+        let mut err = marker(4);
+        err.col_start = 8;
+        e.markers = vec![warn, err];
+        press(&mut e, KeyCode::F8, false, false);
+        assert_eq!(e.cur, Pos::new(1, 4), "the first todo!()");
+        press(&mut e, KeyCode::F8, false, false);
+        assert_eq!(e.cur, Pos::new(4, 8));
+        assert!(e.status.as_ref().is_some_and(|(s, _)| s.contains("m4")), "shows the mark's message");
+        press(&mut e, KeyCode::F8, false, false);
+        assert_eq!(e.cur, Pos::new(5, 4));
+        press(&mut e, KeyCode::F8, false, false);
+        assert_eq!(e.cur, Pos::new(1, 4), "wraps around");
+        press(&mut e, KeyCode::F8, false, true);
+        assert_eq!(e.cur, Pos::new(5, 4), "Shift+F8 goes back");
+        assert!(e.status.as_ref().is_some_and(|(s, _)| s.starts_with("3/3")), "one stop for the error and warning on one spot");
+
+        let mut e = ed("fn main() {}");
+        press(&mut e, KeyCode::F8, false, false);
+        assert_eq!(e.cur, Pos::new(0, 0), "nothing to visit");
+    }
+
+    #[test]
+    fn indent_guides_carry_across_blank_lines() {
+        let e = ed("fn a() {\n    if x {\n        y();\n\n        z();\n    }\n\n}\n");
+        let guides: Vec<usize> = (0..e.lines.len()).map(|r| e.guide_indent(r)).collect();
+        assert_eq!(guides, [0, 4, 8, 8, 8, 4, 0, 0, 0]);
+    }
+
+    #[test]
+    fn ctrl_plus_minus_and_zero_ask_to_zoom() {
+        let mut e = ed("x");
+        for k in [KeyCode::Equal, KeyCode::KpSubtract, KeyCode::Key0] {
+            e.process_event(Ev::Key(k, KeyMods { ctrl: true, ..Default::default() }));
+        }
+        let zooms: Vec<i8> = e.requests.iter().filter_map(|r| if let Request::Zoom(z) = r { Some(*z) } else { None }).collect();
+        assert_eq!(zooms, [1, -1, 0]);
+        assert_eq!(e.text(), "x\n", "and don't type anything");
+    }
+
     #[test]
     fn undo_and_redo_count_as_text_changes() {
         let mut e = ed("x");
@@ -2554,6 +2969,33 @@ three
         assert_eq!(e.scroll_col, 12);
         e.wheel_scroll(0.0, -5.0);
         assert_eq!(e.scroll_col, 0);
+    }
+
+    #[test]
+    fn scrollbars_map_the_thumb_to_scroll_positions() {
+        let mut e = ed(&format!("short\n{}\n", "x".repeat(96)));
+        e.vis_cols = 50;
+        assert_eq!(e.max_scroll_col(), 50, "the longest line plus 4 columns of room");
+        e.vis_cols = 120;
+        assert_eq!(e.max_scroll_col(), 0, "everything fits: no scrolling, no bar");
+
+        // 50 of 100 columns show: the thumb is half the track and moves along the other half.
+        let h = ScrollBar::new(false, Rect::new(100.0, 0.0, 200.0, 10.0), 50, 50, 0);
+        assert_eq!((h.thumb.x, h.thumb.w), (100.0, 100.0));
+        assert_eq!(h.pos_for(50.0), 25, "thumb halfway along the track");
+        assert_eq!(h.pos_for(999.0), 50, "dragging past the end stops at the end");
+        assert_eq!(h.pos_for(-50.0), 0);
+
+        // Vertical: 20 rows show and it scrolls 100 more, scrolled to the end.
+        let v = ScrollBar::new(true, Rect::new(0.0, 0.0, 10.0, 240.0), 20, 100, 100);
+        assert_eq!(v.thumb.h, 40.0);
+        assert_eq!(v.thumb.y + v.thumb.h, 240.0, "at the bottom");
+        let grab = v.along(vec2(5.0, 220.0)) - v.thumb_start();
+        assert_eq!(v.pos_for(v.along(vec2(5.0, 220.0)) - grab), 100, "grabbing without moving keeps the position");
+        assert_eq!(v.pos_for(100.0), 50);
+
+        // A tiny view of a long text still gets a thumb big enough to grab.
+        assert_eq!(ScrollBar::new(true, Rect::new(0.0, 0.0, 10.0, 240.0), 1, 5000, 0).thumb.h, 24.0);
     }
 
     #[test]

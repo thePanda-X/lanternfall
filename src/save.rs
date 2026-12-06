@@ -112,6 +112,8 @@ pub struct Settings {
     pub language: String,
     /// Ask GitHub at startup whether a newer version is out (see `update.rs`).
     pub check_updates: bool,
+    /// The coding screen shows only the code and the console (the lesson panel is hidden).
+    pub editor_maximized: bool,
     /// Settings this version doesn't know (from a newer version), kept as they were.
     #[serde(flatten)]
     pub extra: serde_json::Map<String, serde_json::Value>,
@@ -138,6 +140,7 @@ impl Default for Settings {
             code_font_size: 20,
             language: String::new(),
             check_updates: true,
+            editor_maximized: false,
             extra: serde_json::Map::new(),
         }
     }

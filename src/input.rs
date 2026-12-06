@@ -65,6 +65,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(target_os = "macos"), ignore = "macOS only")]
     fn macos_function_key_chars_are_not_typed() {
         // Up arrow, Home, forward Delete, F5, and the end of Apple's range.
         for c in ['\u{F700}', '\u{F729}', '\u{F728}', '\u{F708}', '\u{F8FF}'] {

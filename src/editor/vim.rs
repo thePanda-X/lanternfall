@@ -63,6 +63,11 @@ impl Vim {
         self.anchor
     }
 
+    /// Move the visual selection's anchor along with lines moved under it (Alt+Up/Down).
+    pub(super) fn shift_anchor_rows(&mut self, rows: isize) {
+        self.anchor.row = (self.anchor.row as isize + rows).max(0) as usize;
+    }
+
     /// Typed-but-unfinished command for the status bar, e.g. "2d".
     pub fn pending_text(&self) -> String {
         let mut s = String::new();

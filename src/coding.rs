@@ -49,6 +49,9 @@ pub struct CodingScreen {
     console: Vec<ConsoleEntry>,
     console_scroll: f32,
     console_follow_top: bool,
+    /// With the editor maximized, the console shows only once there's something to see (a
+    /// run), until the player closes it.
+    console_open: bool,
     pending: Option<Task<Finished>>,
     /// The editor's `edit_seq` when the pending run started: if it changed by the time the
     /// result is in, the result's line numbers no longer match the code.
@@ -132,6 +135,7 @@ impl CodingScreen {
             console: vec![],
             console_scroll: 0.0,
             console_follow_top: true,
+            console_open: false,
             pending: None,
             pending_seq: 0,
             stale_marks: false,
@@ -176,6 +180,8 @@ impl CodingScreen {
             }
         }
         if any {
+            // News worth showing even with the editor maximized.
+            self.console_open = true;
             self.push(tr("Press F2 to see your editor upgrades or switch them off.").into(), pal::DIM, false);
             progress.save();
         }
@@ -295,6 +301,7 @@ impl CodingScreen {
         self.run_started = get_time();
         self.console.clear();
         self.console_scroll = 0.0;
+        self.console_open = true;
         self.editor.markers.clear();
         // The run's own diagnostics replace any live-check results.
         self.checking = None;
@@ -497,11 +504,16 @@ impl CodingScreen {
         // ---- layout ----
         let top = 52.0;
         let margin = 12.0;
+        // Maximized: the lesson panel steps aside and the editor takes the whole bench. The
+        // console comes back (shorter) when the code runs, and can be closed again.
+        let maximized = progress.settings.editor_maximized;
+        let show_console = !maximized || self.console_open;
         let left_w = (sw * 0.38).clamp(320.0, 640.0);
         let left = Rect::new(margin, top, left_w, sh - top - margin);
-        let right_x = left.x + left.w + margin;
+        let right_x = if maximized { margin } else { left.x + left.w + margin };
         let right_w = sw - right_x - margin;
-        let editor_h = ((sh - top - margin) * 0.62).floor();
+        let editor_share = if !show_console { 1.0 } else if maximized { 0.72 } else { 0.62 };
+        let editor_h = ((sh - top - margin) * editor_share).floor();
         let editor_rect = Rect::new(right_x, top + 26.0, right_w, editor_h - 26.0);
         let console_rect = Rect::new(right_x, top + editor_h + margin, right_w, sh - top - editor_h - margin * 2.0);
 
@@ -550,6 +562,9 @@ impl CodingScreen {
         let overlay = self.settings.is_some();
         let run_key = !overlay && (input.ctrl(KeyCode::Enter) || input.ctrl(KeyCode::KpEnter) || input.keys.iter().any(|(k, _)| *k == KeyCode::F5));
         let hint_key = !overlay && input.keys.iter().any(|(k, _)| *k == KeyCode::F1);
+        let maximize_key = !overlay && input.keys.iter().any(|(k, _)| *k == KeyCode::F4);
+        // Show/hide the console while the editor is maximized (Ctrl+J, as in VS Code).
+        let console_key = !overlay && input.ctrl(KeyCode::J);
         let tests_key = !overlay && self.editor.features().test_runner && input.ctrl(KeyCode::T);
         if tests_key {
             self.start_my_tests();
@@ -600,6 +615,8 @@ impl CodingScreen {
             if (ui::button(Rect::new(right - w, by, w, bh), &label, hints_left > 0, false) || hint_key) && hints_left > 0 {
                 audio::play("sfx_hint");
                 progress.hints.insert(self.id.clone(), hints_shown + 1);
+                // The hint shows in the lesson panel: bring it back.
+                progress.settings.editor_maximized = false;
                 progress.save();
                 // Jump the brief to the bottom where hints are.
                 self.brief_scroll = f32::MAX;
@@ -643,17 +660,19 @@ impl CodingScreen {
         ui::text_at(&fit(&self.def.title), margin + 4.0, 28.0, UI_FONT, pal::ACCENT);
 
         // ---- brief panel ----
-        ui::panel(left, pal::PANEL, pal::BORDER);
-        let inner = Rect::new(left.x + 16.0, left.y + 12.0, left.w - 32.0, left.h - 24.0);
-        let cols = (inner.w / ui::char_w(UI_FONT)) as usize;
-        let brief = self.brief_lines(cols, hints_shown);
-        let content_h = brief.len() as f32 * ui::line_h(UI_FONT);
-        if ui::mouse_in(left) {
-            self.brief_scroll -= ui::wheel_notches() * ui::line_h(UI_FONT) * 3.0;
+        if !maximized {
+            ui::panel(left, pal::PANEL, pal::BORDER);
+            let inner = Rect::new(left.x + 16.0, left.y + 12.0, left.w - 32.0, left.h - 24.0);
+            let cols = (inner.w / ui::char_w(UI_FONT)) as usize;
+            let brief = self.brief_lines(cols, hints_shown);
+            let content_h = brief.len() as f32 * ui::line_h(UI_FONT);
+            if ui::mouse_in(left) {
+                self.brief_scroll -= ui::wheel_notches() * ui::line_h(UI_FONT) * 3.0;
+            }
+            self.brief_scroll = self.brief_scroll.clamp(0.0, (content_h - inner.h + 20.0).max(0.0));
+            ui::draw_rich(&brief, inner, self.brief_scroll, UI_FONT);
+            ui::draw_scrollbar(Rect::new(left.x, inner.y, left.w - 4.0, inner.h), self.brief_scroll, content_h);
         }
-        self.brief_scroll = self.brief_scroll.clamp(0.0, (content_h - inner.h + 20.0).max(0.0));
-        ui::draw_rich(&brief, inner, self.brief_scroll, UI_FONT);
-        ui::draw_scrollbar(Rect::new(left.x, inner.y, left.w - 4.0, inner.h), self.brief_scroll, content_h);
 
         // ---- editor ----
         let tab = Rect::new(editor_rect.x, top, 120.0, 26.0);
@@ -662,10 +681,35 @@ impl CodingScreen {
         draw_rectangle(tab.x, tab.y, tab.w, 2.0, pal::ACCENT);
         let tab_label = if self.editor.dirty { "main.rs *" } else { "main.rs" };
         ui::text_at(tab_label, tab.x + 12.0, tab.y + 4.0, UI_FONT, pal::TEXT);
-        let help = if self.editor.features().vim { tr(":w save  :q back  :run  F2 settings") } else { tr("Ctrl+Z undo  Ctrl+/ comment  F2 settings") };
+        // Maximize / restore, at the right end of the tab bar.
+        let max_label = if maximized { tr("Restore [F4]") } else { tr("Maximize [F4]") };
+        let max_w = width(tr("Restore [F4]"), 0.0).max(width(tr("Maximize [F4]"), 0.0));
+        let max_rect = Rect::new(editor_rect.x + editor_rect.w - max_w - 2.0, top + 2.0, max_w, 22.0);
+        if ui::button(max_rect, max_label, !overlay, false) || maximize_key {
+            progress.settings.editor_maximized = !maximized;
+            self.console_open = false;
+            progress.save();
+            audio::play("ui_select");
+        }
+        // Maximized with the console closed: a button to bring the last results back.
+        let mut buttons_x = max_rect.x;
+        if maximized && !self.console_open {
+            let label = tr("Console [Ctrl+J]");
+            let w = width(label, 0.0);
+            buttons_x -= w + 6.0;
+            if ui::button(Rect::new(buttons_x, top + 2.0, w, 22.0), label, !overlay, false) {
+                self.console_open = true;
+                audio::play("ui_select");
+            }
+        }
+        if maximized && console_key {
+            self.console_open = !self.console_open;
+            audio::play("ui_select");
+        }
+        let help = if self.editor.features().vim { tr(":w save  :q back  :run  F2 settings") } else { tr("F8 next todo/error  Ctrl+/ comment  F2 settings") };
         let help_w = ui::measure(help, UI_FONT);
-        if editor_rect.w > help_w + 160.0 {
-            ui::text_at(help, editor_rect.x + editor_rect.w - help_w - 10.0, top + 4.0, UI_FONT, pal::FAINT);
+        if buttons_x - editor_rect.x > help_w + 160.0 {
+            ui::text_at(help, buttons_x - help_w - 12.0, top + 4.0, UI_FONT, pal::FAINT);
         }
         if !overlay && !(solved_fresh && (run_key || esc)) {
             let typed = input.events.iter().any(|e| match e {
@@ -707,6 +751,18 @@ impl CodingScreen {
                         self.format_if_enabled(true);
                     }
                 }
+                Request::Zoom(step) => {
+                    // The main loop applies the new size (`fonts::apply`) next frame.
+                    let (lo, hi) = (*crate::fonts::SIZES.start(), *crate::fonts::SIZES.end());
+                    let size = &mut progress.settings.code_font_size;
+                    *size = match step {
+                        0 => crate::save::Settings::default().code_font_size,
+                        s => (*size as i32 + s as i32).clamp(lo as i32, hi as i32) as u16,
+                    };
+                    let msg = trf("Code size: {n} px  (Ctrl+0 resets)", &[("n", size)]);
+                    progress.save();
+                    self.editor.set_status_public(&msg);
+                }
                 Request::Close => {
                     if let Some(ev) = self.request_close() {
                         return ev;
@@ -722,27 +778,8 @@ impl CodingScreen {
         }
 
         // ---- console ----
-        let border = if solved_fresh { pal::OK } else { pal::BORDER };
-        ui::panel(console_rect, pal::PANEL, border);
-        let cinner = Rect::new(console_rect.x + 14.0, console_rect.y + 10.0, console_rect.w - 28.0, console_rect.h - 20.0);
-        let lines = self.console_lines((cinner.w / ui::char_w(UI_FONT)) as usize);
-        let ch = lines.len() as f32 * ui::line_h(UI_FONT);
-        if ui::mouse_in(console_rect) {
-            self.console_scroll -= ui::wheel_notches() * ui::line_h(UI_FONT) * 3.0;
-            self.console_follow_top = false;
-        }
-        self.console_scroll = self.console_scroll.clamp(0.0, (ch - cinner.h + 10.0).max(0.0));
-        ui::draw_rich(&lines, cinner, self.console_scroll, UI_FONT);
-        ui::draw_scrollbar(Rect::new(console_rect.x, cinner.y, console_rect.w - 4.0, cinner.h), self.console_scroll, ch);
-        if self.pending.is_some() {
-            let dots = ".".repeat(((get_time() - self.run_started) * 3.0) as usize % 4);
-            ui::text_at(
-                &trf("Ferrous is feeding your code to the forge{dots}", &[("dots", &dots)]),
-                cinner.x,
-                cinner.y,
-                UI_FONT,
-                pal::ACCENT,
-            );
+        if show_console {
+            self.draw_console(console_rect, solved_fresh, maximized && !overlay);
         }
 
         if let Some(mut pm) = self.settings.take() {
@@ -772,6 +809,43 @@ impl CodingScreen {
             self.start_run();
         }
         CodingEvent::None
+    }
+
+    /// The console under the editor. With the editor maximized it has a Close button.
+    fn draw_console(&mut self, console_rect: Rect, solved_fresh: bool, closable: bool) {
+        let border = if solved_fresh { pal::OK } else { pal::BORDER };
+        ui::panel(console_rect, pal::PANEL, border);
+        let mut cinner = Rect::new(console_rect.x + 14.0, console_rect.y + 10.0, console_rect.w - 28.0, console_rect.h - 20.0);
+        if closable {
+            let label = tr("Close [Ctrl+J]");
+            let w = (ui::measure(label, UI_FONT) + 24.0).round();
+            let r = Rect::new(console_rect.x + console_rect.w - w - 8.0, console_rect.y + 8.0, w, 24.0);
+            // The text wraps short of the button.
+            cinner.w -= w + 12.0;
+            if ui::button(r, label, true, false) {
+                self.console_open = false;
+                audio::play("ui_select");
+            }
+        }
+        let lines = self.console_lines((cinner.w / ui::char_w(UI_FONT)) as usize);
+        let ch = lines.len() as f32 * ui::line_h(UI_FONT);
+        if ui::mouse_in(console_rect) {
+            self.console_scroll -= ui::wheel_notches() * ui::line_h(UI_FONT) * 3.0;
+            self.console_follow_top = false;
+        }
+        self.console_scroll = self.console_scroll.clamp(0.0, (ch - cinner.h + 10.0).max(0.0));
+        ui::draw_rich(&lines, cinner, self.console_scroll, UI_FONT);
+        ui::draw_scrollbar(Rect::new(console_rect.x, cinner.y, console_rect.w - 4.0, cinner.h), self.console_scroll, ch);
+        if self.pending.is_some() {
+            let dots = ".".repeat(((get_time() - self.run_started) * 3.0) as usize % 4);
+            ui::text_at(
+                &trf("Ferrous is feeding your code to the forge{dots}", &[("dots", &dots)]),
+                cinner.x,
+                cinner.y,
+                UI_FONT,
+                pal::ACCENT,
+            );
+        }
     }
 
     // ---- Lantern Language Server (live check) ----

@@ -209,6 +209,7 @@ Environment variables for testing without playing through:
 - `LF_RUN=1` — with `coding:<id>`, press Run automatically (screenshot after result)
 - `LF_SOLVE=1` — load the reference solution from the challenge's `solution` field
 - `LF_VIM=1` — turn on vim mode
+- `LF_MAXIMIZED=1` — open the coding screen with the editor maximized
 - `LF_KEYS=...` — type keys into the editor on open (`<Esc>`, `<CR>`, `<BS>`, `<Tab>`,
   `<C-r>`, `<C-Space>`, `<C-.>`)
 - `LF_SETTINGS=1` — open the F2 editor settings panel

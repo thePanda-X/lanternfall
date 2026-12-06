@@ -31,7 +31,7 @@ Release builds on Windows have no console window (log output goes to `lanternfal
 | Anywhere | F11: fullscreen. Interface size: pause menu > Settings > Display. Code font, weight and size: Settings > Editor font (any installed monospace font, or put `.ttf`/`.otf` files in the `fonts` folder inside the save folder) |
 | Exploring | WASD / ZQSD / arrows: move, E / Space: talk, C: codex, Esc: pause menu (settings: audio, text speed, editor tools) |
 | Dialogue | E / Space / Enter / click: next |
-| Coding | Ctrl+Enter or F5: run, F1: hint, F2: editor settings (vim mode, upgrades), Esc: back, Ctrl+Z/Y: undo/redo, Ctrl+/: comment, Tab / Shift+Tab: indent, Ctrl+F: find (Enter / F3 next, Shift+Enter / Shift+F3 previous), Ctrl+G: go to line, Shift+wheel: scroll sideways, double / triple click: select word / line |
+| Coding | Ctrl+Enter or F5: run, F1: hint, F2: editor settings (vim mode, upgrades), Esc: back, Ctrl+Z/Y: undo/redo, Ctrl+/: comment, Tab / Shift+Tab: indent, Ctrl+F: find (Enter / F3 next, Shift+Enter / Shift+F3 previous), Ctrl+G: go to line, F8 / Shift+F8: next / previous error or `todo!()`, Alt+Up/Down: move lines, Shift+Alt+Up/Down: copy lines, Ctrl+D: duplicate line, Ctrl+= / Ctrl+- / Ctrl+0: code size, F4: maximize the editor, Ctrl+J: show/hide the console (maximized), Shift+wheel: scroll sideways, double / triple click: select word / line |
 | Coding (vim) | the usual vim keys (`/` search, `:<line>` go to line, Ctrl+F/B page); `:w` save, `:q` back, `:run` run. Ctrl+C / Ctrl+X / Ctrl+/ act on the visual selection. Unlocked tools get leader mappings (leader = Space by default): `<leader>x` run, `<leader>gd` go to definition, `<C-o>` jump back, `K` docs, `<leader>o` outline, `<leader>rn` rename, `<leader>ca` quick fix, `<leader>t` my tests, `<leader>f` format. Rebind them (and the leader) in Settings (F2 or the pause menu) |
 | Unlocked upgrades | Ctrl+Space: completion, Ctrl+.: quick fix, hover for docs, F12 / Ctrl+click: go to definition (Alt+Left back), Ctrl+O: symbol outline, Ctrl+Shift+R: rename, Ctrl+T: run your own tests, Ctrl+S: save (+ format) |
 
@@ -118,3 +118,8 @@ Add `--installer` (`-Installer` on Windows) to also build the installer. Debug h
 `LF_UPDATE=9.9.9` shows the update notice without asking GitHub.
 
 `STORE.md` is the itch.io page draft; screenshots are in `store/screenshots/`.
+
+## Website
+
+`site/` is the game's website (Astro + Bun, deployed by Cloudflare Pages to
+<https://rust.panda-studio.net>). See `site/README.md`.
