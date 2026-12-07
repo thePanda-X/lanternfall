@@ -194,6 +194,12 @@ fn now() -> f64 {
     }
 }
 const UNDO_LIMIT: usize = 300;
+/// Typing (or deleting) merges into one undo step while the keys keep coming: a pause this
+/// long (seconds) starts a new step...
+const UNDO_PAUSE: f64 = 1.0;
+/// ...and so does a run this many keystrokes long, so one undo never takes back a whole
+/// burst of typing.
+const UNDO_RUN: usize = 20;
 const PAD: f32 = 6.0;
 /// Thickness of the scrollbars along the code (shown when the code doesn't fit the view).
 const BAR: f32 = 10.0;
@@ -291,6 +297,8 @@ pub struct Editor {
     undo: Vec<Snap>,
     redo: Vec<Snap>,
     last_kind: EditKind,
+    /// Keystrokes merged into the current undo step (see `UNDO_RUN`).
+    group_edits: usize,
     last_edit_time: f64,
     pub markers: Vec<Marker>,
     dragging: bool,
@@ -465,6 +473,7 @@ impl Editor {
             undo: vec![],
             redo: vec![],
             last_kind: EditKind::None,
+            group_edits: 0,
             last_edit_time: 0.0,
             markers: vec![],
             dragging: false,
@@ -640,7 +649,7 @@ impl Editor {
             self.anchor = None;
         }
         self.cur = self.clamp(p);
-        self.last_kind = EditKind::None;
+        self.break_undo_group();
         self.blink_reset = now();
     }
 
@@ -699,9 +708,19 @@ impl Editor {
                 self.batch = Batch::Active;
                 false
             }
-            Batch::Off => kind == self.last_kind && kind != EditKind::Other && now - self.last_edit_time < 1.5,
+            // Replacing a selection is always its own step.
+            Batch::Off => {
+                kind == self.last_kind
+                    && kind != EditKind::Other
+                    && now - self.last_edit_time < UNDO_PAUSE
+                    && self.group_edits < UNDO_RUN
+                    && self.selection().is_none()
+            }
         };
-        if !group {
+        if group {
+            self.group_edits += 1;
+        } else {
+            self.group_edits = 1;
             self.undo.push(Snap { lines: self.lines.clone(), cur: self.cur, anchor: self.anchor });
             if self.undo.len() > UNDO_LIMIT {
                 self.undo.remove(0);
@@ -742,6 +761,15 @@ impl Editor {
         });
     }
 
+    /// The next edit starts a new undo step: the cursor jumped, or an undo/redo happened.
+    /// A vim insert session goes on, but as a new step (like vim does for arrow keys).
+    fn break_undo_group(&mut self) {
+        self.last_kind = EditKind::None;
+        if self.batch == Batch::Active {
+            self.batch = Batch::Pending;
+        }
+    }
+
     fn end_batch(&mut self) {
         self.batch = Batch::Off;
         self.last_kind = EditKind::None;
@@ -769,7 +797,9 @@ impl Editor {
         self.lines = s.lines;
         self.cur = self.clamp(s.cur);
         self.anchor = s.anchor.map(|a| self.clamp(a));
-        self.last_kind = EditKind::None;
+        // Without this, edits right after an undo in vim insert mode would get no undo step
+        // of their own, and the next undo would take back far more than them.
+        self.break_undo_group();
         self.completion = None;
         // Live check, autosave and the caches all key on these.
         self.text_changed(now());
@@ -927,7 +957,8 @@ impl Editor {
             self.anchor = None;
             return;
         }
-        self.snapshot(EditKind::Delete);
+        // Ctrl+Backspace takes a whole word: one undo step each.
+        self.snapshot(if word { EditKind::Other } else { EditKind::Delete });
         if self.delete_selection() {
             return;
         }
@@ -967,7 +998,7 @@ impl Editor {
             self.anchor = None;
             return; // at the end of the file: nothing to delete
         }
-        self.snapshot(EditKind::Delete);
+        self.snapshot(if word { EditKind::Other } else { EditKind::Delete });
         if self.delete_selection() {
             return;
         }
@@ -1046,7 +1077,9 @@ impl Editor {
         // Typing a closer that's already there just steps over it.
         if matches!(c, ')' | ']' | '}' | '"') && next == Some(c) {
             if c != '"' || line[..col].iter().filter(|ch| **ch == '"').count() % 2 == 1 {
-                self.move_to(Pos::new(row, col + 1), false);
+                // Typing on, not a cursor jump: stays in the same undo step.
+                self.anchor = None;
+                self.cur.col = col + 1;
                 self.want_col = self.cur.col;
                 return true;
             }
@@ -1928,7 +1961,7 @@ impl Editor {
         }
         self.want_col = self.cur.col;
         self.last_click = (now, p);
-        self.last_kind = EditKind::None;
+        self.break_undo_group();
         self.blink_reset = now;
     }
 
@@ -2818,6 +2851,67 @@ three
         assert_eq!(e.text(), "\n");
         e.feed_keys("<C-y><C-y><C-y><C-y>");
         assert_eq!(e.text(), "let x = 1;\n");
+    }
+
+    #[test]
+    fn long_runs_of_typing_split_into_several_undo_steps() {
+        let mut e = ed("");
+        let long = "a".repeat(UNDO_RUN * 2);
+        e.feed_keys(&long);
+        e.feed_keys("<C-z>");
+        assert_eq!(e.text(), format!("{}
+", "a".repeat(UNDO_RUN)), "one undo takes back one run");
+    }
+
+    #[test]
+    fn replacing_a_selection_is_its_own_undo_step() {
+        let mut e = ed("");
+        e.feed_keys("abc");
+        e.anchor = Some(Pos::new(0, 0)); // select "abc" without moving the cursor
+        e.feed_keys("x");
+        assert_eq!(e.text(), "x
+");
+        e.feed_keys("<C-z>");
+        assert_eq!(e.text(), "abc
+", "undo brings the selected text back, not more");
+    }
+
+    #[test]
+    fn cursor_jumps_split_undo_steps() {
+        let mut e = ed("");
+        e.feed_keys("ab<Left>c");
+        assert_eq!(e.text(), "acb
+");
+        e.feed_keys("<C-z>");
+        assert_eq!(e.text(), "ab
+");
+    }
+
+    #[test]
+    fn vim_typing_after_an_undo_in_insert_mode_gets_its_own_step() {
+        let mut e = ed("");
+        e.set_features(Features { vim: true, ..Default::default() });
+        e.feed_keys("iab<C-z>cd");
+        assert_eq!(e.text(), "cd
+");
+        e.feed_keys("<C-z>");
+        assert_eq!(e.text(), "
+", "only the typing after the undo goes");
+        e.feed_keys("<C-y>");
+        assert_eq!(e.text(), "cd
+");
+    }
+
+    #[test]
+    fn vim_cursor_jumps_in_insert_mode_split_undo_steps() {
+        let mut e = ed("");
+        e.set_features(Features { vim: true, ..Default::default() });
+        e.feed_keys("iab<Left>c<Esc>");
+        assert_eq!(e.text(), "acb
+");
+        e.feed_keys("u");
+        assert_eq!(e.text(), "ab
+");
     }
 
     #[test]
