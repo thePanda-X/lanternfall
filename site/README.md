@@ -21,6 +21,7 @@ bun run preview   # serve dist/
 | `src/assets/shots/<lang>/` | Screenshots taken with the game itself (see below). |
 | `public/audio/` | MP3s converted from the game's `assets/audio` WAVs (see below). |
 | `public/og/` | Social-card images (from each language's title screen). |
+| `public/favicon-32.png`, `public/apple-touch-icon.png` | The game's app icon (a lit beacon, `art/icon/`): the favicon is the 32 px icon, the touch icon a full-bleed 180 px night tile. The header and footer mark is `art/icon/lanternfall.png` too. |
 
 ## Rules for the copy
 

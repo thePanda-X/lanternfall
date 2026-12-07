@@ -6,7 +6,8 @@ import boat from "../../../assets/sprites/boat.png";
 import beacon from "../../../assets/sprites/beacon.png";
 import lighthouse from "../../../assets/sprites/lighthouse.png";
 import keeper from "../../../assets/sprites/keeper.png";
-import iconLantern from "../../../assets/sprites/icon_lantern_theme.png";
+// The app icon (a lit beacon), the site's brand mark like the game's window/taskbar icon.
+import appIcon from "../../../art/icon/lanternfall.png";
 import iconAutoPairs from "../../../assets/sprites/icon_auto_pairs.png";
 import iconErrorLens from "../../../assets/sprites/icon_error_lens.png";
 import iconCompletion from "../../../assets/sprites/icon_completion.png";
@@ -28,7 +29,7 @@ export const SPRITES = {
   beacon: sheet(beacon, 16, 48),
   lighthouse: sheet(lighthouse, 32, 64),
   keeper: sheet(keeper, 16, 24),
-  iconLantern: sheet(iconLantern, 32, 32),
+  appIcon: sheet(appIcon, 32, 32),
 };
 
 /** Editor upgrade icons by upgrade id (only the ones the site reveals). */
