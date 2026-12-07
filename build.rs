@@ -1,11 +1,11 @@
-//! Build-time icons, made from the lantern sprite (`assets/sprites/icon_lantern_theme.png`):
+//! Build-time icons, made from the app icon (`art/icon/lanternfall.png`, a lit beacon):
 //! - raw RGBA at 16, 32 and 64 px in OUT_DIR, for the window icon (`window_conf` in main.rs);
 //! - on Windows, an .ico plus version info embedded in the .exe (Explorer, the taskbar,
 //!   Properties > Details).
 
 use std::path::{Path, PathBuf};
 
-const ICON_SRC: &str = "assets/sprites/icon_lantern_theme.png";
+const ICON_SRC: &str = "art/icon/lanternfall.png";
 
 fn main() {
     println!("cargo:rerun-if-changed={ICON_SRC}");

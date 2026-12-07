@@ -69,6 +69,10 @@ generated them (`art/src/`, `art/pix.py`) are kept locally and are git-ignored.
 `art/STYLE.md` is the style guide and the exact format contract, so replacement art
 from any tool works as long as it follows the same sheet layouts and anchors.
 
+The app icon, a lit beacon, is in `art/icon/`: `lanternfall.png` (32 px, transparent) is
+built into the window icon and the Windows .exe by `build.rs`, and `lanternfall_1024.png`
+(the night-sky tile) becomes the macOS and Linux icon in `scripts/package.sh`.
+
 ## Audio
 
 Sounds work the same way: WAV/OGG files in `assets/audio/` are loaded at startup
@@ -116,8 +120,6 @@ powershell -ExecutionPolicy Bypass -File scripts\package.ps1   # Windows
 
 Add `--installer` (`-Installer` on Windows) to also build the installer. Debug hook:
 `LF_UPDATE=9.9.9` shows the update notice without asking GitHub.
-
-`STORE.md` is the itch.io page draft; screenshots are in `store/screenshots/`.
 
 ## Website
 

@@ -122,19 +122,19 @@ if [ "$os" = Darwin ]; then
     ln -s ../Resources/content "$app/Contents/MacOS/content"
 
     icon_key=""
-    if [ -f store/icon_1024.png ] && command -v iconutil >/dev/null && command -v sips >/dev/null; then
+    if [ -f art/icon/lanternfall_1024.png ] && command -v iconutil >/dev/null && command -v sips >/dev/null; then
         iconset="$(mktemp -d)/lanternfall.iconset"
         mkdir -p "$iconset"
         for s in 16 32 128 256 512; do
-            sips -z "$s" "$s" store/icon_1024.png --out "$iconset/icon_${s}x${s}.png" >/dev/null
-            sips -z "$((s * 2))" "$((s * 2))" store/icon_1024.png --out "$iconset/icon_${s}x${s}@2x.png" >/dev/null
+            sips -z "$s" "$s" art/icon/lanternfall_1024.png --out "$iconset/icon_${s}x${s}.png" >/dev/null
+            sips -z "$((s * 2))" "$((s * 2))" art/icon/lanternfall_1024.png --out "$iconset/icon_${s}x${s}@2x.png" >/dev/null
         done
         iconutil -c icns "$iconset" -o "$app/Contents/Resources/lanternfall.icns"
         rm -rf "$(dirname "$iconset")"
         icon_key="	<key>CFBundleIconFile</key>
 	<string>lanternfall</string>"
     else
-        echo "note: no icon (needs store/icon_1024.png, sips and iconutil)" >&2
+        echo "note: no icon (needs art/icon/lanternfall_1024.png, sips and iconutil)" >&2
     fi
 
     # CFBundleVersion must be numbers and dots only.
@@ -249,13 +249,14 @@ Terminal=false
 Categories=Game;Education;
 X-AppImage-Version=$version
 DESKTOP
-        # The icon at 256 px if ImageMagick is around (it's on GitHub's Ubuntu runners).
+        # The icon at 256 px if ImageMagick is around (it's on GitHub's Ubuntu runners). It's
+        # a 64 px pixel-art grid, so a point filter keeps it crisp (an exact 4x).
         if command -v magick >/dev/null; then
-            magick store/icon_1024.png -resize 256x256 "$appdir/lanternfall.png"
+            magick art/icon/lanternfall_1024.png -filter point -resize 256x256 "$appdir/lanternfall.png"
         elif [ "$os" = Linux ] && command -v convert >/dev/null; then
-            convert store/icon_1024.png -resize 256x256 "$appdir/lanternfall.png"
+            convert art/icon/lanternfall_1024.png -filter point -resize 256x256 "$appdir/lanternfall.png"
         else
-            cp store/icon_1024.png "$appdir/lanternfall.png"
+            cp art/icon/lanternfall_1024.png "$appdir/lanternfall.png"
         fi
         tool="${APPIMAGETOOL:-appimagetool}"
         appimage="dist/$name.AppImage"

@@ -64,7 +64,7 @@ fn window_conf() -> Conf {
         high_dpi,
         fullscreen: save::load_settings().fullscreen,
         window_resizable: true,
-        // The lantern, made from assets/sprites/icon_lantern_theme.png by build.rs.
+        // The lit beacon, made from art/icon/lanternfall.png by build.rs.
         icon: Some(macroquad::miniquad::conf::Icon {
             small: *include_bytes!(concat!(env!("OUT_DIR"), "/icon_16.rgba")),
             medium: *include_bytes!(concat!(env!("OUT_DIR"), "/icon_32.rgba")),
