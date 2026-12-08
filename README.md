@@ -1,30 +1,140 @@
+<div align="center">
+
+<img src="art/icon/lanternfall_1024.png" alt="Lanternfall icon: a lit lighthouse at night" width="128" height="128">
+
 # Lanternfall
 
-A pixel-art adventure that teaches Rust. Relight the beacons of a storm-wrecked
-archipelago by writing real Rust code with Ferrous, a clockwork crab. By the end,
-you'll build a TCP server and client from scratch.
+**Relight the islands. Learn Rust.**
 
-See [DESIGN.md](DESIGN.md) for the story, curriculum and architecture.
+A cozy pixel-art adventure for programmers. Write real Rust, compiled by the real
+compiler, to relight the beacons of a storm-darkened archipelago.
 
-**Licence:** the source code is MIT OR Apache-2.0 ([LICENSE-MIT](LICENSE-MIT),
-[LICENSE-APACHE](LICENSE-APACHE)). Art, audio and content (`assets/`, `audio/`, `art/`,
-`content/`) are all rights reserved -- see [ASSETS-LICENSE.md](ASSETS-LICENSE.md).
-Dependencies: [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt). Copyright (c) 2026 Panda Studios.
+[![Latest release](https://img.shields.io/github/v/release/thePanda-X/lanternfall?style=flat-square&color=e0a040&label=download)](https://github.com/thePanda-X/lanternfall/releases/latest)
+[![CI](https://img.shields.io/github/actions/workflow/status/thePanda-X/lanternfall/ci.yml?branch=master&style=flat-square&label=tests)](https://github.com/thePanda-X/lanternfall/actions/workflows/ci.yml)
+![Platforms](https://img.shields.io/badge/Windows%20%C2%B7%20macOS%20%C2%B7%20Linux-1d3552?style=flat-square)
+[![Licence](https://img.shields.io/badge/code-MIT%20%2F%20Apache--2.0-1d3552?style=flat-square)](#licence)
 
-## Running
+[**Download**](https://github.com/thePanda-X/lanternfall/releases/latest) ·
+[Website](https://rust.panda-studio.net) ·
+[How it plays](#how-it-plays) ·
+[Build from source](#build-from-source)
 
-Requires a Rust toolchain, 1.85 or newer (the game compiles your code with `rustc`). If it's missing, the title screen offers setup help (H).
+<br>
 
-```
-cargo run --release
-```
+<img src="site/src/assets/shots/en/explore_wreck_shore.png" alt="Wreck Shore: the player and Ferrous, a clockwork crab, on a sandy beach" width="820">
 
-Saves, settings and a log file (`lanternfall.log`) live in `%APPDATA%\Lanternfall` (Windows), `~/Library/Application Support/Lanternfall` (macOS) or `~/.local/share/lanternfall` (Linux).
-Compiled challenges are a cache in `%LOCALAPPDATA%\Lanternfall\build` (Windows), `~/Library/Caches/Lanternfall/build` (macOS) or `$XDG_CACHE_HOME/lanternfall/build` (Linux, usually `~/.cache/lanternfall/build`); it's safe to delete, and folders unused for two weeks are removed at startup. With `LF_SAVE_DIR` or `portable.txt` the cache stays in the save folder (`build/`).
+</div>
 
-Release builds on Windows have no console window (log output goes to `lanternfall.log`), and `build.rs` embeds the lantern icon and version info in the .exe (it needs the Windows SDK's resource compiler, which the MSVC build tools include; without it the build only warns).
+## The night the lights went out
 
-## Controls
+The Lantern Network once linked every island of the archipelago to a great Lighthouse at
+its center. Then a storm of pure noise, **the Static**, garbled every signal, and one by
+one the beacons went dark.
+
+You wash up on Wreck Shore with your boat in pieces. The beach is quiet, except for a small
+clockwork crab muttering at a broken lantern. His name is **Ferrous**. He can read Rust,
+the machine-tongue, but his claws are rusted shut. So you write the code.
+
+Every solution changes the world: a bridge lowers, a gearbox spins, a beacon relights.
+By the end you've built your own concurrent TCP server and the clients that talk to it.
+
+<table>
+  <tr>
+    <td width="50%"><img src="site/src/assets/shots/en/dialogue.png" alt="Ferrous introducing Warden's Isle in a dialogue box"></td>
+    <td width="50%"><img src="site/src/assets/shots/en/explore_tidewater.png" alt="Tidewater, a village with a wooden dock"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Every island has people whose problems are secretly coding challenges.</sub></td>
+    <td align="center"><sub>Tidewater, the second island.</sub></td>
+  </tr>
+</table>
+
+## How it plays
+
+<img src="site/src/assets/shots/en/coding_error.png" alt="The coding screen: lesson on the left, editor top right, compiler output and Ferrous's advice bottom right">
+
+1. **Explore** a top-down island. Anyone with work for you shows a `!`.
+2. **Talk** to them. Their problem turns into a coding challenge, with a short lesson
+   beside the editor.
+3. **Run** your code. It's compiled by your own `rustc` and checked against the task.
+4. **Read the errors.** The compiler's output appears exactly as rustc prints it, because
+   reading it is a skill worth having. Ferrous explains it in plain words.
+5. **Pass**, and the world changes. The lesson goes into your Codex, and sometimes Ferrous
+   builds a new tool into your editor.
+
+Stuck? Every challenge has hints, plus worked examples of valid and invalid inputs.
+
+## What you'll learn
+
+Lanternfall is for people who can already program in another language (Python, JavaScript,
+C#, Java, Go, C++...). It moves quickly through the basics and slows down where Rust is
+genuinely new. Lessons compare Rust with the languages you already know.
+
+| | Chapter | |
+|---|---|---|
+| 0 | **The basics** | Variables, functions and `println!`, at a programmer's pace |
+| 1 | **Data & control flow** | Types, loops, `if` as an expression, your first `match` |
+| 2 | **Ownership & borrowing** | One owner, `&` and `&mut`, and why nothing is freed twice |
+| 3 | **Structs & enums** | Model your data and let pattern matching do the work |
+| 4 | **Option, Result & errors** | No nulls, no exceptions: errors are values, and `?` passes them on |
+| 5 | **Collections & iterators** | `Vec`, `HashMap`, closures and chains of `map`, `filter`, `collect` |
+| 6 | **Traits, generics & modules** | Shared behavior, lifetimes and a tidy crate |
+| 7 | **Parsing & protocols** | Turn untrusted text into types, and reject what doesn't fit |
+| 8 | **Concurrency** | Threads, channels and `Arc<Mutex<T>>`, with the compiler watching your back |
+| 9 | **Networking** | The finale: your own concurrent TCP server and client |
+
+...and a little more after that. We won't spoil it.
+
+Every chapter builds a piece of one real project: a text protocol, its parser and the server
+that speaks it. **50 challenges** across **11 islands**, roughly **15–25 hours** to finish.
+
+## An editor that grows with you
+
+<img src="site/src/assets/shots/en/unlock.png" alt="A NEW ITEM UNLOCKED card for the Bracket Pairs upgrade" align="right" width="420">
+
+You write every line in the game's own editor. Syntax highlighting, undo, auto-indent and
+find are there from the first minute, and so is a **full vim mode** (press F2).
+
+As you relight beacons, Ferrous builds **13 upgrades** into your workbench, among them:
+
+- **Bracket Pairs** and **Error Lens**
+- **Word Completion** and hover docs
+- **Lantern Language Server**, which checks your code in the background as you type
+- **Quick fixes** from rustc's own suggestions
+
+The rest are out to sea.
+
+You can use any installed monospace font, at any weight and size.
+
+<br clear="right">
+
+## Get started
+
+1. **Install Rust** (1.85 or newer) from [rustup.rs](https://rustup.rs); the defaults are
+   fine. On Windows, let it install the Visual Studio C++ Build Tools when it asks.
+2. **[Download Lanternfall](https://github.com/thePanda-X/lanternfall/releases/latest)**
+   for your system:
+
+   | System | Installer | Portable |
+   |---|---|---|
+   | Windows 10/11 (64-bit) | `...-windows-x86_64-setup.exe` | `.zip` |
+   | macOS 11+ (Apple Silicon & Intel) | `...-macos-universal.dmg` | `.zip` |
+   | Linux (x86_64, X11 or XWayland) | `...-linux-x86_64.AppImage` | `.tar.gz` |
+
+3. **Play.** The title screen checks your Rust install and walks you through anything
+   that's missing.
+
+The game isn't signed with a paid certificate yet, so your system may warn you the first
+time. On **Windows**, click *More info* → *Run anyway*. On **macOS**, open it once, then
+go to *System Settings → Privacy & Security* and click *Open Anyway*.
+
+Lanternfall is free: no ads, no account and no telemetry. It plays offline. The only network
+request is an optional check for new versions at startup, which you can turn off in
+Settings → Gameplay. It speaks **English**, **Español** and **Português (Brasil)**; press L
+on the title screen to switch.
+
+<details>
+<summary><b>Controls</b></summary>
 
 | Where | Keys |
 |---|---|
@@ -35,93 +145,33 @@ Release builds on Windows have no console window (log output goes to `lanternfal
 | Coding (vim) | the usual vim keys (`/` search, `:<line>` go to line, Ctrl+F/B page); `:w` save, `:q` back, `:run` run. Ctrl+C / Ctrl+X / Ctrl+/ act on the visual selection. Unlocked tools get leader mappings (leader = Space by default): `<leader>x` run, `<leader>gd` go to definition, `<C-o>` jump back, `K` docs, `<leader>o` outline, `<leader>rn` rename, `<leader>ca` quick fix, `<leader>t` my tests, `<leader>f` format. Rebind them (and the leader) in Settings (F2 or the pause menu) |
 | Unlocked upgrades | Ctrl+Space: completion, Ctrl+.: quick fix, hover for docs, F12 / Ctrl+click: go to definition (Alt+Left back), Ctrl+O: symbol outline, Ctrl+Shift+R: rename, Ctrl+T: run your own tests, Ctrl+S: save (+ format) |
 
-## Development
+</details>
+
+## Build from source
+
+Lanternfall is written in Rust with [macroquad](https://macroquad.rs). With Rust 1.85 or newer:
 
 ```
-cargo test
+git clone https://github.com/thePanda-X/lanternfall.git
+cd lanternfall
+cargo run --release
 ```
 
-The tests check:
-- every challenge's reference `solution` passes and every `starter` fails (real `rustc` runs),
-  in every language,
-- every NPC is reachable on its island, given the gates opened so far,
-- translations are complete, keep the English code apart from text, and translate every
-  interface string the code uses,
-- editor editing behavior, the syntax highlighter, and the test-output parser.
+On Linux you'll also need the X11, OpenGL and ALSA headers
+(`libx11-dev libxi-dev libgl1-mesa-dev libasound2-dev` on Debian/Ubuntu).
 
-Content lives in `content/` (TOML) — see DESIGN.md "Content authoring".
+`cargo test` compiles every challenge's reference solution and starter code with the real
+`rustc`, in every language. See **[DEVELOPMENT.md](DEVELOPMENT.md)** for tests, translations,
+art and audio pipelines, and packaging, and **[DESIGN.md](DESIGN.md)** for the design and
+architecture (it contains spoilers).
 
-## Languages
+## Licence
 
-English, Spanish (Spain) and Brazilian Portuguese. The game starts in the system language and
-can be switched from Settings > Language or with L on the title screen. Translations live in
-`content/lang/<code>/` — see `content/lang/TRANSLATING.md`. In code, wrap player-visible text in
-`tr("...")` / `trf("... {name}", &[("name", &x)])` (`n_("...")` for constants) and add the
-string to each `content/lang/*/ui.toml`. `LF_LANG=es` limits the content tests to a language
-(and sets the language in debug runs).
+The **source code** is dual-licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE),
+at your option. The **art, audio and story content** (`assets/`, `audio/`, `art/`, `content/`)
+are all rights reserved; see [ASSETS-LICENSE.md](ASSETS-LICENSE.md). Dependency licences are
+in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
 
-## Art
-
-Sprites and tiles are PNGs in `assets/`, loaded at startup (missing files fall back to
-placeholder drawings). Only the finished sprites are tracked in git; the scripts that
-generated them (`art/src/`, `art/pix.py`) are kept locally and are git-ignored.
-
-`art/STYLE.md` is the style guide and the exact format contract, so replacement art
-from any tool works as long as it follows the same sheet layouts and anchors.
-
-The app icon, a lit beacon, is in `art/icon/`: `lanternfall.png` (32 px, transparent) is
-built into the window icon and the Windows .exe by `build.rs`, and `lanternfall_1024.png`
-(the night-sky tile) becomes the macOS and Linux icon in `scripts/package.sh`.
-
-## Audio
-
-Sounds work the same way: WAV/OGG files in `assets/audio/` are loaded at startup
-(missing ones are silent), so you can drop in replacements without rebuilding.
-`name_0.wav`, `name_1.wav`... are random variants of `name`; an optional `name.json`
-(`{ "gain": 0.8 }`) adjusts the level. Each sound is generated by a script in
-`audio/src/`, and `audio/SOUND.md` is the format contract and sound guide
-(16-bit 44.1 kHz WAV, naming, loudness targets).
-
-```
-python audio/src/voices_a.py   # rebuilds the voice blips + audio/previews/*.png
-```
-Debug hooks for screenshots / jumping to scenes are listed in DESIGN.md.
-
-## Releases
-
-`.github/workflows/release.yml` builds, tests and packages Windows, macOS (one universal
-`.app`) and Linux archives (binary + `assets/` + `content/` + licences + `README-PLAYERS.txt`),
-plus an installer per platform, and smoke-tests each one:
-
-| Platform | Installer | Built by |
-|---|---|---|
-| Windows | `lanternfall-<v>-windows-x86_64-setup.exe`: per-user install (no admin), Start menu entry, uninstaller; a newer setup upgrades in place | Inno Setup 6, `installer/windows/lanternfall.iss` |
-| macOS | `lanternfall-<v>-macos-universal.dmg`: drag the app onto Applications | `hdiutil` |
-| Linux | `lanternfall-<v>-linux-x86_64.AppImage`: one file, `chmod +x` and run | `appimagetool` |
-
-Updates: the game checks `releases/latest` on GitHub at startup (`src/update.rs`) and shows
-a notice on the title screen; the player installs the new version over the old one. Saves
-live in the per-user data folder, so installs, upgrades and uninstalls never touch them.
-Keep the Windows `AppId` in the `.iss` unchanged forever: it's how a new setup finds the old
-install. Pre-release tags (`v0.2.0-beta.1`) are published as pre-releases, which the check
-ignores. Push a tag to publish a GitHub Release:
-
-```
-git tag v0.1.0 && git push origin v0.1.0
-```
-
-Run it manually from the Actions tab (workflow_dispatch) to get the archives as build
-artifacts without a release. To package locally into `dist/`:
-
-```
-scripts/package.sh                                  # macOS / Linux
-powershell -ExecutionPolicy Bypass -File scripts\package.ps1   # Windows
-```
-
-Add `--installer` (`-Installer` on Windows) to also build the installer. Debug hook:
-`LF_UPDATE=9.9.9` shows the update notice without asking GitHub.
-
-## Website
-
-`site/` is the game's website (Astro + Bun, deployed by Cloudflare Pages to
-<https://rust.panda-studio.net>). See `site/README.md`.
+<div align="center">
+<sub>Copyright © 2026 Panda Studios</sub>
+</div>
