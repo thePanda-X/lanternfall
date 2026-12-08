@@ -88,7 +88,7 @@ install. Pre-release tags (`v0.2.0-beta.1`) are published as pre-releases, which
 ignores. Push a tag to publish a GitHub Release:
 
 ```
-git tag v0.1.0 && git push origin v0.1.0
+git tag v1.0.0 && git push origin v1.0.0
 ```
 
 Run it manually from the Actions tab (workflow_dispatch) to get the archives as build
