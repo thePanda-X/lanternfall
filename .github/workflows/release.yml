@@ -179,7 +179,7 @@ jobs:
           mkdir -p /tmp/unpacked
           ditto -x -k dist/*.zip /tmp/unpacked
           app="$(echo /tmp/unpacked/*/Lanternfall.app)"
-          lipo -verify_arch "$app/Contents/MacOS/lanternfall" arm64 x86_64
+          lipo "$app/Contents/MacOS/lanternfall" -verify_arch arm64 x86_64
           plutil -p "$app/Contents/Info.plist"
           codesign --verify --strict --verbose=2 "$app"
           ls -l "$app/Contents/MacOS" "$app/Contents/Resources"
