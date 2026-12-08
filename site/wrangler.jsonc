@@ -1,0 +1,9 @@
+// Cloudflare Workers config: serves the static Astro build (dist/) at rust.panda-studio.net.
+// Workers Builds runs `bun install --frozen-lockfile && bun run build`, then `npx wrangler deploy`.
+{
+  "name": "lanternfall-rust",
+  "compatibility_date": "2026-12-08",
+  "assets": {
+    "directory": "./dist"
+  }
+}
